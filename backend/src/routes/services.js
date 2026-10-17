@@ -1,16 +1,67 @@
 import express from 'express';
-import { query } from '../config/db.js';
+import { query, getClient } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { validatePrice, validateDuration, validateStringLength, validateDurationRange } from '../utils/inputValidation.js';
 
 const router = express.Router();
 
-// Get all services
+// Helper to sync service images
+async function syncServiceImages(serviceId, images, clientInstance = null) {
+  if (!images || !Array.isArray(images)) return;
+  const db = clientInstance || { query };
+
+  await db.query('DELETE FROM service_images WHERE service_id = $1', [serviceId]);
+
+  let primaryImageUrl = null;
+  for (let i = 0; i < images.length; i++) {
+    const img = images[i];
+    const url = typeof img === 'string' ? img : img.image_url;
+    if (!url || typeof url !== 'string' || !url.trim()) continue;
+
+    const ranking = (img.ranking !== undefined && img.ranking !== null) ? parseInt(img.ranking, 10) : i + 1;
+    const caption = img.caption || null;
+    const altText = img.alt_text || null;
+    const isPrimary = img.is_primary === true || (primaryImageUrl === null && (i === 0 || ranking === 1));
+
+    if (isPrimary && !primaryImageUrl) {
+      primaryImageUrl = url.trim();
+    }
+
+    await db.query(
+      `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [serviceId, url.trim(), isNaN(ranking) ? i + 1 : ranking, caption, altText, isPrimary]
+    );
+  }
+
+  // Update primary image_url on services table
+  await db.query('UPDATE services SET image_url = $1 WHERE id = $2', [primaryImageUrl || null, serviceId]);
+}
+
+// Get all services with images
 router.get('/', authenticate, async (req, res) => {
   try {
     const result = await query(`
-      SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category,
+      SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(
+               (
+                 SELECT json_agg(
+                   json_build_object(
+                     'id', si.id,
+                     'image_url', si.image_url,
+                     'ranking', si.ranking,
+                     'caption', si.caption,
+                     'alt_text', si.alt_text,
+                     'is_primary', si.is_primary,
+                     'created_at', si.created_at
+                   ) ORDER BY si.ranking ASC, si.created_at ASC
+                 )
+                 FROM service_images si
+                 WHERE si.service_id = s.id
+               ),
+               '[]'::json
+             ) AS images,
              COALESCE(
                json_agg(
                  json_build_object(
@@ -35,14 +86,33 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
-// Get service by ID
+// Get service by ID with images
 router.get('/:id', authenticate, async (req, res) => {
   try {
     const { id } = req.params;
-    const result = await query(
-      'SELECT id, name, description, price, duration, max_duration, category FROM services WHERE id = $1',
-      [id]
-    );
+    const result = await query(`
+      SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(
+               (
+                 SELECT json_agg(
+                   json_build_object(
+                     'id', si.id,
+                     'image_url', si.image_url,
+                     'ranking', si.ranking,
+                     'caption', si.caption,
+                     'alt_text', si.alt_text,
+                     'is_primary', si.is_primary,
+                     'created_at', si.created_at
+                   ) ORDER BY si.ranking ASC, si.created_at ASC
+                 )
+                 FROM service_images si
+                 WHERE si.service_id = s.id
+               ),
+               '[]'::json
+             ) AS images
+      FROM services s
+      WHERE s.id = $1
+    `, [id]);
     
     if (result.rows.length === 0) {
       return res.status(404).json({ error: 'Service not found' });
@@ -55,10 +125,11 @@ router.get('/:id', authenticate, async (req, res) => {
   }
 });
 
+
 // Create new service
 router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
-    const { name, description, price, duration, max_duration, category } = req.body;
+    const { name, description, price, duration, max_duration, category, images, image_url } = req.body;
     
     // Validate required fields
     if (!name || !price || !duration) {
@@ -79,7 +150,7 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
       ));
     }
     
-    // Validate price - increased max to 1,000,000
+    // Validate price - max 1,000,000
     const priceValidation = validatePrice(Number(price), { min: 0.01, max: 1000000 });
     if (!priceValidation.isValid) {
       return res.status(400).json(errorResponse(
@@ -122,15 +193,33 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
         ));
       }
     }
+
+    const initialImageUrl = image_url || (Array.isArray(images) && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0]?.image_url) : null);
     
     const result = await query(
-      `INSERT INTO services (name, description, price, duration, max_duration, category)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO services (name, description, price, duration, max_duration, category, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING *`,
-      [name, description || null, price, duration, max_duration || null, category || null]
+      [name, description || null, price, duration, max_duration || null, category || null, initialImageUrl]
     );
+
+    const createdService = result.rows[0];
+
+    if (images && Array.isArray(images) && images.length > 0) {
+      await syncServiceImages(createdService.id, images);
+      const updatedImages = await query(
+        'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+        [createdService.id]
+      );
+      createdService.images = updatedImages.rows;
+      if (updatedImages.rows.length > 0) {
+        createdService.image_url = updatedImages.rows[0].image_url;
+      }
+    } else {
+      createdService.images = [];
+    }
     
-    res.status(201).json(successResponse(result.rows[0], 'Service created successfully', 201));
+    res.status(201).json(successResponse(createdService, 'Service created successfully', 201));
   } catch (error) {
     console.error('Create service error:', error);
     res.status(400).json(errorResponse(error.message, 'SERVICE_CREATION_ERROR', 400));
@@ -141,7 +230,7 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
 router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     const { id } = req.params;
-    const { name, description, price, duration, max_duration, category } = req.body;
+    const { name, description, price, duration, max_duration, category, images, image_url } = req.body;
     
     // Validate required fields if provided
     if (name !== undefined && !name) {
@@ -182,7 +271,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     
     // Validate price if provided
     if (price !== undefined) {
-      const priceValidation = validatePrice(price, { min: 0.01, max: 1000 });
+      const priceValidation = validatePrice(Number(price), { min: 0.01, max: 1000000 });
       if (!priceValidation.isValid) {
         return res.status(400).json(errorResponse(
           `Service price: ${priceValidation.message}`,
@@ -218,7 +307,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     
     // Get current service data to merge with updates
     const currentResult = await query(
-      'SELECT name, description, price, duration, max_duration, category FROM services WHERE id = $1',
+      'SELECT name, description, price, duration, max_duration, category, image_url FROM services WHERE id = $1',
       [id]
     );
     
@@ -233,7 +322,8 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       price: price !== undefined ? price : currentService.price,
       duration: duration !== undefined ? duration : currentService.duration,
       max_duration: max_duration !== undefined ? max_duration : currentService.max_duration,
-      category: category !== undefined ? category : currentService.category
+      category: category !== undefined ? category : currentService.category,
+      image_url: image_url !== undefined ? image_url : currentService.image_url
     };
 
     // Validate duration range with merged values
@@ -248,18 +338,242 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     
     const result = await query(
       `UPDATE services 
-       SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6
-       WHERE id = $7
+       SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6, image_url = $7, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $8
        RETURNING *`,
-      [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, id]
+      [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, updatedService.image_url, id]
     );
+
+    const savedService = result.rows[0];
+
+    // If images array is provided, sync images and ranking
+    if (images !== undefined && Array.isArray(images)) {
+      await syncServiceImages(id, images);
+    }
+
+    const currentImages = await query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+    savedService.images = currentImages.rows;
+    if (currentImages.rows.length > 0) {
+      savedService.image_url = currentImages.rows[0].image_url;
+    }
     
-    res.json(successResponse(result.rows[0], 'Service updated successfully'));
+    res.json(successResponse(savedService, 'Service updated successfully'));
   } catch (error) {
     console.error('Update service error:', error);
     res.status(400).json(errorResponse(error.message, 'SERVICE_UPDATE_ERROR', 400));
   }
 });
+
+// ─────────────────────────────────────────────────────────────
+// SERVICE IMAGES & RANKING MANAGEMENT ENDPOINTS
+// ─────────────────────────────────────────────────────────────
+
+// Get all images for a specific service
+router.get('/:id/images', authenticate, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const result = await query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+    res.json(successResponse(result.rows, 'Service images retrieved successfully'));
+  } catch (error) {
+    console.error('Get service images error:', error);
+    res.status(400).json(errorResponse(error.message, 'SERVICE_IMAGES_FETCH_ERROR', 400));
+  }
+});
+
+// Add image(s) to a service
+router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const { image_url, ranking, caption, alt_text, is_primary, images } = req.body;
+
+  try {
+    const svcCheck = await query('SELECT id FROM services WHERE id = $1', [id]);
+    if (svcCheck.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Service', id));
+    }
+
+    if (Array.isArray(images) && images.length > 0) {
+      for (let i = 0; i < images.length; i++) {
+        const item = images[i];
+        const url = typeof item === 'string' ? item : item.image_url;
+        if (!url) continue;
+
+        const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM service_images WHERE service_id = $1', [id]);
+        const nextRank = (item.ranking !== undefined && item.ranking !== null) ? parseInt(item.ranking, 10) : parseInt(maxRankRes.rows[0].max_rank, 10) + 1;
+        const isPrim = item.is_primary === true || (parseInt(maxRankRes.rows[0].max_rank, 10) === 0 && i === 0);
+
+        if (isPrim) {
+          await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [id]);
+          await query('UPDATE services SET image_url = $1 WHERE id = $2', [url, id]);
+        }
+
+        await query(
+          `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, url, nextRank, item.caption || null, item.alt_text || null, isPrim]
+        );
+      }
+    } else {
+      if (!image_url || typeof image_url !== 'string') {
+        return res.status(400).json(errorResponse('Image URL is required', 'MISSING_IMAGE_URL', 400));
+      }
+
+      const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM service_images WHERE service_id = $1', [id]);
+      const currentMax = parseInt(maxRankRes.rows[0].max_rank, 10);
+      const chosenRank = (ranking !== undefined && ranking !== null) ? parseInt(ranking, 10) : currentMax + 1;
+      const isPrim = is_primary === true || currentMax === 0 || chosenRank === 1;
+
+      if (isPrim) {
+        await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [id]);
+        await query('UPDATE services SET image_url = $1 WHERE id = $2', [image_url.trim(), id]);
+      }
+
+      await query(
+        `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, image_url.trim(), chosenRank, caption || null, alt_text || null, isPrim]
+      );
+    }
+
+    const allImages = await query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    res.status(201).json(successResponse(allImages.rows, 'Service image(s) added successfully', 201));
+  } catch (error) {
+    console.error('Add service image error:', error);
+    res.status(400).json(errorResponse(error.message, 'ADD_SERVICE_IMAGE_ERROR', 400));
+  }
+});
+
+// Batch update image rankings for a service
+router.put('/:id/images/ranking', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const { rankings } = req.body; // Array of { id: imageId, ranking: number }
+
+  if (!Array.isArray(rankings) || rankings.length === 0) {
+    return res.status(400).json(errorResponse('Rankings array is required', 'INVALID_RANKINGS', 400));
+  }
+
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+
+    for (const item of rankings) {
+      if (!item.id || item.ranking === undefined) continue;
+      await client.query(
+        'UPDATE service_images SET ranking = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND service_id = $3',
+        [parseInt(item.ranking, 10), item.id, id]
+      );
+    }
+
+    // Set image with ranking = 1 (or lowest) as primary and sync to services.image_url
+    const sorted = await client.query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    if (sorted.rows.length > 0) {
+      const topImage = sorted.rows[0];
+      await client.query('UPDATE service_images SET is_primary = (id = $1) WHERE service_id = $2', [topImage.id, id]);
+      await client.query('UPDATE services SET image_url = $1 WHERE id = $2', [topImage.image_url, id]);
+    }
+
+    await client.query('COMMIT');
+
+    const updated = await query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    res.json(successResponse(updated.rows, 'Service image rankings updated successfully'));
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Update service image rankings error:', error);
+    res.status(400).json(errorResponse(error.message, 'UPDATE_SERVICE_RANKING_ERROR', 400));
+  } finally {
+    client.release();
+  }
+});
+
+// Update a single service image (ranking, caption, alt_text, is_primary, etc.)
+router.put('/images/:imageId', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { imageId } = req.params;
+  const { ranking, caption, alt_text, is_primary, image_url } = req.body;
+
+  try {
+    const existing = await query('SELECT * FROM service_images WHERE id = $1', [imageId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Service Image', imageId));
+    }
+
+    const current = existing.rows[0];
+    const newRank = ranking !== undefined ? parseInt(ranking, 10) : current.ranking;
+    const newCaption = caption !== undefined ? caption : current.caption;
+    const newAltText = alt_text !== undefined ? alt_text : current.alt_text;
+    const newUrl = image_url !== undefined ? image_url : current.image_url;
+    const newIsPrimary = is_primary !== undefined ? is_primary : current.is_primary;
+
+    if (newIsPrimary) {
+      await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [current.service_id]);
+      await query('UPDATE services SET image_url = $1 WHERE id = $2', [newUrl, current.service_id]);
+    }
+
+    const result = await query(
+      `UPDATE service_images 
+       SET ranking = $1, caption = $2, alt_text = $3, image_url = $4, is_primary = $5, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $6
+       RETURNING *`,
+      [newRank, newCaption, newAltText, newUrl, newIsPrimary, imageId]
+    );
+
+    res.json(successResponse(result.rows[0], 'Service image updated successfully'));
+  } catch (error) {
+    console.error('Update service image error:', error);
+    res.status(400).json(errorResponse(error.message, 'UPDATE_SERVICE_IMAGE_ERROR', 400));
+  }
+});
+
+// Delete a single service image
+router.delete('/images/:imageId', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { imageId } = req.params;
+
+  try {
+    const existing = await query('SELECT * FROM service_images WHERE id = $1', [imageId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Service Image', imageId));
+    }
+
+    const img = existing.rows[0];
+    await query('DELETE FROM service_images WHERE id = $1', [imageId]);
+
+    // If deleted image was primary, make the next lowest ranked image primary
+    const remaining = await query(
+      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [img.service_id]
+    );
+
+    if (remaining.rows.length > 0) {
+      const newTop = remaining.rows[0];
+      await query('UPDATE service_images SET is_primary = (id = $1) WHERE service_id = $2', [newTop.id, img.service_id]);
+      await query('UPDATE services SET image_url = $1 WHERE id = $2', [newTop.image_url, img.service_id]);
+    } else {
+      await query('UPDATE services SET image_url = NULL WHERE id = $1', [img.service_id]);
+    }
+
+    res.json(successResponse({ deletedId: imageId, remaining: remaining.rows }, 'Service image deleted successfully'));
+  } catch (error) {
+    console.error('Delete service image error:', error);
+    res.status(400).json(errorResponse(error.message, 'DELETE_SERVICE_IMAGE_ERROR', 400));
+  }
+});
+
 
 // Delete service
 router.delete('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {

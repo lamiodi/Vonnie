@@ -27,8 +27,14 @@ import auditRoutes from './routes/audit.js';
 import syncRoutes from './routes/sync.js';
 import ecommerceRoutes from './routes/ecommerce.js';
 import ecommerceWebhooks from './routes/ecommerce-webhooks.js';
+import uploadRoutes from './routes/upload.js';
+import path, { dirname } from 'path';
+import { fileURLToPath } from 'url';
 import { scheduleWeeklyReport } from './cron/weeklyReport.js';
 import { scheduleDailyAttendanceReport } from './cron/dailyAttendanceReport.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = dirname(__filename);
 
 
 
@@ -113,8 +119,12 @@ app.use('/api/webhooks/ecommerce', ecommerceWebhooks);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
+// Serve static uploads
+app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+
 // Routes
 app.use('/api/public', publicRoutes);
+app.use('/api/upload', uploadRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/pos', posRoutes);

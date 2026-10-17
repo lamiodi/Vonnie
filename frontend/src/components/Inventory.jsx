@@ -1,9 +1,11 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { apiGet, apiPost, apiPut, apiDelete, API_ENDPOINTS } from '../utils/api';
+import { apiGet, apiPost, apiPut, apiDelete, apiUpload, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
 import toast, { Toaster } from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueInventoryAdjustment, getCachedProducts, updateCachedProductStock, getPendingInventoryAdjustments } from '../services/offlineStore';
+import ImageManagerModal from './ImageManagerModal';
+import { Upload, ArrowUp, ArrowDown, Star, Trash2, Image as ImageIcon, Plus, Link as LinkIcon, Loader2 } from 'lucide-react';
 
 const Inventory = () => {
   const { user, hasRole } = useAuth();
@@ -27,10 +29,20 @@ const Inventory = () => {
     stock_level: '',
     stock_by_size: { S: 0, M: 0, L: 0, XL: 0 },
     duration: '',
-    max_duration: ''
+    max_duration: '',
+    images: [],
+    image_url: ''
   });
   const [useSizeStock, setUseSizeStock] = useState(false);
   const [formErrors, setFormErrors] = useState({});
+
+  // Image management modal state
+  const [imageModalItem, setImageModalItem] = useState(null);
+  const [imageModalType, setImageModalType] = useState('product');
+  const [isImageModalOpen, setIsImageModalOpen] = useState(false);
+  const [formImageTab, setFormImageTab] = useState('upload');
+  const [formImageUrlInput, setFormImageUrlInput] = useState('');
+  const [formImageUploading, setFormImageUploading] = useState(false);
 
   // Movement history state
   const [movements, setMovements] = useState([]);
@@ -47,6 +59,7 @@ const Inventory = () => {
   const isManager = hasRole('manager');
   const canManageInventory = isAdmin || isManager;
   const canEditOrDelete = isAdmin;
+
 
   useEffect(() => {
     fetchProducts();
@@ -173,6 +186,131 @@ const Inventory = () => {
     }));
   };
 
+  // Form image manipulation handlers
+  const handleFormFileUpload = async (e) => {
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
+    setFormImageUploading(true);
+    try {
+      const currentList = [...(formData.images || [])];
+      for (const file of files) {
+        const uploadRes = await apiUpload(API_ENDPOINTS.UPLOAD_IMAGE, file);
+        const fileUrl = uploadRes?.data?.url || uploadRes?.url;
+        if (fileUrl) {
+          const nextRank = currentList.length + 1;
+          currentList.push({
+            id: `temp-${Date.now()}-${Math.random().toString(36).substr(2, 8)}`,
+            image_url: fileUrl,
+            ranking: nextRank,
+            caption: file.name.replace(/\.[^/.]+$/, ''),
+            is_primary: currentList.length === 0
+          });
+        }
+      }
+      setFormData(prev => ({
+        ...prev,
+        images: currentList,
+        image_url: currentList[0]?.image_url || ''
+      }));
+      toast.success(`${files.length} image(s) uploaded!`);
+    } catch (err) {
+      console.error('Upload error in form:', err);
+      toast.error('Failed to upload image file');
+    } finally {
+      setFormImageUploading(false);
+      if (e.target) e.target.value = '';
+    }
+  };
+
+  const handleFormAddUrl = (e) => {
+    e.preventDefault();
+    if (!formImageUrlInput.trim()) return;
+    const currentList = [...(formData.images || [])];
+    const nextRank = currentList.length + 1;
+    currentList.push({
+      id: `temp-${Date.now()}`,
+      image_url: formImageUrlInput.trim(),
+      ranking: nextRank,
+      caption: '',
+      is_primary: currentList.length === 0
+    });
+    setFormData(prev => ({
+      ...prev,
+      images: currentList,
+      image_url: currentList[0]?.image_url || ''
+    }));
+    setFormImageUrlInput('');
+    toast.success('Image added to gallery!');
+  };
+
+  const handleFormMoveImageUp = (index) => {
+    if (index <= 0) return;
+    const currentList = [...(formData.images || [])];
+    const item = currentList[index];
+    currentList[index] = currentList[index - 1];
+    currentList[index - 1] = item;
+    const reordered = currentList.map((img, i) => ({
+      ...img,
+      ranking: i + 1,
+      is_primary: i === 0
+    }));
+    setFormData(prev => ({
+      ...prev,
+      images: reordered,
+      image_url: reordered[0]?.image_url || ''
+    }));
+  };
+
+  const handleFormMoveImageDown = (index) => {
+    const currentList = formData.images || [];
+    if (index >= currentList.length - 1) return;
+    const list = [...currentList];
+    const item = list[index];
+    list[index] = list[index + 1];
+    list[index + 1] = item;
+    const reordered = list.map((img, i) => ({
+      ...img,
+      ranking: i + 1,
+      is_primary: i === 0
+    }));
+    setFormData(prev => ({
+      ...prev,
+      images: reordered,
+      image_url: reordered[0]?.image_url || ''
+    }));
+  };
+
+  const handleFormSetCover = (index) => {
+    if (index <= 0) return;
+    const list = [...(formData.images || [])];
+    const [target] = list.splice(index, 1);
+    list.unshift(target);
+    const reordered = list.map((img, i) => ({
+      ...img,
+      ranking: i + 1,
+      is_primary: i === 0
+    }));
+    setFormData(prev => ({
+      ...prev,
+      images: reordered,
+      image_url: reordered[0]?.image_url || ''
+    }));
+  };
+
+  const handleFormRemoveImage = (index) => {
+    const list = (formData.images || []).filter((_, i) => i !== index);
+    const reordered = list.map((img, i) => ({
+      ...img,
+      ranking: i + 1,
+      is_primary: i === 0
+    }));
+    setFormData(prev => ({
+      ...prev,
+      images: reordered,
+      image_url: reordered[0]?.image_url || ''
+    }));
+  };
+
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!validateForm()) return;
@@ -185,7 +323,9 @@ const Inventory = () => {
           stock_level: useSizeStock
             ? Object.values(formData.stock_by_size).reduce((a, b) => a + b, 0)
             : parseInt(formData.stock_level),
-          stock_by_size: useSizeStock ? formData.stock_by_size : null
+          stock_by_size: useSizeStock ? formData.stock_by_size : null,
+          images: formData.images || [],
+          image_url: formData.images?.[0]?.image_url || formData.image_url || null
         };
         if (editingItem) {
           await apiPut(`${API_ENDPOINTS.INVENTORY}/${editingItem.id}`, submitData);
@@ -200,7 +340,9 @@ const Inventory = () => {
           price: parseFloat(formData.price),
           duration: parseInt(formData.duration),
           max_duration: formData.max_duration ? parseInt(formData.max_duration) : null,
-          category: formData.category
+          category: formData.category,
+          images: formData.images || [],
+          image_url: formData.images?.[0]?.image_url || formData.image_url || null
         };
         if (editingItem) {
           await apiPut(`${API_ENDPOINTS.SERVICES}/${editingItem.id}`, serviceData);
@@ -214,7 +356,7 @@ const Inventory = () => {
       toast.success(`${activeTab === 'products' ? 'Product' : 'Service'} saved successfully!`);
     } catch (error) {
       console.error('Error saving:', error);
-      toast.error(error.error?.message || 'Error saving. Please try again.');
+      toast.error(error.error?.message || error.message || 'Error saving. Please try again.');
     } finally {
       setIsSubmitting(false);
     }
@@ -222,6 +364,10 @@ const Inventory = () => {
 
   const handleEdit = (item) => {
     setEditingItem(item);
+    const itemImages = item.images && Array.isArray(item.images) && item.images.length > 0
+      ? [...item.images].sort((a, b) => (a.ranking || 0) - (b.ranking || 0))
+      : (item.image_url ? [{ id: 'init', image_url: item.image_url, ranking: 1, is_primary: true }] : []);
+
     if (activeTab === 'products') {
       const hasSizeStock = item.stock_by_size && Object.keys(item.stock_by_size).length > 0;
       setUseSizeStock(hasSizeStock);
@@ -234,7 +380,9 @@ const Inventory = () => {
         price: item.price,
         category: item.category,
         stock_level: item.stock_level,
-        stock_by_size: hasSizeStock ? item.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 }
+        stock_by_size: hasSizeStock ? item.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 },
+        images: itemImages,
+        image_url: item.image_url || itemImages[0]?.image_url || ''
       });
     } else {
       setFormData({
@@ -244,13 +392,13 @@ const Inventory = () => {
         price: item.price,
         category: item.category,
         duration: item.duration,
-        max_duration: item.max_duration || ''
+        max_duration: item.max_duration || '',
+        images: itemImages,
+        image_url: item.image_url || itemImages[0]?.image_url || ''
       });
     }
     setShowAddForm(true);
   };
-
-              {/* Add/Edit Form Modal logic */}
 
   const handleDelete = async (item) => {
     const type = activeTab === 'products' ? 'product' : 'service';
@@ -276,13 +424,28 @@ const Inventory = () => {
       stock_level: '',
       stock_by_size: { S: 0, M: 0, L: 0, XL: 0 },
       duration: '',
-      max_duration: ''
+      max_duration: '',
+      images: [],
+      image_url: ''
     });
     setUseSizeStock(false);
     setEditingItem(null);
     setShowAddForm(false);
     setFormErrors({});
     setFormChannels([]);
+    setFormImageUrlInput('');
+    setFormImageTab('upload');
+  };
+
+  const handleOpenImageModal = (item, type = 'product') => {
+    setImageModalItem(item);
+    setImageModalType(type);
+    setIsImageModalOpen(true);
+  };
+
+  const handleCloseImageModal = () => {
+    setImageModalItem(null);
+    setIsImageModalOpen(false);
   };
 
   const getStockStatus = (stockLevel) => {
@@ -495,9 +658,34 @@ const Inventory = () => {
                     filteredProducts.map((product) => {
                       const stockStatus = getStockStatus(product.stock_level);
                       return (
-                        <tr key={product.id}>
+                        <tr key={product.id} className="hover:bg-gray-50/80 transition-colors">
                           <td className="px-6 py-4 whitespace-nowrap">
-                            <div className="text-sm font-medium text-gray-900">{product.name}</div>
+                            <div className="flex items-center space-x-3">
+                              <button
+                                type="button"
+                                onClick={() => handleOpenImageModal(product, 'product')}
+                                className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-blue-400 transition cursor-pointer relative group flex items-center justify-center"
+                                title="Click to view & manage images"
+                              >
+                                {product.image_url || product.images?.[0]?.image_url ? (
+                                  <img
+                                    src={getFullImageUrl(product.image_url || product.images?.[0]?.image_url)}
+                                    alt={product.name}
+                                    className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                  />
+                                ) : (
+                                  <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-500 transition-colors" />
+                                )}
+                              </button>
+                              <div>
+                                <div className="text-sm font-medium text-gray-900">{product.name}</div>
+                                {product.images?.length > 1 && (
+                                  <span className="text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full font-medium">
+                                    +{product.images.length - 1} more
+                                  </span>
+                                )}
+                              </div>
+                            </div>
                           </td>
                           <td className="hidden md:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">{product.sku}</td>
                           <td className="hidden sm:table-cell px-6 py-4 whitespace-nowrap text-sm text-gray-500">{product.category}</td>
@@ -517,6 +705,13 @@ const Inventory = () => {
                             <span className={`px-2 py-1 text-xs rounded-full ${stockStatus.color}`}>{stockStatus.status}</span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                            <button
+                              onClick={() => handleOpenImageModal(product, 'product')}
+                              className="text-purple-600 hover:text-purple-900 inline-flex items-center gap-1 text-xs font-semibold bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded transition"
+                              title="Manage & rank images"
+                            >
+                              📷 Images {product.images?.length ? `(${product.images.length})` : ''}
+                            </button>
                             {canEditOrDelete && (
                               <>
                                 <button onClick={() => handleEdit(product)} className="text-blue-600 hover:text-blue-900">Edit</button>
@@ -556,15 +751,47 @@ const Inventory = () => {
                   </tr>
                 ) : (
                   filteredServices.map((service) => (
-                    <tr key={service.id}>
+                    <tr key={service.id} className="hover:bg-gray-50/80 transition-colors">
                       <td className="px-6 py-4">
-                        <div className="text-sm font-medium text-gray-900">{service.name}</div>
-                        <div className="text-xs text-gray-500 truncate max-w-xs">{service.description}</div>
+                        <div className="flex items-center space-x-3">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenImageModal(service, 'service')}
+                            className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-purple-400 transition cursor-pointer relative group flex items-center justify-center"
+                            title="Click to view & manage images"
+                          >
+                            {service.image_url || service.images?.[0]?.image_url ? (
+                              <img
+                                src={getFullImageUrl(service.image_url || service.images?.[0]?.image_url)}
+                                alt={service.name}
+                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                              />
+                            ) : (
+                              <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-purple-500 transition-colors" />
+                            )}
+                          </button>
+                          <div>
+                            <div className="text-sm font-medium text-gray-900">{service.name}</div>
+                            <div className="text-xs text-gray-500 truncate max-w-xs">{service.description}</div>
+                            {service.images?.length > 1 && (
+                              <span className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded-full font-medium">
+                                +{service.images.length - 1} more
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.category}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₦{parseFloat(service.price).toLocaleString()}</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.duration} - {service.max_duration || service.duration} mins</td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                        <button
+                          onClick={() => handleOpenImageModal(service, 'service')}
+                          className="text-purple-600 hover:text-purple-900 inline-flex items-center gap-1 text-xs font-semibold bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded transition"
+                          title="Manage & rank images"
+                        >
+                          📷 Images {service.images?.length ? `(${service.images.length})` : ''}
+                        </button>
                         {canEditOrDelete && (
                           <>
                             <button onClick={() => handleEdit(service)} className="text-blue-600 hover:text-blue-900">Edit</button>
@@ -845,6 +1072,200 @@ const Inventory = () => {
                 />
               </div>
 
+              {/* Images & Ranking Management Section */}
+              <div className="pt-2 border-t border-gray-200">
+                <div className="flex items-center justify-between mb-2">
+                  <div>
+                    <label className="block text-sm font-semibold text-gray-800">
+                      📸 {activeTab === 'products' ? 'Product' : 'Service'} Images & Ranking
+                    </label>
+                    <p className="text-xs text-gray-500">
+                      Rank #1 is the primary cover image. Use arrows to re-rank.
+                    </p>
+                  </div>
+                  {editingItem && (
+                    <button
+                      type="button"
+                      onClick={() => handleOpenImageModal(editingItem, activeTab === 'products' ? 'product' : 'service')}
+                      className="text-xs text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition"
+                    >
+                      ⚡ Open Image Studio
+                    </button>
+                  )}
+                </div>
+
+                {/* Upload or Add URL switcher */}
+                <div className="bg-gray-50 p-3 rounded-lg border border-gray-200 mb-3">
+                  <div className="flex gap-2 mb-2">
+                    <button
+                      type="button"
+                      onClick={() => setFormImageTab('upload')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition ${
+                        formImageTab === 'upload'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
+                      }`}
+                    >
+                      <Upload className="w-3 h-3 inline mr-1" />
+                      Upload File
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFormImageTab('url')}
+                      className={`px-3 py-1 text-xs font-medium rounded-md transition ${
+                        formImageTab === 'url'
+                          ? 'bg-blue-600 text-white shadow-sm'
+                          : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
+                      }`}
+                    >
+                      <LinkIcon className="w-3 h-3 inline mr-1" />
+                      Add by URL
+                    </button>
+                  </div>
+
+                  {formImageTab === 'upload' ? (
+                    <div>
+                      <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-3 bg-white hover:border-blue-400 cursor-pointer transition">
+                        <Upload className="w-6 h-6 text-gray-400 mb-1" />
+                        <span className="text-xs font-medium text-gray-700">
+                          {formImageUploading ? 'Uploading image...' : 'Click to upload image file(s)'}
+                        </span>
+                        <span className="text-[10px] text-gray-400">PNG, JPG, WEBP, GIF up to 10MB</span>
+                        <input
+                          type="file"
+                          multiple
+                          accept="image/*"
+                          onChange={handleFormFileUpload}
+                          disabled={formImageUploading}
+                          className="hidden"
+                        />
+                      </label>
+                      {formImageUploading && (
+                        <div className="flex items-center justify-center gap-2 mt-2 text-xs text-blue-600">
+                          <Loader2 className="w-4 h-4 animate-spin" /> Uploading image...
+                        </div>
+                      )}
+                    </div>
+                  ) : (
+                    <div className="flex gap-2">
+                      <input
+                        type="url"
+                        placeholder="https://example.com/image.jpg"
+                        value={formImageUrlInput}
+                        onChange={(e) => setFormImageUrlInput(e.target.value)}
+                        className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleFormAddUrl}
+                        disabled={!formImageUrlInput.trim()}
+                        className="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded-md hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        Add Image
+                      </button>
+                    </div>
+                  )}
+                </div>
+
+                {/* Images List with Ranking Controls */}
+                {formData.images && formData.images.length > 0 ? (
+                  <div className="space-y-2 max-h-56 overflow-y-auto pr-1">
+                    {formData.images.map((img, index) => {
+                      const isCover = index === 0;
+                      return (
+                        <div
+                          key={img.id || index}
+                          className={`flex items-center justify-between p-2 rounded-lg border transition ${
+                            isCover ? 'bg-amber-50/70 border-amber-300 ring-1 ring-amber-300/50' : 'bg-white border-gray-200'
+                          }`}
+                        >
+                          <div className="flex items-center space-x-2.5 min-w-0">
+                            {/* Rank badge */}
+                            <span
+                              className={`px-2 py-0.5 rounded text-[11px] font-bold flex items-center gap-0.5 ${
+                                isCover
+                                  ? 'bg-amber-500 text-white shadow-xs'
+                                  : 'bg-gray-100 text-gray-700'
+                              }`}
+                              title={isCover ? 'Primary Cover Image (Rank 1)' : `Rank #${index + 1}`}
+                            >
+                              {isCover && <Star className="w-3 h-3 fill-current" />}
+                              #{index + 1}
+                            </span>
+
+                            {/* Thumbnail */}
+                            <img
+                              src={getFullImageUrl(img.image_url)}
+                              alt={img.caption || 'Product'}
+                              className="w-10 h-10 object-cover rounded border border-gray-200 flex-shrink-0"
+                            />
+
+                            {/* Caption / URL info */}
+                            <div className="min-w-0 flex-1">
+                              <input
+                                type="text"
+                                placeholder="Caption / description"
+                                value={img.caption || ''}
+                                onChange={(e) => {
+                                  const updated = [...formData.images];
+                                  updated[index] = { ...updated[index], caption: e.target.value };
+                                  setFormData(prev => ({ ...prev, images: updated }));
+                                }}
+                                className="text-xs px-2 py-0.5 border border-transparent hover:border-gray-200 focus:border-blue-400 rounded w-full bg-transparent focus:bg-white focus:outline-none"
+                              />
+                            </div>
+                          </div>
+
+                          {/* Ranking Actions */}
+                          <div className="flex items-center space-x-1 flex-shrink-0 ml-2">
+                            {!isCover && (
+                              <button
+                                type="button"
+                                onClick={() => handleFormSetCover(index)}
+                                className="px-1.5 py-0.5 text-[10px] bg-amber-100 text-amber-800 hover:bg-amber-200 rounded font-medium transition"
+                                title="Set as primary cover (#1)"
+                              >
+                                Set Cover
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleFormMoveImageUp(index)}
+                              disabled={index === 0}
+                              className="p-1 text-gray-500 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-gray-500 rounded hover:bg-gray-100"
+                              title="Move Rank Up"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFormMoveImageDown(index)}
+                              disabled={index === formData.images.length - 1}
+                              className="p-1 text-gray-500 hover:text-blue-600 disabled:opacity-30 disabled:hover:text-gray-500 rounded hover:bg-gray-100"
+                              title="Move Rank Down"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleFormRemoveImage(index)}
+                              className="p-1 text-red-500 hover:text-red-700 rounded hover:bg-red-50"
+                              title="Remove Image"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="text-xs text-center text-gray-400 py-2 italic bg-gray-50 rounded border border-dashed border-gray-200">
+                    No images added yet. Add photos above.
+                  </p>
+                )}
+              </div>
+
               <div className="flex gap-3 pt-4">
                 <button
                   type="submit"
@@ -865,6 +1286,18 @@ const Inventory = () => {
           </div>
         </div>
       )}
+
+      {/* Standalone Image Manager & Ranking Studio Modal */}
+      <ImageManagerModal
+        isOpen={isImageModalOpen}
+        onClose={handleCloseImageModal}
+        item={imageModalItem}
+        type={imageModalType}
+        onUpdate={() => {
+          fetchProducts();
+          fetchServices();
+        }}
+      />
     </div>
   );
 };

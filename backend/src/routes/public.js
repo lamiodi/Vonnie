@@ -12,15 +12,36 @@ const router = express.Router();
 // Get all services (public)
 router.get('/services', async (req, res) => {
   try {
-    const result = await query(
-      'SELECT id, name, description, price, duration, max_duration FROM services WHERE is_active = true ORDER BY name'
-    );
+    const result = await query(`
+      SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(
+               (
+                 SELECT json_agg(
+                   json_build_object(
+                     'id', si.id,
+                     'image_url', si.image_url,
+                     'ranking', si.ranking,
+                     'caption', si.caption,
+                     'alt_text', si.alt_text,
+                     'is_primary', si.is_primary
+                   ) ORDER BY si.ranking ASC, si.created_at ASC
+                 )
+                 FROM service_images si
+                 WHERE si.service_id = s.id
+               ),
+               '[]'::json
+             ) AS images
+      FROM services s 
+      WHERE s.is_active = true 
+      ORDER BY s.name
+    `);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching services:', error);
     res.status(500).json(errorResponse('Failed to fetch services', 'SERVICE_FETCH_ERROR', 500));
   }
 });
+
 
 // Get all workers (public) — no emails; contact details stay internal
 router.get('/workers', async (req, res) => {

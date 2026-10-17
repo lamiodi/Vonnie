@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import io from 'socket.io-client';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { toast } from 'react-hot-toast';
-import { apiGet, apiPost, apiPatch, API_ENDPOINTS } from '../utils/api';
+import { apiGet, apiPost, apiPatch, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { generatePaystackReference } from '../utils/paymentUtils';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -1170,8 +1170,16 @@ const POS = () => {
                       className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 hover:shadow-lg hover:border-purple-300 transition-all cursor-pointer group"
                     >
                       <div className="flex items-start justify-between mb-3">
-                        <div className="w-10 h-10 bg-purple-100 rounded-lg flex items-center justify-center group-hover:bg-purple-200 transition">
-                          <span className="text-xl">🔧</span>
+                        <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center overflow-hidden border border-purple-200 group-hover:scale-105 transition flex-shrink-0">
+                          {service.image_url || service.images?.[0]?.image_url ? (
+                            <img
+                              src={getFullImageUrl(service.image_url || service.images?.[0]?.image_url)}
+                              alt={service.name}
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-xl">🔧</span>
+                          )}
                         </div>
                         <span className="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-medium rounded-full">
                           {service.duration} min
@@ -1211,8 +1219,16 @@ const POS = () => {
                       }`}
                   >
                     <div className="flex items-start justify-between mb-3">
-                      <div className="w-10 h-10 bg-blue-100 rounded-lg flex items-center justify-center group-hover:bg-blue-200 transition">
-                        <span className="text-xl">📦</span>
+                      <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center overflow-hidden border border-blue-200 group-hover:scale-105 transition flex-shrink-0">
+                        {product.image_url || product.images?.[0]?.image_url ? (
+                          <img
+                            src={getFullImageUrl(product.image_url || product.images?.[0]?.image_url)}
+                            alt={product.name}
+                            className="w-full h-full object-cover"
+                          />
+                        ) : (
+                          <span className="text-xl">📦</span>
+                        )}
                       </div>
                       <span className={`px-2 py-1 text-xs font-medium rounded-full ${product.stock_level <= 0
                         ? 'bg-red-100 text-red-700'

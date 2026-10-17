@@ -206,6 +206,18 @@ export async function apiDelete(endpoint) {
 }
 
 /**
+ * Get full image URL helper (resolves relative upload paths to full backend URL)
+ */
+export const getFullImageUrl = (url) => {
+  if (!url) return '';
+  if (url.startsWith('http://') || url.startsWith('https://') || url.startsWith('data:') || url.startsWith('blob:')) {
+    return url;
+  }
+  const baseUrl = getApiUrl().replace(/\/api\/?$/, '');
+  return `${baseUrl}${url.startsWith('/') ? '' : '/'}${url}`;
+};
+
+/**
  * File upload helper
  * @param {string} endpoint - API endpoint
  * @param {File} file - File to upload
@@ -214,6 +226,7 @@ export async function apiDelete(endpoint) {
  */
 export async function apiUpload(endpoint, file, additionalData = {}) {
   const formData = new FormData();
+  formData.append('image', file);
   formData.append('file', file);
   
   Object.keys(additionalData).forEach(key => {
@@ -223,9 +236,12 @@ export async function apiUpload(endpoint, file, additionalData = {}) {
   return apiRequest(endpoint, {
     method: 'POST',
     data: formData,
-    headers: {} // Let axios set Content-Type for FormData
+    headers: {
+      'Content-Type': 'multipart/form-data'
+    }
   });
 }
+
 
 /**
  * Batch API request helper
@@ -274,15 +290,26 @@ export const API_ENDPOINTS = {
   REGISTER: '/api/auth/register',
   PROFILE: '/api/auth/profile',
   
+  // Upload
+  UPLOAD_IMAGE: '/upload/image',
+  UPLOAD_IMAGES: '/upload/images',
+
   // Inventory
   INVENTORY: '/inventory',
   INVENTORY_BARCODE: (barcode) => `/inventory/barcode/${barcode}`,
   INVENTORY_CATEGORIES: '/inventory/categories',
   INVENTORY_MOVEMENTS: '/inventory/movements',
+  PRODUCT_IMAGES: (id) => `/inventory/${id}/images`,
+  PRODUCT_IMAGES_RANKING: (id) => `/inventory/${id}/images/ranking`,
+  PRODUCT_IMAGE_DETAIL: (imageId) => `/inventory/images/${imageId}`,
   
   // Services
   SERVICES: '/services',
   PUBLIC_SERVICES: '/public/services',
+  SERVICE_IMAGES: (id) => `/services/${id}/images`,
+  SERVICE_IMAGES_RANKING: (id) => `/services/${id}/images/ranking`,
+  SERVICE_IMAGE_DETAIL: (imageId) => `/services/images/${imageId}`,
+
   
   // Bookings
   BOOKINGS: '/bookings',

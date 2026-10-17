@@ -10,10 +10,11 @@ types.setTypeParser(1082, (str) => str);
 // Database connection configuration
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
-  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
+  ssl: process.env.DATABASE_SSL === 'true' ? { rejectUnauthorized: false } : false,
   max: 20,
   idleTimeoutMillis: 30000,
-  connectionTimeoutMillis: 5000, // Increased timeout
+  connectionTimeoutMillis: 15000, // 15s timeout
+
   // Additional connection retry settings
   connectionRetryLimit: 3,
   connectionRetryDelay: 1000,

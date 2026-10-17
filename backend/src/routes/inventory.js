@@ -7,10 +7,66 @@ import { validateRequiredFields } from '../utils/validation.js';
 
 const router = express.Router();
 
-// Get all products
+// Helper to sync product images
+async function syncProductImages(productId, images, clientInstance = null) {
+  if (!images || !Array.isArray(images)) return;
+  const db = clientInstance || { query };
+
+  await db.query('DELETE FROM product_images WHERE product_id = $1', [productId]);
+
+  let primaryImageUrl = null;
+  for (let i = 0; i < images.length; i++) {
+    const img = images[i];
+    const url = typeof img === 'string' ? img : img.image_url;
+    if (!url || typeof url !== 'string' || !url.trim()) continue;
+    
+    const ranking = (img.ranking !== undefined && img.ranking !== null) ? parseInt(img.ranking, 10) : i + 1;
+    const caption = img.caption || null;
+    const altText = img.alt_text || null;
+    const isPrimary = img.is_primary === true || (primaryImageUrl === null && (i === 0 || ranking === 1));
+
+    if (isPrimary && !primaryImageUrl) {
+      primaryImageUrl = url.trim();
+    }
+
+    await db.query(
+      `INSERT INTO product_images (product_id, image_url, ranking, caption, alt_text, is_primary)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [productId, url.trim(), isNaN(ranking) ? i + 1 : ranking, caption, altText, isPrimary]
+    );
+  }
+
+  // Update primary image_url on products table
+  await db.query('UPDATE products SET image_url = $1 WHERE id = $2', [primaryImageUrl || null, productId]);
+}
+
+// Get all products with ordered images
 router.get('/', authenticate, async (req, res) => {
   try {
-    const result = await query('SELECT * FROM products WHERE is_active = true ORDER BY name');
+    const result = await query(`
+      SELECT p.*,
+             COALESCE(
+               (
+                 SELECT json_agg(
+                   json_build_object(
+                     'id', pi.id,
+                     'image_url', pi.image_url,
+                     'ranking', pi.ranking,
+                     'caption', pi.caption,
+                     'alt_text', pi.alt_text,
+                     'is_primary', pi.is_primary,
+                     'created_at', pi.created_at
+                   ) ORDER BY pi.ranking ASC, pi.created_at ASC
+                 )
+                 FROM product_images pi
+                 WHERE pi.product_id = p.id
+               ),
+               '[]'::json
+             ) AS images
+      FROM products p
+      WHERE p.is_active = true
+      ORDER BY p.name
+    `);
     res.json(successResponse(result.rows, 'Products retrieved successfully'));
   } catch (error) {
     console.error('Get products error:', error);
@@ -20,7 +76,7 @@ router.get('/', authenticate, async (req, res) => {
 
 // Add new product
 router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
-  const { name, description, sku, price, category, stock_level, stock_by_size } = req.body;
+  const { name, description, sku, price, category, stock_level, stock_by_size, images, image_url } = req.body;
 
   // Validate required fields
   const requiredFields = ['name', 'price', 'category'];
@@ -75,20 +131,40 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
     return res.status(400).json(errorResponse('Description must be a string if provided', 'INVALID_DESCRIPTION_FORMAT', 400));
   }
 
+  const initialImageUrl = image_url || (Array.isArray(images) && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0]?.image_url) : null);
+
   try {
     const result = await query(
-      `INSERT INTO products (name, description, sku, price, category, stock_level, stock_by_size)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO products (name, description, sku, price, category, stock_level, stock_by_size, image_url)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [name, description, sku, price, category, finalStockLevel, finalStockBySize]
+      [name, description, sku, price, category, finalStockLevel, finalStockBySize, initialImageUrl]
     );
 
-    res.status(201).json(successResponse(result.rows[0], 'Product created successfully', 201));
+    const createdProduct = result.rows[0];
+
+    // If images array is provided, sync images and ranking
+    if (images && Array.isArray(images) && images.length > 0) {
+      await syncProductImages(createdProduct.id, images);
+      const updatedImages = await query(
+        'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+        [createdProduct.id]
+      );
+      createdProduct.images = updatedImages.rows;
+      if (updatedImages.rows.length > 0) {
+        createdProduct.image_url = updatedImages.rows[0].image_url;
+      }
+    } else {
+      createdProduct.images = [];
+    }
+
+    res.status(201).json(successResponse(createdProduct, 'Product created successfully', 201));
   } catch (error) {
     console.error('Add product error:', error);
     res.status(400).json(errorResponse(error.message, 'PRODUCT_CREATE_ERROR', 400));
   }
 });
+
 
 // Update product stock (quick adjustment)
 router.patch('/:id', authenticate, authorize(['admin']), async (req, res) => {
@@ -150,9 +226,9 @@ router.patch('/:id', authenticate, authorize(['admin']), async (req, res) => {
 });
 
 // Full product update
-router.put('/:id', authenticate, authorize(['admin']), async (req, res) => {
+router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   const { id } = req.params;
-  const { name, description, sku, price, category, stock_level, stock_by_size } = req.body;
+  const { name, description, sku, price, category, stock_level, stock_by_size, images, image_url } = req.body;
 
   let finalStockLevel = stock_level;
   let finalStockBySize = stock_by_size;
@@ -166,12 +242,21 @@ router.put('/:id', authenticate, authorize(['admin']), async (req, res) => {
   }
 
   try {
+    const updateFields = ['name = $1', 'description = $2', 'sku = $3', 'price = $4', 'category = $5', 'stock_level = $6', 'stock_by_size = $7', 'updated_at = CURRENT_TIMESTAMP'];
+    const updateParams = [name, description, sku, price, category, finalStockLevel, finalStockBySize];
+
+    if (image_url !== undefined) {
+      updateParams.push(image_url);
+      updateFields.push(`image_url = $${updateParams.length}`);
+    }
+
+    updateParams.push(id);
     const result = await query(
       `UPDATE products 
-       SET name = $1, description = $2, sku = $3, price = $4, category = $5, stock_level = $6, stock_by_size = $7, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $8 
+       SET ${updateFields.join(', ')}
+       WHERE id = $${updateParams.length} 
        RETURNING *`,
-      [name, description, sku, price, category, finalStockLevel, finalStockBySize, id]
+      updateParams
     );
 
     if (result.rows.length === 0) {
@@ -179,6 +264,21 @@ router.put('/:id', authenticate, authorize(['admin']), async (req, res) => {
     }
 
     const product = result.rows[0];
+
+    // If images array is provided, sync images and ranking
+    if (images !== undefined && Array.isArray(images)) {
+      await syncProductImages(id, images);
+    }
+
+    // Attach latest ordered images to response
+    const currentImages = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+    product.images = currentImages.rows;
+    if (currentImages.rows.length > 0) {
+      product.image_url = currentImages.rows[0].image_url;
+    }
 
     if (finalStockLevel < 5) {
       await sendInventoryAlert({
@@ -194,6 +294,217 @@ router.put('/:id', authenticate, authorize(['admin']), async (req, res) => {
     res.status(400).json(errorResponse(error.message, 'PRODUCT_UPDATE_ERROR', 400));
   }
 });
+
+// ─────────────────────────────────────────────────────────────
+// PRODUCT IMAGES & RANKING MANAGEMENT ENDPOINTS
+// ─────────────────────────────────────────────────────────────
+
+// Get all images for a specific product
+router.get('/:id/images', authenticate, async (req, res) => {
+  const { id } = req.params;
+  try {
+    const result = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+    res.json(successResponse(result.rows, 'Product images retrieved successfully'));
+  } catch (error) {
+    console.error('Get product images error:', error);
+    res.status(400).json(errorResponse(error.message, 'PRODUCT_IMAGES_FETCH_ERROR', 400));
+  }
+});
+
+// Add image(s) to a product
+router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const { image_url, ranking, caption, alt_text, is_primary, images } = req.body;
+
+  try {
+    // Check product exists
+    const prodCheck = await query('SELECT id FROM products WHERE id = $1', [id]);
+    if (prodCheck.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Product', id));
+    }
+
+    // Handle batch images array
+    if (Array.isArray(images) && images.length > 0) {
+      for (let i = 0; i < images.length; i++) {
+        const item = images[i];
+        const url = typeof item === 'string' ? item : item.image_url;
+        if (!url) continue;
+
+        const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM product_images WHERE product_id = $1', [id]);
+        const nextRank = (item.ranking !== undefined && item.ranking !== null) ? parseInt(item.ranking, 10) : parseInt(maxRankRes.rows[0].max_rank, 10) + 1;
+        const isPrim = item.is_primary === true || (parseInt(maxRankRes.rows[0].max_rank, 10) === 0 && i === 0);
+
+        if (isPrim) {
+          await query('UPDATE product_images SET is_primary = false WHERE product_id = $1', [id]);
+          await query('UPDATE products SET image_url = $1 WHERE id = $2', [url, id]);
+        }
+
+        await query(
+          `INSERT INTO product_images (product_id, image_url, ranking, caption, alt_text, is_primary)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, url, nextRank, item.caption || null, item.alt_text || null, isPrim]
+        );
+      }
+    } else {
+      // Handle single image
+      if (!image_url || typeof image_url !== 'string') {
+        return res.status(400).json(errorResponse('Image URL is required', 'MISSING_IMAGE_URL', 400));
+      }
+
+      const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM product_images WHERE product_id = $1', [id]);
+      const currentMax = parseInt(maxRankRes.rows[0].max_rank, 10);
+      const chosenRank = (ranking !== undefined && ranking !== null) ? parseInt(ranking, 10) : currentMax + 1;
+      const isPrim = is_primary === true || currentMax === 0 || chosenRank === 1;
+
+      if (isPrim) {
+        await query('UPDATE product_images SET is_primary = false WHERE product_id = $1', [id]);
+        await query('UPDATE products SET image_url = $1 WHERE id = $2', [image_url.trim(), id]);
+      }
+
+      await query(
+        `INSERT INTO product_images (product_id, image_url, ranking, caption, alt_text, is_primary)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
+        [id, image_url.trim(), chosenRank, caption || null, alt_text || null, isPrim]
+      );
+    }
+
+    const allImages = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    res.status(201).json(successResponse(allImages.rows, 'Product image(s) added successfully', 201));
+  } catch (error) {
+    console.error('Add product image error:', error);
+    res.status(400).json(errorResponse(error.message, 'ADD_PRODUCT_IMAGE_ERROR', 400));
+  }
+});
+
+// Batch update image rankings for a product
+router.put('/:id/images/ranking', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const { rankings } = req.body; // Array of { id: imageId, ranking: number }
+
+  if (!Array.isArray(rankings) || rankings.length === 0) {
+    return res.status(400).json(errorResponse('Rankings array is required', 'INVALID_RANKINGS', 400));
+  }
+
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+
+    for (const item of rankings) {
+      if (!item.id || item.ranking === undefined) continue;
+      await client.query(
+        'UPDATE product_images SET ranking = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2 AND product_id = $3',
+        [parseInt(item.ranking, 10), item.id, id]
+      );
+    }
+
+    // Set image with ranking = 1 (or lowest ranking) as primary and sync to products.image_url
+    const sorted = await client.query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    if (sorted.rows.length > 0) {
+      const topImage = sorted.rows[0];
+      await client.query('UPDATE product_images SET is_primary = (id = $1) WHERE product_id = $2', [topImage.id, id]);
+      await client.query('UPDATE products SET image_url = $1 WHERE id = $2', [topImage.image_url, id]);
+    }
+
+    await client.query('COMMIT');
+
+    const updated = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [id]
+    );
+
+    res.json(successResponse(updated.rows, 'Product image rankings updated successfully'));
+  } catch (error) {
+    await client.query('ROLLBACK');
+    console.error('Update rankings error:', error);
+    res.status(400).json(errorResponse(error.message, 'UPDATE_RANKING_ERROR', 400));
+  } finally {
+    client.release();
+  }
+});
+
+// Update a single product image (ranking, caption, alt_text, is_primary, etc.)
+router.put('/images/:imageId', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { imageId } = req.params;
+  const { ranking, caption, alt_text, is_primary, image_url } = req.body;
+
+  try {
+    const existing = await query('SELECT * FROM product_images WHERE id = $1', [imageId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Product Image', imageId));
+    }
+
+    const current = existing.rows[0];
+    const newRank = ranking !== undefined ? parseInt(ranking, 10) : current.ranking;
+    const newCaption = caption !== undefined ? caption : current.caption;
+    const newAltText = alt_text !== undefined ? alt_text : current.alt_text;
+    const newUrl = image_url !== undefined ? image_url : current.image_url;
+    const newIsPrimary = is_primary !== undefined ? is_primary : current.is_primary;
+
+    if (newIsPrimary) {
+      await query('UPDATE product_images SET is_primary = false WHERE product_id = $1', [current.product_id]);
+      await query('UPDATE products SET image_url = $1 WHERE id = $2', [newUrl, current.product_id]);
+    }
+
+    const result = await query(
+      `UPDATE product_images 
+       SET ranking = $1, caption = $2, alt_text = $3, image_url = $4, is_primary = $5, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $6
+       RETURNING *`,
+      [newRank, newCaption, newAltText, newUrl, newIsPrimary, imageId]
+    );
+
+    res.json(successResponse(result.rows[0], 'Product image updated successfully'));
+  } catch (error) {
+    console.error('Update product image error:', error);
+    res.status(400).json(errorResponse(error.message, 'UPDATE_PRODUCT_IMAGE_ERROR', 400));
+  }
+});
+
+// Delete a single product image
+router.delete('/images/:imageId', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { imageId } = req.params;
+
+  try {
+    const existing = await query('SELECT * FROM product_images WHERE id = $1', [imageId]);
+    if (existing.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Product Image', imageId));
+    }
+
+    const img = existing.rows[0];
+    await query('DELETE FROM product_images WHERE id = $1', [imageId]);
+
+    // If deleted image was primary, make the next lowest ranked image primary
+    const remaining = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [img.product_id]
+    );
+
+    if (remaining.rows.length > 0) {
+      const newTop = remaining.rows[0];
+      await query('UPDATE product_images SET is_primary = (id = $1) WHERE product_id = $2', [newTop.id, img.product_id]);
+      await query('UPDATE products SET image_url = $1 WHERE id = $2', [newTop.image_url, img.product_id]);
+    } else {
+      await query('UPDATE products SET image_url = NULL WHERE id = $1', [img.product_id]);
+    }
+
+    res.json(successResponse({ deletedId: imageId, remaining: remaining.rows }, 'Product image deleted successfully'));
+  } catch (error) {
+    console.error('Delete product image error:', error);
+    res.status(400).json(errorResponse(error.message, 'DELETE_PRODUCT_IMAGE_ERROR', 400));
+  }
+});
+
 
 // Search product by SKU (used as barcode)
 router.get('/barcode/:barcode', authenticate, async (req, res) => {
