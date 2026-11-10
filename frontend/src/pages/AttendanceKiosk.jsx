@@ -119,7 +119,7 @@ const AttendanceKiosk = () => {
     switch (status) {
       case 'present':
         return (
-          <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-blue-900/50 text-blue-400 border border-blue-600/50">
+          <span className="inline-flex items-center px-3 py-1 rounded-full text-sm font-medium bg-white/10 text-gray-200 border border-white/20">
             <svg className="w-4 h-4 mr-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />
             </svg>
@@ -242,7 +242,7 @@ const AttendanceKiosk = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-4">
+    <div className="min-h-screen bg-[#1f1f1f] flex flex-col items-center justify-center p-4">
       {/* Exit Button */}
       <button 
         onClick={() => navigate('/attendance')}
@@ -254,10 +254,13 @@ const AttendanceKiosk = () => {
         Exit Kiosk
       </button>
 
-      <div className="max-w-2xl w-full bg-gray-800 rounded-3xl shadow-2xl overflow-hidden border border-gray-700">
+      <div className="max-w-2xl w-full bg-gray-900 rounded-3xl shadow-2xl overflow-hidden border border-gray-700">
         
         {/* Header / Clock */}
-        <div className="bg-gradient-to-br from-gray-900 to-gray-800 py-10 text-center border-b border-gray-700">
+        <div className="bg-gradient-to-br from-[#1f1f1f] to-black py-8 text-center border-b border-gray-800">
+          <div className="inline-flex items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 p-2 mb-3">
+            <img src="/logo.png" alt="Vonne X2X Logo" className="w-12 h-12 object-contain" />
+          </div>
           <h1 className="text-gray-300 text-xl font-medium tracking-widest uppercase mb-2">Vonne X2X Attendance</h1>
           <div className="text-6xl sm:text-7xl font-bold text-white tracking-tight mb-2">
             {time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
@@ -275,14 +278,14 @@ const AttendanceKiosk = () => {
         <div 
           onClick={!scanning ? handleScan : undefined}
           className={`p-10 flex flex-col items-center justify-center min-h-[320px] transition-all duration-200 ${
-            !scanning ? 'cursor-pointer hover:bg-gray-700/30' : ''
+            !scanning ? 'cursor-pointer hover:bg-gray-800/50' : ''
           }`}
         >
           
           {message ? (
             <div className={`text-center animate-fade-in ${
               messageType === 'success' ? 'text-green-400' : 
-              messageType === 'error' ? 'text-red-400' : 'text-blue-400'
+              messageType === 'error' ? 'text-red-400' : 'text-gray-200'
             }`}>
               {messageType === 'success' && (
                 <svg className="w-20 h-20 mx-auto mb-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -303,7 +306,7 @@ const AttendanceKiosk = () => {
             </div>
           ) : (
             <div className="text-center space-y-6">
-              <div className="w-32 h-32 rounded-full bg-gradient-to-br from-teal-600 to-teal-700 flex items-center justify-center shadow-lg border-4 border-teal-500 animate-pulse-slow">
+              <div className="w-32 h-32 rounded-full bg-gradient-to-br from-gray-700 to-[#1f1f1f] flex items-center justify-center shadow-lg border-4 border-gray-500 animate-pulse-slow">
                 <svg className="w-16 h-16 text-white" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4" />
                 </svg>
@@ -318,11 +321,11 @@ const AttendanceKiosk = () => {
         </div>
 
         {/* Attendance Display */}
-        <div className="border-t border-gray-700 bg-gray-850/50">
+        <div className="border-t border-gray-800 bg-black/30">
           <div className="p-6">
             <div className="flex items-center justify-between mb-4">
               <h3 className="text-lg font-semibold text-gray-200 flex items-center gap-2">
-                <svg className="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
                 Today's Attendance
@@ -344,7 +347,7 @@ const AttendanceKiosk = () => {
 
             {loadingAttendance ? (
               <div className="flex items-center justify-center py-8">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-teal-400"></div>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-gray-300"></div>
                 <span className="ml-3 text-gray-400">Loading attendance...</span>
               </div>
             ) : attendanceData.length === 0 ? (
@@ -360,8 +363,8 @@ const AttendanceKiosk = () => {
                 {attendanceData.map((record) => (
                   <div key={record.id} className="flex items-center justify-between p-4 bg-gray-800/50 rounded-lg border border-gray-700 hover:bg-gray-700/50 transition-colors">
                     <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 bg-teal-900/30 rounded-full flex items-center justify-center border border-teal-600/30">
-                        <span className="text-teal-400 font-medium text-sm">
+                      <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center border border-white/20">
+                        <span className="text-gray-200 font-medium text-sm">
                           {record.worker_name ? record.worker_name.split(' ').map(n => n[0]).join('').toUpperCase() : 'U'}
                         </span>
                       </div>

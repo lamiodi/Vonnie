@@ -82,11 +82,11 @@ const Login = () => {
       <div className="max-w-md w-full space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="text-center">
-          <div className="mx-auto h-24 w-24 flex items-center justify-center rounded-full overflow-hidden shadow-2xl transform hover:scale-105 transition-transform duration-300">
+          <div className="mx-auto h-24 w-24 flex items-center justify-center rounded-full overflow-hidden bg-white/10 ring-1 ring-white/20 p-2 shadow-2xl transform hover:scale-105 transition-transform duration-300">
             <img 
               src="/logo.png" 
               alt="X2X Logo" 
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
               onError={(e) => {
                 e.target.onerror = null;
                 e.target.src = 'https://via.placeholder.com/150?text=X2X';
@@ -123,7 +123,7 @@ const Login = () => {
                   type="email"
                   autoComplete="email"
                   required
-                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="you@example.com"
                   value={formData.email}
                   onChange={handleChange}
@@ -149,7 +149,7 @@ const Login = () => {
                   type={showPassword ? "text" : "password"}
                   autoComplete="current-password"
                   required
-                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
@@ -183,7 +183,7 @@ const Login = () => {
                   type="checkbox"
                   checked={rememberMe}
                   onChange={(e) => setRememberMe(e.target.checked)}
-                  className="h-4 w-4 text-purple-600 focus:ring-purple-500 border-gray-300 rounded cursor-pointer"
+                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded cursor-pointer"
                 />
                 <label htmlFor="remember-me" className="ml-2 block text-sm text-gray-700 font-medium cursor-pointer">
                   Remember me
@@ -194,7 +194,7 @@ const Login = () => {
                 <button
                   type="button"
                   onClick={() => setShowForgotPassword(true)}
-                  className="font-semibold text-purple-600 hover:text-purple-500 transition-colors"
+                  className="font-semibold text-[#1f1f1f] hover:text-black transition-colors"
                 >
                   Forgot password?
                 </button>
@@ -254,15 +254,15 @@ const Login = () => {
         
         {/* Footer */}
         <div className="text-center space-y-2">
-          <p className="text-sm text-gray-600">
+          <p className="text-sm text-gray-400">
             © {new Date().getFullYear()} Vonne X2X. All rights reserved.
           </p>
           <div className="flex items-center justify-center gap-4 text-xs text-gray-500">
-            <a href="#" className="hover:text-purple-600 transition-colors">Privacy Policy</a>
+            <a href="#" className="hover:text-white transition-colors">Privacy Policy</a>
             <span>•</span>
-            <a href="#" className="hover:text-purple-600 transition-colors">Terms of Service</a>
+            <a href="#" className="hover:text-white transition-colors">Terms of Service</a>
             <span>•</span>
-            <a href="#" className="hover:text-purple-600 transition-colors">Support</a>
+            <a href="#" className="hover:text-white transition-colors">Support</a>
           </div>
         </div>
 

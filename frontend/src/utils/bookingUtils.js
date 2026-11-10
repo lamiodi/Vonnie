@@ -87,8 +87,8 @@ export const formatDate = (dateString) => {
 export const getStatusColor = (status) => {
   const colors = {
     'pending_confirmation': 'bg-yellow-100 text-yellow-800',
-    'scheduled': 'bg-blue-100 text-blue-800',
-    'in-progress': 'bg-indigo-100 text-indigo-800',
+    'scheduled': 'bg-gray-100 text-[#1f1f1f]',
+    'in-progress': 'bg-[#1f1f1f] text-white',
     'completed': 'bg-green-100 text-green-800',
     'cancelled': 'bg-red-100 text-red-800',
   };
@@ -126,7 +126,7 @@ export const getArrivalStatusColor = (status) => {
 export const getQueueStatusColor = (status) => {
   const colors = {
     'waiting': 'bg-yellow-100 text-yellow-800',
-    'in_progress': 'bg-blue-100 text-blue-800',
+    'in_progress': 'bg-[#1f1f1f] text-white',
     'completed': 'bg-green-100 text-green-800'
   };
   return colors[status] || 'bg-gray-100 text-gray-800';
@@ -135,7 +135,7 @@ export const getQueueStatusColor = (status) => {
 // Queue priority utilities - simplified: walk-ins first, then pre-booked
 export const getQueuePriorityColor = (priority) => {
   const colors = {
-    1: 'bg-blue-100 text-blue-800',    // Walk-in (highest)
+    1: 'bg-gray-200 text-[#1f1f1f]',    // Walk-in (highest)
     2: 'bg-yellow-100 text-yellow-800'  // Pre-booked (lower)
   };
   return colors[priority] || 'bg-gray-100 text-gray-800';
@@ -168,8 +168,8 @@ export const getCustomerTypeLabel = (customerType) => {
 
 export const getCustomerTypeColor = (customerType) => {
   const colors = {
-    'walk_in': 'bg-orange-100 text-orange-800',
-    'pre_booked': 'bg-blue-100 text-blue-800'
+    'walk_in': 'bg-gray-200 text-[#1f1f1f]',
+    'pre_booked': 'bg-gray-100 text-gray-800'
   };
   return colors[customerType] || 'bg-gray-100 text-gray-800';
 };

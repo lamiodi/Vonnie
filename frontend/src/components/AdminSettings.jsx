@@ -66,7 +66,7 @@ const AdminSettings = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-indigo-600"></div>
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div>
       </div>
     );
   }
@@ -86,7 +86,7 @@ const AdminSettings = () => {
               name="enableOnlineBooking"
               checked={settings.enableOnlineBooking}
               onChange={handleInputChange}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+              className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded accent-[#1f1f1f]"
             />
             <label className="ml-2 block text-sm text-gray-900">
               Enable Online Bookings
@@ -99,7 +99,7 @@ const AdminSettings = () => {
               name="enableEmailNotifications"
               checked={settings.enableEmailNotifications}
               onChange={handleInputChange}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+              className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded accent-[#1f1f1f]"
             />
             <label className="ml-2 block text-sm text-gray-900">
               Enable Email Notifications
@@ -112,7 +112,7 @@ const AdminSettings = () => {
               name="maintenanceMode"
               checked={settings.maintenanceMode}
               onChange={handleInputChange}
-              className="h-4 w-4 text-indigo-600 focus:ring-indigo-500 border-gray-300 rounded"
+              className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded accent-[#1f1f1f]"
             />
             <label className="ml-2 block text-sm text-gray-900">
               Enable Maintenance Mode
@@ -125,7 +125,7 @@ const AdminSettings = () => {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="px-6 py-2 bg-indigo-600 text-white rounded-md hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+          className="px-6 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
         >
           {saving ? 'Saving...' : 'Save Settings'}
         </button>

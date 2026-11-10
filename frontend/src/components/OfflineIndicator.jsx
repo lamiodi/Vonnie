@@ -39,9 +39,9 @@ const OfflineIndicator = () => {
         return {
           icon: '↻',
           label: 'Syncing...',
-          bgColor: 'bg-blue-100',
-          textColor: 'text-blue-800',
-          dotColor: 'bg-blue-500'
+          bgColor: 'bg-gray-200',
+          textColor: 'text-[#1f1f1f]',
+          dotColor: 'bg-[#1f1f1f]'
         };
       case 'offline':
         return {
@@ -102,7 +102,7 @@ const OfflineIndicator = () => {
       {syncStatus === 'pending' && isOnline && (
         <button
           onClick={triggerSync}
-          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-blue-700 bg-blue-50 rounded-md hover:bg-blue-100 transition-colors"
+          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#1f1f1f] bg-gray-100 rounded-md hover:bg-gray-200 transition-colors"
           title="Sync now"
         >
           <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">

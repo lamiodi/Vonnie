@@ -43,7 +43,7 @@ function AvailabilityEditor({ schedule, onChange, disabled }) {
                 checked={slot.is_available}
                 onChange={(e) => update(i, 'is_available', e.target.checked)}
                 disabled={disabled}
-                className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded"
               />
               <span className="ml-2 text-sm text-gray-600">Available</span>
             </label>
@@ -134,7 +134,7 @@ function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submi
                   checked={value.permissions.includes(p.key)}
                   onChange={() => togglePermission(p.key)}
                   disabled={!canEdit}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded"
                 />
                 <span className="ml-2 text-sm text-gray-700">{p.label}</span>
               </label>
@@ -149,7 +149,7 @@ function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submi
       <div className="flex justify-end gap-3 mt-6">
         <button type="button" onClick={onCancel} className="px-4 py-2 text-gray-700">Cancel</button>
         {canEdit && (
-          <button type="submit" disabled={submitting} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+          <button type="submit" disabled={submitting} className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black">
             {submitting ? 'Saving...' : 'Save'}
           </button>
         )}
@@ -159,7 +159,7 @@ function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submi
 }
 
 function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, metrics, assignments, changeLog, schedule }) {
-  const roleClass = worker.role === 'manager' ? 'bg-blue-100 text-blue-800' : worker.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-gray-100 text-gray-800';
+  const roleClass = worker.role === 'manager' ? 'bg-gray-200 text-gray-800' : worker.role === 'admin' ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-800';
   const availabilityClass = worker.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
   const [enrolling, setEnrolling] = useState(false);
 
@@ -207,7 +207,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
           <div className="flex items-center gap-2 flex-wrap">
             <Badge text={worker.role} className={roleClass} />
             <Badge text={worker.current_status === 'busy' ? 'Busy' : 'Available'} className={availabilityClass} />
-            {worker.fingerprint_template && <Badge text="Biometric Enrolled" className="bg-teal-100 text-teal-800" />}
+            {worker.fingerprint_template && <Badge text="Biometric Enrolled" className="bg-gray-200 text-[#1f1f1f]" />}
           </div>
           <div className="grid grid-cols-1 gap-2 text-sm">
             <div className="text-gray-600">Email</div>
@@ -224,7 +224,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
               <button 
                 onClick={handleEnrollFingerprint}
                 disabled={enrolling}
-                className="px-3 py-1.5 bg-teal-600 text-white text-sm rounded hover:bg-teal-700 disabled:opacity-50"
+                className="px-3 py-1.5 bg-[#1f1f1f] text-white text-sm rounded hover:bg-black disabled:opacity-50"
               >
                 {enrolling ? 'Scanning...' : 'Enroll Fingerprint'}
               </button>
@@ -281,7 +281,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
           </div>
           <div className="flex justify-end">
             {canEdit && (
-              <button onClick={() => onEdit(worker)} className="px-4 py-2 bg-indigo-600 text-white rounded-md">Edit</button>
+              <button onClick={() => onEdit(worker)} className="px-4 py-2 bg-[#1f1f1f] hover:bg-black text-white rounded-md">Edit</button>
             )}
           </div>
         </div>
@@ -446,7 +446,7 @@ export default function Workers() {
   if (loading) {
     return (
       <div className="flex items-center justify-center min-h-[40vh]">
-        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#1f1f1f]"></div>
       </div>
     );
   }
@@ -456,7 +456,7 @@ export default function Workers() {
       <div className="flex items-center justify-between mb-4">
         <div className="text-2xl font-bold text-gray-900">Workers</div>
         {canManage && (
-          <button onClick={() => setShowCreate(true)} className="px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700">
+          <button onClick={() => setShowCreate(true)} className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black">
             Add Worker
           </button>
         )}
@@ -532,7 +532,7 @@ export default function Workers() {
             </thead>
             <tbody className="bg-white divide-y divide-gray-200">
               {paginated.map((w) => {
-                const roleClass = w.role === 'manager' ? 'bg-blue-100 text-blue-800' : w.role === 'admin' ? 'bg-purple-100 text-purple-800' : 'bg-green-100 text-green-800';
+                const roleClass = w.role === 'manager' ? 'bg-gray-200 text-gray-800' : w.role === 'admin' ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-800';
                 const availabilityClass = w.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
                 return (
                   <tr key={w.id}>
@@ -549,9 +549,9 @@ export default function Workers() {
                       <Badge text={w.current_status === 'busy' ? 'Busy' : 'Available'} className={availabilityClass} />
                     </td>
                     <td className="px-6 py-3 text-sm">
-                      <button onClick={() => openProfile(w)} className="text-indigo-600 mr-3">View</button>
+                      <button onClick={() => openProfile(w)} className="text-[#1f1f1f] hover:text-black font-medium mr-3">View</button>
                       {canManage && (
-                        <button onClick={() => handleEditOpen(w)} className="text-blue-600 mr-3">Edit</button>
+                        <button onClick={() => handleEditOpen(w)} className="text-gray-600 hover:text-black font-medium mr-3">Edit</button>
                       )}
                     </td>
                   </tr>

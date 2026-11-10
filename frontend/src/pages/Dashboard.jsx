@@ -435,7 +435,7 @@ const Dashboard = () => {
         <Toaster position="top-right" />
         
         {/* Welcome Header Skeleton */}
-        <div className="mb-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 animate-pulse">
+        <div className="mb-8 bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl p-6 border border-gray-200 animate-pulse">
           <div className="flex items-center justify-between">
             <div>
               <div className="h-8 bg-gray-400 rounded w-64 mb-2"></div>
@@ -545,17 +545,17 @@ const Dashboard = () => {
         </div>
 
         {/* Enhanced Welcome Header */}
-        <header className="mb-8 bg-gradient-to-r from-blue-50 to-indigo-50 rounded-xl p-6 border border-blue-100 relative overflow-hidden">
+        <header className="mb-8 bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl p-6 border border-gray-200 relative overflow-hidden">
           {/* Animated background pattern */}
           <div className="absolute inset-0 opacity-5">
-            <div className="absolute top-10 right-10 w-20 h-20 bg-blue-200 rounded-full animate-pulse-slow"></div>
-            <div className="absolute bottom-10 left-10 w-16 h-16 bg-indigo-200 rounded-full animate-pulse-slow" style={{ animationDelay: '1s' }}></div>
-            <div className="absolute top-1/3 left-1/4 w-12 h-12 bg-purple-200 rounded-full animate-pulse-slow" style={{ animationDelay: '2s' }}></div>
+            <div className="absolute top-10 right-10 w-20 h-20 bg-gray-400 rounded-full animate-pulse-slow"></div>
+            <div className="absolute bottom-10 left-10 w-16 h-16 bg-gray-500 rounded-full animate-pulse-slow" style={{ animationDelay: '1s' }}></div>
+            <div className="absolute top-1/3 left-1/4 w-12 h-12 bg-gray-300 rounded-full animate-pulse-slow" style={{ animationDelay: '2s' }}></div>
           </div>
           
           <div className="flex items-center justify-between relative z-10">
             <div>
-              <h1 className="text-3xl font-bold text-gray-900 bg-gradient-to-r from-blue-600 to-indigo-600 bg-clip-text text-transparent">
+              <h1 className="text-3xl font-bold text-gray-900 bg-gradient-to-r from-[#1f1f1f] to-gray-600 bg-clip-text text-transparent">
                 {getUserGreeting()}, {user?.name || 'User'}! 👋
               </h1>
               
@@ -565,9 +565,9 @@ const Dashboard = () => {
               </p>
               
               {/* Enhanced Today's Focus Section */}
-              <div className="mt-4 p-4 bg-white/70 backdrop-blur-sm rounded-lg border border-blue-200 shadow-sm">
+              <div className="mt-4 p-4 bg-white/80 backdrop-blur-sm rounded-lg border border-gray-200 shadow-sm">
                 <div className="flex items-center justify-between mb-3">
-                  <h3 className="text-sm font-semibold text-blue-800 flex items-center">
+                  <h3 className="text-sm font-semibold text-[#1f1f1f] flex items-center">
                     <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                     </svg>
@@ -595,9 +595,9 @@ const Dashboard = () => {
                     </div>
                   )}
                   {stats.todayBookings > 0 && stats.todayRevenue > 0 && (
-                    <div className="flex items-center gap-2 p-2 bg-blue-50 rounded-lg border border-blue-100">
-                      <div className="w-2 h-2 bg-blue-500 rounded-full"></div>
-                      <span className="text-sm text-blue-700">Performance: {stats.todayBookings} bookings • {formatCurrency(stats.todayRevenue)} revenue</span>
+                    <div className="flex items-center gap-2 p-2 bg-gray-100 rounded-lg border border-gray-200">
+                      <div className="w-2 h-2 bg-[#1f1f1f] rounded-full"></div>
+                      <span className="text-sm text-gray-800">Performance: {stats.todayBookings} bookings • {formatCurrency(stats.todayRevenue)} revenue</span>
                     </div>
                   )}
                 </div>
@@ -623,8 +623,8 @@ const Dashboard = () => {
           <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 group" role="region" aria-labelledby="todays-bookings">
             <div className="flex items-center justify-between">
               <div className="flex items-center">
-                <div className="p-3 bg-gradient-to-br from-blue-100 to-blue-200 rounded-xl group-hover:from-blue-200 group-hover:to-blue-300 transition-all duration-300">
-                  <svg className="w-8 h-8 text-blue-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <div className="p-3 bg-gradient-to-br from-gray-100 to-gray-200 rounded-xl group-hover:from-gray-200 group-hover:to-gray-300 transition-all duration-300">
+                  <svg className="w-8 h-8 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                   </svg>
                 </div>
@@ -708,15 +708,15 @@ const Dashboard = () => {
           <div className="bg-white rounded-xl shadow-lg p-6 hover:shadow-xl transition-all duration-300 transform hover:-translate-y-1 group" role="region" aria-labelledby="active-coupons">
             <div className="flex items-center justify-between">
               <div className="flex items-center">
-                <div className="p-3 bg-gradient-to-br from-purple-100 to-purple-200 rounded-xl group-hover:from-purple-200 group-hover:to-purple-300 transition-all duration-300">
-                  <svg className="w-8 h-8 text-purple-600" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                <div className="p-3 bg-gradient-to-br from-gray-100 to-gray-200 rounded-xl group-hover:from-gray-200 group-hover:to-gray-300 transition-all duration-300">
+                  <svg className="w-8 h-8 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                   </svg>
                 </div>
                 <div className="ml-4">
                   <p id="active-coupons" className="text-sm font-medium text-gray-600">Active Coupons</p>
                   <p className="text-3xl font-bold text-gray-900" aria-describedby="active-coupons">{stats.activeCoupons}</p>
-                  <p className="text-xs text-purple-600 mt-1">Active promotions</p>
+                  <p className="text-xs text-gray-600 mt-1">Active promotions</p>
                 </div>
               </div>
             </div>
@@ -725,7 +725,7 @@ const Dashboard = () => {
 
         {/* Signup Status Toggle (Admin Only) */}
         {user?.role === 'admin' && (
-          <section className="mb-8 bg-gradient-to-r from-indigo-50 to-purple-50 rounded-xl p-6 border border-indigo-100" aria-label="Signup status management">
+          <section className="mb-8 bg-gradient-to-r from-gray-50 to-gray-100 rounded-xl p-6 border border-gray-200" aria-label="Signup status management">
             <div className="flex items-center justify-between mb-4">
               <div>
                 <h2 className="text-xl font-semibold text-gray-900 mb-2">Signup Status</h2>
@@ -745,8 +745,8 @@ const Dashboard = () => {
                 <button
                   onClick={() => handleSignupStatusToggle(!signupStatus?.is_enabled)}
                   disabled={updatingSignupStatus}
-                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:ring-offset-2 ${
-                    signupStatus?.is_enabled ? 'bg-indigo-600' : 'bg-gray-200'
+                  className={`relative inline-flex h-6 w-11 flex-shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:ring-offset-2 ${
+                    signupStatus?.is_enabled ? 'bg-[#1f1f1f]' : 'bg-gray-200'
                   } ${updatingSignupStatus ? 'opacity-50 cursor-not-allowed' : ''}`}
                   role="switch"
                   aria-checked={signupStatus?.is_enabled}
@@ -856,7 +856,7 @@ const Dashboard = () => {
             <h2 className="text-xl font-semibold text-gray-900">Recent Bookings</h2>
             <Link
               to="/bookings"
-              className="text-blue-600 hover:text-blue-800 text-sm font-medium flex items-center transition-colors"
+              className="text-[#1f1f1f] hover:text-black text-sm font-medium flex items-center transition-colors"
             >
               View all
               <svg className="w-4 h-4 ml-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -873,8 +873,8 @@ const Dashboard = () => {
                     <div key={booking.id} className="p-4 hover:bg-gray-50 transition-all duration-200">
                       <div className="flex items-start justify-between mb-3">
                         <div className="flex items-center">
-                          <div className="bg-blue-100 rounded-full w-10 h-10 flex items-center justify-center mr-3">
-                            <span className="text-blue-600 font-semibold text-sm">
+                          <div className="bg-gray-200 rounded-full w-10 h-10 flex items-center justify-center mr-3">
+                            <span className="text-[#1f1f1f] font-semibold text-sm">
                               {booking.customer_name?.charAt(0).toUpperCase()}
                             </span>
                           </div>
@@ -956,8 +956,8 @@ const Dashboard = () => {
                         <tr key={booking.id} className="hover:bg-gray-50 transition-all duration-200">
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="flex items-center">
-                              <div className="bg-blue-100 rounded-full w-10 h-10 flex items-center justify-center mr-3">
-                                <span className="text-blue-600 font-semibold text-sm">
+                              <div className="bg-gray-200 rounded-full w-10 h-10 flex items-center justify-center mr-3">
+                                <span className="text-[#1f1f1f] font-semibold text-sm">
                                   {booking.customer_name?.charAt(0).toUpperCase()}
                                 </span>
                               </div>
@@ -1019,10 +1019,10 @@ const Dashboard = () => {
             </div>
             <div className="p-6">
               <div className="grid grid-cols-2 gap-4">
-                <div className="text-center p-4 bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl border border-blue-200">
-                  <div className="text-3xl font-bold text-blue-600 mb-1">{stats.todayBookings}</div>
-                  <div className="text-sm font-medium text-blue-700">Today's Bookings</div>
-                  <div className="text-xs text-blue-600 mt-1">📅 Appointments</div>
+                <div className="text-center p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl border border-gray-200">
+                  <div className="text-3xl font-bold text-[#1f1f1f] mb-1">{stats.todayBookings}</div>
+                  <div className="text-sm font-medium text-gray-700">Today's Bookings</div>
+                  <div className="text-xs text-gray-600 mt-1">📅 Appointments</div>
                 </div>
                 <div className="text-center p-4 bg-gradient-to-br from-green-50 to-green-100 rounded-xl border border-green-200">
                   <div className="text-3xl font-bold text-green-600 mb-1">{formatCurrency(stats.todayRevenue)}</div>
@@ -1034,10 +1034,10 @@ const Dashboard = () => {
                   <div className="text-sm font-medium text-yellow-700">Low Stock Items</div>
                   <div className="text-xs text-yellow-600 mt-1">⚠️ Alert</div>
                 </div>
-                <div className="text-center p-4 bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl border border-purple-200">
-                  <div className="text-3xl font-bold text-purple-600 mb-1">{stats.activeCoupons}</div>
-                  <div className="text-sm font-medium text-purple-700">Active Coupons</div>
-                  <div className="text-xs text-purple-600 mt-1">🎫 Promotions</div>
+                <div className="text-center p-4 bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl border border-gray-200">
+                  <div className="text-3xl font-bold text-[#1f1f1f] mb-1">{stats.activeCoupons}</div>
+                  <div className="text-sm font-medium text-gray-700">Active Coupons</div>
+                  <div className="text-xs text-gray-600 mt-1">🎫 Promotions</div>
                 </div>
               </div>
             </div>

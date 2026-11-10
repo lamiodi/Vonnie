@@ -32,7 +32,7 @@ const BarcodeDisplay = ({ sku, productName, width = 300, height = 120 }) => {
         textMargin: 6,
         margin: 12,
         background: '#ffffff',
-        lineColor: '#7c3aed' // Purple theme
+        lineColor: '#1f1f1f' // X2X Charcoal theme
       });
       
       // Convert to data URL
@@ -84,7 +84,7 @@ export const generateBarcodeDataUrl = (sku, options = {}) => {
       textMargin: 6,
       margin: 12,
       background: '#ffffff',
-      lineColor: '#7c3aed',
+      lineColor: '#1f1f1f',
       ...options
     });
     

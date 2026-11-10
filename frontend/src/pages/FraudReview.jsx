@@ -74,9 +74,9 @@ const FraudReview = () => {
       void: 'bg-red-100 text-red-700',
       delete: 'bg-red-100 text-red-700',
       cancel: 'bg-yellow-100 text-yellow-700',
-      login: 'bg-blue-100 text-blue-700',
+      login: 'bg-gray-100 text-gray-800',
       create: 'bg-green-100 text-green-700',
-      update: 'bg-purple-100 text-purple-700',
+      update: 'bg-gray-200 text-[#1f1f1f]',
     };
     return colors[action] || 'bg-gray-100 text-gray-700';
   };
@@ -133,13 +133,13 @@ const FraudReview = () => {
         <div className="border-b border-gray-200 flex">
           <button
             onClick={() => setActiveTab('alerts')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeTab === 'alerts' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeTab === 'alerts' ? 'border-[#1f1f1f] text-[#1f1f1f]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             🚨 Fraud Alerts ({alerts.length})
           </button>
           <button
             onClick={() => setActiveTab('audit')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeTab === 'audit' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeTab === 'audit' ? 'border-[#1f1f1f] text-[#1f1f1f]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             📋 Audit Log
           </button>
@@ -148,7 +148,7 @@ const FraudReview = () => {
         <div className="p-4">
           {loading ? (
             <div className="flex justify-center py-12">
-              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-blue-500"></div>
+              <div className="animate-spin rounded-full h-10 w-10 border-b-2 border-[#1f1f1f]"></div>
             </div>
           ) : activeTab === 'alerts' ? (
             alerts.length === 0 ? (

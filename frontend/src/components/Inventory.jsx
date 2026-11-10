@@ -525,7 +525,7 @@ const Inventory = () => {
   if (loading) {
     return (
       <div className="flex justify-center items-center h-64" role="status" aria-label="Loading inventory">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#1f1f1f]"></div>
         <span className="sr-only">Loading inventory...</span>
       </div>
     );
@@ -556,7 +556,7 @@ const Inventory = () => {
                 resetForm();
                 setShowAddForm(true);
               }}
-              className="bg-blue-500 text-white px-4 py-2 rounded-md hover:bg-blue-600 transition"
+              className="bg-[#1f1f1f] text-white px-4 py-2 rounded-md hover:bg-black transition"
             >
               Add {activeTab === 'products' ? 'Product' : 'Service'}
             </button>
@@ -569,7 +569,7 @@ const Inventory = () => {
         <button
           onClick={() => setActiveTab('products')}
           className={`py-2 px-6 font-medium text-sm transition-colors duration-200 border-b-2 ${activeTab === 'products'
-            ? 'border-blue-500 text-blue-600'
+            ? 'border-[#1f1f1f] text-[#1f1f1f]'
             : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
         >
@@ -578,7 +578,7 @@ const Inventory = () => {
         <button
           onClick={() => setActiveTab('services')}
           className={`py-2 px-6 font-medium text-sm transition-colors duration-200 border-b-2 ${activeTab === 'services'
-            ? 'border-blue-500 text-blue-600'
+            ? 'border-[#1f1f1f] text-[#1f1f1f]'
             : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
         >
@@ -587,7 +587,7 @@ const Inventory = () => {
         <button
           onClick={() => { setActiveTab('movements'); fetchMovements(); }}
           className={`py-2 px-6 font-medium text-sm transition-colors duration-200 border-b-2 ${activeTab === 'movements'
-            ? 'border-blue-500 text-blue-600'
+            ? 'border-[#1f1f1f] text-[#1f1f1f]'
             : 'border-transparent text-gray-500 hover:text-gray-700'
             }`}
         >
@@ -599,7 +599,7 @@ const Inventory = () => {
             placeholder={`Search ${activeTab}...`}
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
-            className="w-full px-4 py-2 border rounded-full text-sm focus:ring-2 focus:ring-blue-500 focus:outline-none shadow-sm"
+            className="w-full px-4 py-2 border rounded-full text-sm focus:ring-2 focus:ring-[#1f1f1f] focus:outline-none shadow-sm"
           />
         </div>
       </div>
@@ -618,14 +618,14 @@ const Inventory = () => {
                 placeholder="Scan or enter SKU..."
                 value={barcodeInput}
                 onChange={handleBarcodeInput}
-                className="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex-1 px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                 aria-label="SKU input field"
                 autoFocus={scanningMode}
               />
               <button
                 onClick={() => searchProductByBarcode(barcodeInput)}
                 disabled={!barcodeInput.trim()}
-                className="px-6 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
+                className="px-6 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed"
                 aria-label="Search product by SKU"
               >
                 Search
@@ -646,7 +646,7 @@ const Inventory = () => {
                   {canEditOrDelete && (
                     <button
                       onClick={() => handleEdit(scannedProduct)}
-                      className="px-3 py-1 bg-blue-500 text-white text-sm rounded hover:bg-blue-600"
+                      className="px-3 py-1 bg-[#1f1f1f] text-white text-sm rounded hover:bg-black"
                       aria-label="Edit product details"
                     >
                       Edit Product
@@ -689,7 +689,7 @@ const Inventory = () => {
                               <button
                                 type="button"
                                 onClick={() => handleOpenImageModal(product, 'product')}
-                                className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-blue-400 transition cursor-pointer relative group flex items-center justify-center"
+                                className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-[#1f1f1f] transition cursor-pointer relative group flex items-center justify-center"
                                 title="Click to view & manage images"
                               >
                                 {product.image_url || product.images?.[0]?.image_url ? (
@@ -699,13 +699,13 @@ const Inventory = () => {
                                     className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                   />
                                 ) : (
-                                  <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-blue-500 transition-colors" />
+                                  <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-[#1f1f1f] transition-colors" />
                                 )}
                               </button>
                               <div>
                                 <div className="text-sm font-medium text-gray-900">{product.name}</div>
                                 {product.images?.length > 1 && (
-                                  <span className="text-[10px] text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-full font-medium">
+                                  <span className="text-[10px] text-[#1f1f1f] bg-gray-100 px-1.5 py-0.5 rounded-full font-medium">
                                     +{product.images.length - 1} more
                                   </span>
                                 )}
@@ -732,14 +732,14 @@ const Inventory = () => {
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                             <button
                               onClick={() => handleOpenImageModal(product, 'product')}
-                              className="text-purple-600 hover:text-purple-900 inline-flex items-center gap-1 text-xs font-semibold bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded transition"
+                              className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded transition"
                               title="Manage & rank images"
                             >
                               📷 Images {product.images?.length ? `(${product.images.length})` : ''}
                             </button>
                             {canEditOrDelete && (
                               <>
-                                <button onClick={() => handleEdit(product)} className="text-blue-600 hover:text-blue-900">Edit</button>
+                                <button onClick={() => handleEdit(product)} className="text-[#1f1f1f] hover:text-black">Edit</button>
                                 <button onClick={() => handleDelete(product)} className="text-red-600 hover:text-red-900">Delete</button>
                               </>
                             )}
@@ -759,7 +759,7 @@ const Inventory = () => {
           <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <div>
               <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
-                <Globe className="w-4 h-4 text-amber-700" />
+                <Globe className="w-4 h-4 text-[#1f1f1f]" />
                 Public Booking Catalog Control
               </h3>
               <p className="text-xs text-gray-500 mt-0.5">
@@ -774,7 +774,7 @@ const Inventory = () => {
                 href="/public-booking"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full transition"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1f1f1f] bg-gray-100 hover:bg-gray-200 border border-gray-300 px-3 py-1.5 rounded-full transition"
               >
                 Preview Public Booking
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -810,7 +810,7 @@ const Inventory = () => {
                             <button
                               type="button"
                               onClick={() => handleOpenImageModal(service, 'service')}
-                              className="w-12 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-amber-500 transition cursor-pointer relative group flex items-center justify-center"
+                              className="w-12 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-[#1f1f1f] transition cursor-pointer relative group flex items-center justify-center"
                               title="Click to upload, edit & rank service images"
                             >
                               {service.image_url || service.images?.[0]?.image_url ? (
@@ -820,14 +820,14 @@ const Inventory = () => {
                                   className="w-full h-full object-cover group-hover:scale-105 transition-transform"
                                 />
                               ) : (
-                                <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-amber-600 transition-colors" />
+                                <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-[#1f1f1f] transition-colors" />
                               )}
                             </button>
                             <div>
                               <div className="text-sm font-medium text-gray-900">{service.name}</div>
                               <div className="text-xs text-gray-500 truncate max-w-xs">{service.description}</div>
                               {service.images?.length > 1 && (
-                                <span className="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded-full font-medium">
+                                <span className="text-[10px] text-[#1f1f1f] bg-gray-100 px-1.5 py-0.5 rounded-full font-medium">
                                   +{service.images.length - 1} more photo{service.images.length - 1 > 1 ? 's' : ''}
                                 </span>
                               )}
@@ -865,7 +865,7 @@ const Inventory = () => {
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
                           <button
                             onClick={() => handleOpenImageModal(service, 'service')}
-                            className="text-amber-800 hover:text-amber-950 inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded transition"
+                            className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 border border-gray-300 px-2.5 py-1 rounded transition"
                             title="Manage & rank service images"
                           >
                             <ImageIcon className="w-3.5 h-3.5" />
@@ -873,7 +873,7 @@ const Inventory = () => {
                           </button>
                           {canEditService && (
                             <>
-                              <button onClick={() => handleEdit(service)} className="text-blue-600 hover:text-blue-900">Edit</button>
+                              <button onClick={() => handleEdit(service)} className="text-[#1f1f1f] hover:text-black">Edit</button>
                               <button onClick={() => handleDelete(service)} className="text-red-600 hover:text-red-900">Delete</button>
                             </>
                           )}
@@ -899,12 +899,12 @@ const Inventory = () => {
                 placeholder="Search by product..."
                 value={movementFilter}
                 onChange={(e) => setMovementFilter(e.target.value)}
-                className="flex-1 sm:w-48 px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="flex-1 sm:w-48 px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               />
               <select
                 value={movementTypeFilter}
                 onChange={(e) => { setMovementTypeFilter(e.target.value); }}
-                className="px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               >
                 <option value="">All Types</option>
                 <option value="sale">Sale</option>
@@ -914,7 +914,7 @@ const Inventory = () => {
               </select>
               <button
                 onClick={fetchMovements}
-                className="px-3 py-1.5 bg-blue-600 text-white rounded-md text-sm hover:bg-blue-700 transition"
+                className="px-3 py-1.5 bg-[#1f1f1f] text-white rounded-md text-sm hover:bg-black transition"
               >
                 Refresh
               </button>
@@ -936,7 +936,7 @@ const Inventory = () => {
               <tbody className="bg-white divide-y divide-gray-200">
                 {movementsLoading ? (
                   <tr><td colSpan={7} className="px-4 py-8 text-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto"></div>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f] mx-auto"></div>
                   </td></tr>
                 ) : movements.length === 0 ? (
                   <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-500">No movement records found</td></tr>
@@ -1047,7 +1047,7 @@ const Inventory = () => {
                         }}
                         className={`px-3 py-1.5 text-xs font-medium rounded-full border transition ${
                           formChannels.includes(ch)
-                            ? 'bg-blue-100 border-blue-400 text-blue-700'
+                            ? 'bg-[#1f1f1f] border-[#1f1f1f] text-white'
                             : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
                         }`}
                       >
@@ -1099,7 +1099,7 @@ const Inventory = () => {
                       />
                     </div>
                   </div>
-                  <div className="flex items-center justify-between p-3 rounded-lg bg-amber-50/60 border border-amber-200/80">
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
                     <div>
                       <label htmlFor="show_on_public" className="text-sm font-medium text-gray-900 block">
                         Show on Public Booking Page
@@ -1113,7 +1113,7 @@ const Inventory = () => {
                       type="checkbox"
                       checked={formData.show_on_public !== false}
                       onChange={(e) => setFormData(prev => ({ ...prev, show_on_public: e.target.checked }))}
-                      className="h-4 w-4 text-amber-700 focus:ring-amber-500 border-gray-300 rounded cursor-pointer"
+                      className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded cursor-pointer"
                     />
                   </div>
                 </>
@@ -1126,7 +1126,7 @@ const Inventory = () => {
                       id="useSize"
                       checked={useSizeStock}
                       onChange={(e) => setUseSizeStock(e.target.checked)}
-                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                      className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded"
                     />
                     <label htmlFor="useSize" className="ml-2 block text-sm text-gray-900">Track by Size</label>
                   </div>
@@ -1186,7 +1186,7 @@ const Inventory = () => {
                     <button
                       type="button"
                       onClick={() => handleOpenImageModal(editingItem, activeTab === 'products' ? 'product' : 'service')}
-                      className="text-xs text-purple-700 bg-purple-50 hover:bg-purple-100 border border-purple-200 px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition"
+                      className="text-xs text-[#1f1f1f] bg-gray-100 hover:bg-gray-200 border border-gray-300 px-2.5 py-1 rounded-md font-medium inline-flex items-center gap-1 transition"
                     >
                       ⚡ Open Image Studio
                     </button>
@@ -1201,7 +1201,7 @@ const Inventory = () => {
                       onClick={() => setFormImageTab('upload')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition ${
                         formImageTab === 'upload'
-                          ? 'bg-blue-600 text-white shadow-sm'
+                          ? 'bg-[#1f1f1f] text-white shadow-sm'
                           : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
@@ -1213,7 +1213,7 @@ const Inventory = () => {
                       onClick={() => setFormImageTab('url')}
                       className={`px-3 py-1 text-xs font-medium rounded-md transition ${
                         formImageTab === 'url'
-                          ? 'bg-blue-600 text-white shadow-sm'
+                          ? 'bg-[#1f1f1f] text-white shadow-sm'
                           : 'bg-white text-gray-600 border border-gray-200 hover:bg-gray-100'
                       }`}
                     >
@@ -1224,7 +1224,7 @@ const Inventory = () => {
 
                   {formImageTab === 'upload' ? (
                     <div>
-                      <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-3 bg-white hover:border-blue-400 cursor-pointer transition">
+                      <label className="flex flex-col items-center justify-center border-2 border-dashed border-gray-300 rounded-lg p-3 bg-white hover:border-[#1f1f1f] cursor-pointer transition">
                         <Upload className="w-6 h-6 text-gray-400 mb-1" />
                         <span className="text-xs font-medium text-gray-700">
                           {formImageUploading ? 'Uploading image...' : 'Click to upload image file(s)'}
@@ -1240,7 +1240,7 @@ const Inventory = () => {
                         />
                       </label>
                       {formImageUploading && (
-                        <div className="flex items-center justify-center gap-2 mt-2 text-xs text-blue-600">
+                        <div className="flex items-center justify-center gap-2 mt-2 text-xs text-[#1f1f1f]">
                           <Loader2 className="w-4 h-4 animate-spin" /> Uploading image...
                         </div>
                       )}
@@ -1252,13 +1252,13 @@ const Inventory = () => {
                         placeholder="https://example.com/image.jpg"
                         value={formImageUrlInput}
                         onChange={(e) => setFormImageUrlInput(e.target.value)}
-                        className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-1 focus:ring-blue-500 focus:outline-none"
+                        className="flex-1 px-3 py-1.5 text-xs border border-gray-300 rounded-md focus:ring-1 focus:ring-[#1f1f1f] focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={handleFormAddUrl}
                         disabled={!formImageUrlInput.trim()}
-                        className="px-3 py-1.5 bg-blue-600 text-white text-xs font-medium rounded-md hover:bg-blue-700 disabled:opacity-50"
+                        className="px-3 py-1.5 bg-[#1f1f1f] text-white text-xs font-medium rounded-md hover:bg-black disabled:opacity-50"
                       >
                         Add Image
                       </button>
@@ -1369,7 +1369,7 @@ const Inventory = () => {
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex-1 bg-blue-600 text-white py-2 rounded-md hover:bg-blue-700 disabled:opacity-50"
+                  className="flex-1 bg-[#1f1f1f] text-white py-2 rounded-md hover:bg-black disabled:opacity-50"
                 >
                   {isSubmitting ? 'Saving...' : 'Save Changes'}
                 </button>

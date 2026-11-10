@@ -21,7 +21,7 @@ const BookingsFilters = ({
         {hasActiveFilters && (
           <button
             onClick={onClearFilters}
-            className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+            className="text-sm text-[#1f1f1f] hover:text-black font-medium"
           >
             Clear all filters
           </button>
@@ -36,7 +36,7 @@ const BookingsFilters = ({
             placeholder="Search by customer, booking #, service..."
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           />
         </div>
 
@@ -45,7 +45,7 @@ const BookingsFilters = ({
           <select
             value={statusFilter}
             onChange={(e) => onStatusChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Status</option>
             <option value="pending_confirmation">Pending Confirmation</option>
@@ -61,7 +61,7 @@ const BookingsFilters = ({
           <select
             value={customerTypeFilter}
             onChange={(e) => onCustomerTypeChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Customers</option>
             <option value="walk_in">Walk-in</option>
@@ -74,7 +74,7 @@ const BookingsFilters = ({
           <select
             value={dateFilter}
             onChange={(e) => onDateChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Dates</option>
             <option value="today">Today</option>
@@ -89,9 +89,9 @@ const BookingsFilters = ({
       {hasActiveFilters && (
         <div className="mt-4 flex flex-wrap gap-2">
           {searchTerm && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-200 text-[#1f1f1f]">
               Search: &quot;{searchTerm}&quot;
-              <button onClick={() => onSearchChange('')} className="ml-2 text-blue-600 hover:text-blue-800">×</button>
+              <button onClick={() => onSearchChange('')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {statusFilter !== 'all' && (
@@ -101,9 +101,9 @@ const BookingsFilters = ({
             </span>
           )}
           {customerTypeFilter !== 'all' && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-200 text-[#1f1f1f]">
               Customer: {getCustomerTypeLabel(customerTypeFilter)}
-              <button onClick={() => onCustomerTypeChange('all')} className="ml-2 text-purple-600 hover:text-purple-800">×</button>
+              <button onClick={() => onCustomerTypeChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {dateFilter !== 'all' && (

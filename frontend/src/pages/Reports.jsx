@@ -279,11 +279,11 @@ const Reports = () => {
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Total Transactions</div>
-            <div className="text-3xl font-bold text-blue-600">{totalTransactions}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{totalTransactions}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Average Sale</div>
-            <div className="text-3xl font-bold text-purple-600">{formatCurrency(averageSale)}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{formatCurrency(averageSale)}</div>
           </div>
         </div>
 
@@ -432,7 +432,7 @@ const Reports = () => {
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Total Bookings</div>
-            <div className="text-3xl font-bold text-blue-600">{totalBookings}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{totalBookings}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Total Revenue</div>
@@ -440,7 +440,7 @@ const Reports = () => {
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Completed Bookings</div>
-            <div className="text-3xl font-bold text-purple-600">{completedBookings}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{completedBookings}</div>
           </div>
         </div>
 
@@ -448,7 +448,7 @@ const Reports = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Scheduled</div>
-            <div className="text-2xl font-bold text-blue-600">{scheduledBookings}</div>
+            <div className="text-2xl font-bold text-[#1f1f1f]">{scheduledBookings}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Pending Confirmation</div>
@@ -525,7 +525,7 @@ const Reports = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Total Coupons</div>
-            <div className="text-3xl font-bold text-blue-600">{totalCoupons}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{totalCoupons}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Active Coupons</div>
@@ -537,7 +537,7 @@ const Reports = () => {
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Total Usage</div>
-            <div className="text-3xl font-bold text-purple-600">{totalUsage}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{totalUsage}</div>
           </div>
         </div>
 
@@ -650,11 +650,11 @@ const Reports = () => {
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Expense Count</div>
-            <div className="text-3xl font-bold text-blue-600">{expenseCount}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{expenseCount}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Average Expense</div>
-            <div className="text-3xl font-bold text-purple-600">{formatCurrency(expenseCount > 0 ? totalExpenses / expenseCount : 0)}</div>
+            <div className="text-3xl font-bold text-[#1f1f1f]">{formatCurrency(expenseCount > 0 ? totalExpenses / expenseCount : 0)}</div>
           </div>
         </div>
 
@@ -747,11 +747,11 @@ const Reports = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-6">
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">POS Transactions</div>
-            <div className="text-2xl font-bold text-blue-600">{summary.transaction_count || 0}</div>
+            <div className="text-2xl font-bold text-[#1f1f1f]">{summary.transaction_count || 0}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Completed Bookings</div>
-            <div className="text-2xl font-bold text-indigo-600">{summary.booking_count || 0}</div>
+            <div className="text-2xl font-bold text-[#1f1f1f]">{summary.booking_count || 0}</div>
           </div>
           <div className="bg-white rounded-lg shadow p-6">
             <div className="text-sm font-medium text-gray-500">Expense Records</div>
@@ -880,7 +880,7 @@ const Reports = () => {
         <div className="flex gap-2">
           <button
             onClick={handleExportCustomers}
-            className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center"
+            className="bg-[#1f1f1f] hover:bg-black text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center"
             title="Export all customer names, emails, and phones for newsletter"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -910,7 +910,7 @@ const Reports = () => {
               id="report-type"
               value={reportType}
               onChange={(e) => setReportType(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               aria-describedby="report-type-help"
             >
               <option value="sales">Sales Report</option>
@@ -933,7 +933,7 @@ const Reports = () => {
                 id="group-by"
                 value={groupBy}
                 onChange={(e) => setGroupBy(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                 aria-describedby="group-by-help"
               >
                 <option value="daily">Daily</option>
@@ -953,7 +953,7 @@ const Reports = () => {
               type="date"
               value={dateRange.startDate}
               onChange={(e) => setDateRange(prev => ({ ...prev, startDate: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               aria-describedby="start-date-help"
             />
             <span id="start-date-help" className="sr-only">Select the start date for the report</span>
@@ -968,7 +968,7 @@ const Reports = () => {
               type="date"
               value={dateRange.endDate}
               onChange={(e) => setDateRange(prev => ({ ...prev, endDate: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               aria-describedby="end-date-help"
             />
             <span id="end-date-help" className="sr-only">Select the end date for the report</span>
@@ -979,7 +979,7 @@ const Reports = () => {
       {/* Report Content */}
       {loading ? (
         <div className="flex justify-center items-center h-64" role="status" aria-label="Loading report data">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-500"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#1f1f1f]"></div>
           <span className="sr-only">Loading report data...</span>
         </div>
       ) : (

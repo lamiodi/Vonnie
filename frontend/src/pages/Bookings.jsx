@@ -28,8 +28,8 @@ import BookingForm from '../components/BookingForm';
 
 const STATUS_CONFIG = {
   pending_confirmation: { text: 'Pending Confirmation', classes: 'bg-yellow-100 text-yellow-800' },
-  scheduled: { text: 'Scheduled', classes: 'bg-blue-100 text-blue-800' },
-  'in-progress': { text: 'In Progress', classes: 'bg-indigo-100 text-indigo-800' },
+  scheduled: { text: 'Scheduled', classes: 'bg-gray-100 text-[#1f1f1f]' },
+  'in-progress': { text: 'In Progress', classes: 'bg-[#1f1f1f] text-white' },
   completed: { text: 'Completed', classes: 'bg-green-100 text-green-800' },
   cancelled: { text: 'Cancelled', classes: 'bg-red-100 text-red-800' }
 };
@@ -104,7 +104,7 @@ const BookingsFilters = ({
         {hasActiveFilters && (
           <button
             onClick={onClearFilters}
-            className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+            className="text-sm text-[#1f1f1f] hover:text-black font-medium underline"
           >
             Clear all filters
           </button>
@@ -119,7 +119,7 @@ const BookingsFilters = ({
             placeholder="Search by customer, booking #, service..."
             value={searchTerm}
             onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           />
         </div>
 
@@ -128,7 +128,7 @@ const BookingsFilters = ({
           <select
             value={statusFilter}
             onChange={(e) => onStatusChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Status</option>
             <option value="pending_confirmation">Pending Confirmation</option>
@@ -144,7 +144,7 @@ const BookingsFilters = ({
           <select
             value={customerTypeFilter}
             onChange={(e) => onCustomerTypeChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Customers</option>
             <option value="walk_in">Walk-in</option>
@@ -157,7 +157,7 @@ const BookingsFilters = ({
           <select
             value={dateFilter}
             onChange={(e) => onDateChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 mobile-form-input"
+            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
             <option value="all">All Dates</option>
             <option value="today">Today</option>
@@ -172,27 +172,27 @@ const BookingsFilters = ({
       {hasActiveFilters && (
         <div className="mt-4 flex flex-wrap gap-2">
           {searchTerm && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Search: "{searchTerm}"
-              <button onClick={() => onSearchChange('')} className="ml-2 text-blue-600 hover:text-blue-800">×</button>
+              <button onClick={() => onSearchChange('')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {statusFilter !== 'all' && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-green-100 text-green-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Status: {statusFilter.replace('_', ' ')}
-              <button onClick={() => onStatusChange('all')} className="ml-2 text-green-600 hover:text-green-800">×</button>
+              <button onClick={() => onStatusChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {customerTypeFilter !== 'all' && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-purple-100 text-purple-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Customer: {getCustomerTypeLabel(customerTypeFilter)}
-              <button onClick={() => onCustomerTypeChange('all')} className="ml-2 text-purple-600 hover:text-purple-800">×</button>
+              <button onClick={() => onCustomerTypeChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {dateFilter !== 'all' && (
-            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-orange-100 text-orange-800">
+            <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Date: {dateFilter.replace('-', ' ')}
-              <button onClick={() => onDateChange('all')} className="ml-2 text-orange-600 hover:text-orange-800">×</button>
+              <button onClick={() => onDateChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
         </div>
@@ -230,7 +230,7 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
         <div className="flex flex-col md:flex-row gap-3">
           <button
             onClick={() => navigate('/public-booking')}
-            className="bg-green-600 hover:bg-green-700 text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
+            className="bg-[#1f1f1f] hover:bg-black text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -239,7 +239,7 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
           </button>
           <button
             onClick={() => navigate('/walk-in-booking')}
-            className="bg-purple-600 hover:bg-purple-700 text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
+            className="bg-gray-700 hover:bg-[#1f1f1f] text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -253,16 +253,16 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
       <div className="bg-white rounded-lg shadow p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Today's Bookings Overview</h2>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-blue-50 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-blue-600">{stats.total}</div>
+          <div className="bg-gray-100 rounded-lg p-4 text-center">
+            <div className="text-3xl font-bold text-[#1f1f1f]">{stats.total}</div>
             <div className="text-sm text-gray-600 mt-1">Total</div>
           </div>
-          <div className="bg-blue-100 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-blue-700">{stats.scheduled}</div>
+          <div className="bg-gray-50 rounded-lg p-4 text-center border border-gray-200">
+            <div className="text-3xl font-bold text-gray-800">{stats.scheduled}</div>
             <div className="text-sm text-gray-600 mt-1">Scheduled</div>
           </div>
-          <div className="bg-indigo-50 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-indigo-600">{stats.inProgress}</div>
+          <div className="bg-gray-200 rounded-lg p-4 text-center">
+            <div className="text-3xl font-bold text-[#1f1f1f]">{stats.inProgress}</div>
             <div className="text-sm text-gray-600 mt-1">In Progress</div>
           </div>
           <div className="bg-green-50 rounded-lg p-4 text-center">
@@ -298,13 +298,13 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
               <div className="text-orange-500 text-2xl">⏰</div>
             </div>
           </div>
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="bg-gray-100 border border-gray-300 rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-2xl font-bold text-blue-600">{stats.inProgress}</div>
-                <div className="text-sm text-blue-700 font-medium">In Progress</div>
+                <div className="text-2xl font-bold text-[#1f1f1f]">{stats.inProgress}</div>
+                <div className="text-sm text-gray-800 font-medium">In Progress</div>
               </div>
-              <div className="text-blue-500 text-2xl">✂️</div>
+              <div className="text-[#1f1f1f] text-2xl">✂️</div>
             </div>
           </div>
         </div>
@@ -329,7 +329,7 @@ const BookingsSummary = ({ bookings = [] }) => {
 
   const StatCard = ({ title, value, color = 'gray' }) => {
     const colorClasses = {
-      blue: 'bg-blue-50 text-blue-600',
+      blue: 'bg-gray-100 text-[#1f1f1f]',
       green: 'bg-green-50 text-green-600',
       yellow: 'bg-yellow-50 text-yellow-600',
       red: 'bg-red-50 text-red-600',
@@ -505,7 +505,7 @@ const BookingsTable = ({
                   type="checkbox"
                   checked={selectedBookings.size === bookings.length && bookings.length > 0}
                   onChange={handleSelectAll}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded"
                 />
               </th>
               <th className="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Booking #</th>
@@ -536,7 +536,7 @@ const BookingsTable = ({
                       type="checkbox"
                       checked={selectedBookings.has(booking.id)}
                       onChange={() => handleSelectBooking(booking.id)}
-                      className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                      className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded"
                     />
                   </td>
                   <td className="px-3 py-4 whitespace-nowrap font-medium text-gray-900">
@@ -640,7 +640,7 @@ const BookingsTable = ({
                       {booking.status === 'scheduled' && (
                         <button
                           onClick={() => onStatusUpdate(booking.id, 'in-progress')}
-                          className="inline-flex items-center px-2 py-1 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded"
+                          className="inline-flex items-center px-2 py-1 text-xs font-semibold text-white bg-[#1f1f1f] hover:bg-black rounded"
                         >
                           Start
                         </button>
@@ -649,7 +649,7 @@ const BookingsTable = ({
                       {booking.status === 'in-progress' && (
                         <button
                           onClick={() => onStatusUpdate(booking.id, 'completed')}
-                          className="inline-flex items-center px-2 py-1 text-xs font-semibold text-white bg-blue-600 hover:bg-blue-700 rounded"
+                          className="inline-flex items-center px-2 py-1 text-xs font-semibold text-white bg-[#1f1f1f] hover:bg-black rounded"
                         >
                           Done
                         </button>
@@ -659,7 +659,7 @@ const BookingsTable = ({
                       {!['cancelled', 'completed'].includes(booking.status) && (
                         <button
                           onClick={() => onAssignWorker(booking)}
-                          className="inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-purple-700 border border-purple-300 rounded hover:bg-purple-50"
+                          className="inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-[#1f1f1f] border border-gray-300 rounded hover:bg-gray-100"
                         >
                           {hasWorkers ? '👷 Reassign' : '👷 Assign'}
                         </button>
@@ -687,7 +687,7 @@ const BookingsTable = ({
                       )}
                       <button
                         onClick={() => onEdit(booking)}
-                        className="inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-blue-700 border border-blue-300 rounded hover:bg-blue-50"
+                        className="inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-gray-700 border border-gray-300 rounded hover:bg-gray-100"
                       >
                         ✏️
                       </button>
@@ -844,7 +844,7 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
                     key={worker.id}
                     onClick={() => handleWorkerToggle(worker.id)}
                     className={`p-3 rounded-md border cursor-pointer transition-all ${
-                      isSelected ? 'border-blue-500 bg-blue-50' : 'border-gray-200 hover:bg-gray-50'
+                      isSelected ? 'border-[#1f1f1f] bg-gray-100' : 'border-gray-200 hover:bg-gray-50'
                     }`}
                   >
                     <div className="flex items-center justify-between">
@@ -854,7 +854,7 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
                       </div>
                       <div className="flex gap-2">
                         {isSelected && (
-                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-blue-100 text-blue-800">Selected</span>
+                          <span className="px-2 py-1 rounded-full text-xs font-medium bg-[#1f1f1f] text-white">Selected</span>
                         )}
                         {isCurrent && !isSelected && (
                           <span className="px-2 py-1 rounded-full text-xs font-medium bg-gray-100 text-gray-800">Current</span>
@@ -884,7 +884,7 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
           </button>
           <button
             onClick={handleAssign}
-            className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-md disabled:opacity-50"
+            className="px-4 py-2 bg-[#1f1f1f] hover:bg-black text-white rounded-md disabled:opacity-50"
             disabled={loading || selectedWorkers.length === 0}
           >
             {loading ? 'Assigning...' : `Assign ${selectedWorkers.length} Worker${selectedWorkers.length !== 1 ? 's' : ''}`}
@@ -1418,23 +1418,23 @@ const Bookings = () => {
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {customerHistoryLoading ? (
-                <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>
+                <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div></div>
               ) : !customerHistory ? (
                 <p className="text-center text-gray-500 py-8">No customer history found</p>
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-blue-50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-blue-600">{customerHistory.summary?.total_bookings || 0}</div>
-                      <div className="text-xs text-blue-700">Bookings</div>
+                    <div className="bg-gray-100 rounded-lg p-3 text-center">
+                      <div className="text-xl font-bold text-[#1f1f1f]">{customerHistory.summary?.total_bookings || 0}</div>
+                      <div className="text-xs text-gray-700">Bookings</div>
                     </div>
                     <div className="bg-green-50 rounded-lg p-3 text-center">
                       <div className="text-xl font-bold text-green-600">{customerHistory.summary?.total_transactions || 0}</div>
                       <div className="text-xs text-green-700">Transactions</div>
                     </div>
-                    <div className="bg-purple-50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-purple-600">₦{(customerHistory.summary?.total_spent || 0).toLocaleString()}</div>
-                      <div className="text-xs text-purple-700">Total Spent</div>
+                    <div className="bg-gray-100 rounded-lg p-3 text-center">
+                      <div className="text-xl font-bold text-[#1f1f1f]">₦{(customerHistory.summary?.total_spent || 0).toLocaleString()}</div>
+                      <div className="text-xs text-gray-700">Total Spent</div>
                     </div>
                   </div>
                   {customerHistory.bookings?.length > 0 && (
@@ -1463,7 +1463,7 @@ const Bookings = () => {
                         {customerHistory.transactions.slice(0, 5).map(t => (
                           <div key={t.id} className="flex justify-between items-center p-2 bg-gray-50 rounded text-sm">
                             <div>
-                              <span className="font-mono text-xs text-blue-600">{t.transaction_number}</span>
+                              <span className="font-mono text-xs text-[#1f1f1f] font-semibold">{t.transaction_number}</span>
                               <span className="text-gray-400 ml-2 capitalize">{t.payment_method?.replace(/_/g, ' ')}</span>
                             </div>
                             <div className="text-right">

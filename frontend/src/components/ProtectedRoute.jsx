@@ -10,7 +10,7 @@ const ProtectedRoute = ({ children, requiredRole = null, requiredPermission = nu
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center" role="status" aria-label="Checking authentication">
-        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-blue-600"></div>
+        <div className="animate-spin rounded-full h-32 w-32 border-b-2 border-[#1f1f1f]"></div>
         <span className="sr-only">Verifying user authentication, please wait...</span>
       </div>
     );

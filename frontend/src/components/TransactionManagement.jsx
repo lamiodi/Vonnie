@@ -154,7 +154,7 @@ const TransactionManagement = () => {
                 onClick={() => setActiveTab('all')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'all'
-                    ? 'border-blue-500 text-blue-600'
+                    ? 'border-[#1f1f1f] text-[#1f1f1f]'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -164,7 +164,7 @@ const TransactionManagement = () => {
                 onClick={() => setActiveTab('pending')}
                 className={`py-2 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'pending'
-                    ? 'border-blue-500 text-blue-600'
+                    ? 'border-[#1f1f1f] text-[#1f1f1f]'
                     : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                 }`}
               >
@@ -189,7 +189,7 @@ const TransactionManagement = () => {
 
           {loading ? (
             <div className="p-6 text-center">
-              <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+              <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div>
               <p className="mt-2 text-gray-500">Loading transactions...</p>
             </div>
           ) : (
@@ -242,9 +242,9 @@ const TransactionManagement = () => {
                         {transaction.payment_method ? (
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
                             transaction.payment_method === 'paystack' 
-                              ? 'bg-blue-100 text-blue-800' 
+                              ? 'bg-[#1f1f1f] text-white' 
                               : transaction.payment_method === 'physical_pos' || transaction.payment_method === 'bank_transfer_pos'
-                                ? 'bg-purple-100 text-purple-800'
+                                ? 'bg-gray-200 text-[#1f1f1f]'
                                 : 'bg-gray-100 text-gray-800'
                           }`}>
                             {transaction.payment_method.replace(/_/g, ' ').toUpperCase()}
@@ -267,7 +267,7 @@ const TransactionManagement = () => {
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                         {transaction.coupon_code ? (
-                          <span className="text-blue-600 font-medium">{transaction.coupon_code}</span>
+                          <span className="text-[#1f1f1f] font-medium">{transaction.coupon_code}</span>
                         ) : (
                           '—'
                         )}
@@ -278,14 +278,14 @@ const TransactionManagement = () => {
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                         <button
                           onClick={() => fetchTransactionDetails(transaction.id)}
-                          className="text-blue-600 hover:text-blue-900 mr-3"
+                          className="text-[#1f1f1f] hover:text-black mr-3"
                         >
                           View Details
                         </button>
                         {(transaction.payment_status !== 'completed' || transaction.status !== 'completed') && (
                           <button
                             onClick={() => openVerifyModal(transaction)}
-                            className="text-blue-600 hover:text-blue-900 bg-blue-50 px-3 py-1 rounded-md text-xs font-medium"
+                            className="text-white hover:bg-black bg-[#1f1f1f] px-3 py-1 rounded-md text-xs font-medium transition-colors"
                           >
                             Verify Payment
                           </button>
@@ -397,7 +397,7 @@ const TransactionManagement = () => {
                 <div className="bg-gray-50 px-4 py-3 sm:px-6 sm:flex sm:flex-row-reverse">
                   <button
                     type="button"
-                    className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-indigo-500 sm:ml-3 sm:w-auto sm:text-sm"
+                    className="w-full inline-flex justify-center rounded-md border border-gray-300 shadow-sm px-4 py-2 bg-white text-base font-medium text-gray-700 hover:bg-gray-50 focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[#1f1f1f] sm:ml-3 sm:w-auto sm:text-sm"
                     onClick={() => setShowDetailsModal(false)}
                   >
                     Close
@@ -425,7 +425,7 @@ const TransactionManagement = () => {
                         ...verificationData,
                         payment_reference: e.target.value
                       })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                       placeholder="Enter payment reference from POS machine"
                     />
                   </div>
@@ -440,7 +440,7 @@ const TransactionManagement = () => {
                         ...verificationData,
                         payment_method: e.target.value
                       })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                     >
                       <option value="card">Card</option>
                       <option value="cash">Cash</option>
@@ -459,7 +459,7 @@ const TransactionManagement = () => {
                         ...verificationData,
                         notes: e.target.value
                       })}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                       rows="3"
                       placeholder="Additional notes about the payment verification"
                     />
@@ -476,7 +476,7 @@ const TransactionManagement = () => {
                   <button
                     onClick={handleVerifyPayment}
                     disabled={verificationLoading || !verificationData.payment_reference.trim()}
-                    className="px-4 py-2 bg-blue-500 text-white rounded-md hover:bg-blue-600 disabled:bg-gray-400 disabled:cursor-not-allowed"
+                    className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black disabled:bg-gray-400 disabled:cursor-not-allowed"
                   >
                     {verificationLoading ? 'Verifying...' : 'Verify Payment'}
                   </button>
@@ -505,7 +505,7 @@ const TransactionManagement = () => {
                 
                 {detailsLoading ? (
                   <div className="text-center py-8">
-                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                    <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div>
                     <p className="mt-2 text-gray-500">Loading transaction details...</p>
                   </div>
                 ) : transactionDetails ? (

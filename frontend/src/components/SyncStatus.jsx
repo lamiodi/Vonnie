@@ -37,7 +37,7 @@ const SyncStatus = () => {
     switch (syncStatus) {
       case 'synced': return 'text-green-600';
       case 'pending': return 'text-yellow-600';
-      case 'syncing': return 'text-blue-600';
+      case 'syncing': return 'text-[#1f1f1f]';
       case 'offline': return 'text-red-600';
       case 'error': return 'text-red-600';
       default: return 'text-gray-600';
@@ -127,8 +127,8 @@ const SyncStatus = () => {
 
           {/* Sync Results */}
           {syncResults && (
-            <div className="bg-blue-50 rounded-lg p-3">
-              <div className="text-xs font-semibold text-blue-800 mb-2">Last Sync Results</div>
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-3">
+              <div className="text-xs font-semibold text-[#1f1f1f] mb-2">Last Sync Results</div>
               <div className="grid grid-cols-2 gap-2 text-xs">
                 {syncResults.transactions.success > 0 && (
                   <div className="text-green-700">
@@ -192,7 +192,7 @@ const SyncStatus = () => {
             <button
               onClick={triggerSync}
               disabled={syncStatus === 'syncing' || !isOnline}
-              className="flex-1 px-3 py-2 bg-blue-600 text-white text-sm font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
+              className="flex-1 px-3 py-2 bg-[#1f1f1f] text-white text-sm font-medium rounded-lg hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition-colors flex items-center justify-center gap-2"
             >
               {syncStatus === 'syncing' ? (
                 <>

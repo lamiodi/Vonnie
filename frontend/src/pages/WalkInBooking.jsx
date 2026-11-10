@@ -285,18 +285,18 @@ const WalkInBooking = () => {
         `}
       </style>
 
-      <div className="max-w-6xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-gray-900">
+      <div className="max-w-6xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-[#1f1f1f]">
         <div className="grid grid-cols-1 lg:grid-cols-2">
 
           {/* Left Panel - Branding & Info */}
-          <div className="bg-gray-900 p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[400px] lg:min-h-full">
+          <div className="bg-[#1f1f1f] p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[400px] lg:min-h-full">
             {/* Background Pattern */}
             <div className="absolute inset-0 opacity-10"
               style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '30px 30px' }}>
             </div>
 
             <div className="relative z-10">
-              <div className="mb-6">
+              <div className="mb-6 flex items-center justify-between">
                 <button
                   onClick={() => navigate('/')}
                   className="flex items-center text-gray-400 hover:text-white transition-colors font-sans text-sm font-bold uppercase tracking-wider"
@@ -306,6 +306,9 @@ const WalkInBooking = () => {
                   </svg>
                   Back to Home
                 </button>
+                <div className="h-12 w-12 rounded-full bg-white/10 ring-1 ring-white/20 p-1.5 flex items-center justify-center">
+                  <img src="/logo.png" alt="X2X Logo" className="h-full w-full object-contain" />
+                </div>
               </div>
 
               <h1 className="text-5xl mb-4" style={{ fontFamily: '"UnifrakturCook", cursive', letterSpacing: '2px' }}>

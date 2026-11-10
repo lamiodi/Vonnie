@@ -74,15 +74,15 @@ const ResetPassword = () => {
   // Show error page if token is missing or has invalid format
   if (!token || !isValidTokenFormat(token)) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 px-4">
-        <div className="max-w-md w-full bg-white p-8 rounded-xl shadow-lg text-center">
+      <div className="min-h-screen flex items-center justify-center bg-[#1f1f1f] px-4">
+        <div className="max-w-md w-full bg-white p-8 rounded-3xl shadow-2xl text-center">
           <h2 className="text-2xl font-bold text-red-600 mb-4">Invalid Link</h2>
           <p className="text-gray-600 mb-6">
             {!token 
               ? 'The password reset link is invalid or missing.' 
               : 'The password reset link has an invalid format. Please use the link from your email.'}
           </p>
-          <button onClick={() => navigate('/login')} className="bg-purple-600 text-white px-4 py-2 rounded-lg font-medium">
+          <button onClick={() => navigate('/login')} className="bg-[#1f1f1f] hover:bg-black text-white px-6 py-2.5 rounded-xl font-bold transition-colors">
             Go to Login
           </button>
         </div>
@@ -94,11 +94,11 @@ const ResetPassword = () => {
     <div className="min-h-screen flex items-center justify-center bg-[#1f1f1f] py-6 px-4">
       <div className="max-w-md w-full bg-[#ffffff] p-8 rounded-3xl shadow-2xl border border-gray-100">
         <div className="text-center mb-8">
-          <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden shadow-xl">
+          <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden bg-gray-100 ring-1 ring-gray-200 p-2 shadow-xl">
             <img 
               src="/logo.png" 
               alt="X2X Logo" 
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
               onError={(e) => {
                 e.target.onerror = null;
                 e.target.src = 'https://via.placeholder.com/150?text=X2X';
@@ -124,7 +124,7 @@ const ResetPassword = () => {
               <input
                 type="password"
                 required
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f]"
                 placeholder="••••••••"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
@@ -136,7 +136,7 @@ const ResetPassword = () => {
               <input
                 type="password"
                 required
-                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-purple-500"
+                className="w-full px-4 py-3 border-2 border-gray-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f]"
                 placeholder="••••••••"
                 value={confirmPassword}
                 onChange={(e) => setConfirmPassword(e.target.value)}

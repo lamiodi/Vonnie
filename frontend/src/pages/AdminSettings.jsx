@@ -166,7 +166,7 @@ const AdminSettings = () => {
                   name="enable_online_booking"
                   checked={settings.enable_online_booking}
                   onChange={handleInputChange}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded accent-[#1f1f1f]"
                 />
                 <label htmlFor="enable_online_booking" className="ml-3 block text-sm font-medium text-gray-700">
                   Enable Online Bookings
@@ -180,7 +180,7 @@ const AdminSettings = () => {
                   name="enable_email_notifications"
                   checked={settings.enable_email_notifications}
                   onChange={handleInputChange}
-                  className="h-4 w-4 text-blue-600 focus:ring-blue-500 border-gray-300 rounded"
+                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] border-gray-300 rounded accent-[#1f1f1f]"
                 />
                 <label htmlFor="enable_email_notifications" className="ml-3 block text-sm font-medium text-gray-700">
                   Enable Email Notifications
@@ -208,7 +208,7 @@ const AdminSettings = () => {
             <button
               type="submit"
               disabled={saving}
-              className="bg-blue-600 hover:bg-blue-700 text-white px-6 py-2 rounded-md font-medium disabled:opacity-50 disabled:cursor-not-allowed"
+              className="bg-[#1f1f1f] hover:bg-black text-white px-6 py-2 rounded-md font-medium disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
               {saving ? 'Saving...' : 'Save Settings'}
             </button>

@@ -251,7 +251,7 @@ const Expenses = () => {
         </div>
         <button
           onClick={() => { setShowForm(true); setEditingExpense(null); resetForm(); }}
-          className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2"
+          className="bg-[#1f1f1f] hover:bg-black text-white px-4 py-2 rounded-lg font-medium transition-colors flex items-center gap-2"
         >
           <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -284,9 +284,9 @@ const Expenses = () => {
           <div className="text-xs font-medium text-red-600">Total ({expenses.length})</div>
           <div className="text-lg font-bold text-red-700 mt-1">{formatCurrency(totalExpenses)}</div>
         </div>
-        <div className="bg-gradient-to-br from-blue-50 to-blue-100 rounded-xl p-4 border border-blue-200">
-          <div className="text-xs font-medium text-blue-600">This Month</div>
-          <div className="text-lg font-bold text-blue-700 mt-1">
+        <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4 border border-gray-200">
+          <div className="text-xs font-medium text-gray-600">This Month</div>
+          <div className="text-lg font-bold text-[#1f1f1f] mt-1">
             {formatCurrency(totalExpenses)}
           </div>
         </div>
@@ -296,9 +296,9 @@ const Expenses = () => {
             {formatCurrency(expenses.filter(e => e.payment_method === 'cash').reduce((s, e) => s + parseFloat(e.amount), 0))}
           </div>
         </div>
-        <div className="bg-gradient-to-br from-purple-50 to-purple-100 rounded-xl p-4 border border-purple-200">
-          <div className="text-xs font-medium text-purple-600">Non-Cash</div>
-          <div className="text-lg font-bold text-purple-700 mt-1">
+        <div className="bg-gradient-to-br from-gray-100 to-gray-200 rounded-xl p-4 border border-gray-300">
+          <div className="text-xs font-medium text-gray-700">Non-Cash</div>
+          <div className="text-lg font-bold text-[#1f1f1f] mt-1">
             {formatCurrency(expenses.filter(e => e.payment_method !== 'cash').reduce((s, e) => s + parseFloat(e.amount), 0))}
           </div>
         </div>
@@ -313,7 +313,7 @@ const Expenses = () => {
               type="date"
               value={filters.start_date}
               onChange={(e) => setFilters(prev => ({ ...prev, start_date: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div>
@@ -322,7 +322,7 @@ const Expenses = () => {
               type="date"
               value={filters.end_date}
               onChange={(e) => setFilters(prev => ({ ...prev, end_date: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div>
@@ -330,7 +330,7 @@ const Expenses = () => {
             <select
               value={filters.category}
               onChange={(e) => setFilters(prev => ({ ...prev, category: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             >
               <option value="">All Categories</option>
               {CATEGORIES.map(cat => (
@@ -343,7 +343,7 @@ const Expenses = () => {
             <select
               value={filters.payment_method}
               onChange={(e) => setFilters(prev => ({ ...prev, payment_method: e.target.value }))}
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             >
               <option value="">All Methods</option>
               {PAYMENT_METHODS.map(pm => (
@@ -381,7 +381,7 @@ const Expenses = () => {
                     value={formData.date}
                     onChange={(e) => setFormData(prev => ({ ...prev, date: e.target.value }))}
                     required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                   />
                 </div>
                 <div>
@@ -394,7 +394,7 @@ const Expenses = () => {
                     min="0"
                     step="0.01"
                     placeholder="0.00"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                   />
                 </div>
               </div>
@@ -406,7 +406,7 @@ const Expenses = () => {
                     value={formData.category}
                     onChange={(e) => setFormData(prev => ({ ...prev, category: e.target.value }))}
                     required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                   >
                     <option value="">Select category</option>
                     {CATEGORIES.map(cat => (
@@ -420,7 +420,7 @@ const Expenses = () => {
                     value={formData.payment_method}
                     onChange={(e) => setFormData(prev => ({ ...prev, payment_method: e.target.value }))}
                     required
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                   >
                     <option value="">Select method</option>
                     {PAYMENT_METHODS.map(pm => (
@@ -437,7 +437,7 @@ const Expenses = () => {
                   value={formData.supplier}
                   onChange={(e) => setFormData(prev => ({ ...prev, supplier: e.target.value }))}
                   placeholder="e.g. ABC Suppliers"
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                 />
               </div>
 
@@ -448,7 +448,7 @@ const Expenses = () => {
                   onChange={(e) => setFormData(prev => ({ ...prev, description: e.target.value }))}
                   placeholder="What was this expense for?"
                   rows={2}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                 />
               </div>
 
@@ -462,7 +462,7 @@ const Expenses = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors"
+                  className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition-colors"
                 >
                   {editingExpense ? 'Update Expense' : 'Add Expense'}
                 </button>
@@ -508,7 +508,7 @@ const Expenses = () => {
         
         {loading ? (
           <div className="flex justify-center items-center h-32">
-            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+            <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div>
           </div>
         ) : expenses.length === 0 ? (
           <div className="p-12 text-center">
@@ -519,7 +519,7 @@ const Expenses = () => {
             <p className="mt-1 text-sm text-gray-500">Start by adding your first expense record.</p>
             <button
               onClick={() => { setShowForm(true); setEditingExpense(null); resetForm(); }}
-              className="mt-4 bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg font-medium transition-colors"
+              className="mt-4 bg-[#1f1f1f] hover:bg-black text-white px-4 py-2 rounded-lg font-medium transition-colors"
             >
               Add First Expense
             </button>
@@ -565,7 +565,7 @@ const Expenses = () => {
                       <div className="flex gap-2">
                         <button
                           onClick={() => handleEdit(expense)}
-                          className="text-blue-600 hover:text-blue-800 font-medium"
+                          className="text-[#1f1f1f] hover:text-black font-medium"
                         >
                           Edit
                         </button>

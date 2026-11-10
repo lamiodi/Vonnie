@@ -23,7 +23,7 @@
   }
   
   .btn-primary {
-    @apply btn bg-blue-600 text-white hover:bg-blue-700 focus:ring-blue-500;
+    @apply btn bg-[#1f1f1f] text-white hover:bg-black focus:ring-[#1f1f1f];
   }
   
   .btn-secondary {
@@ -39,19 +39,19 @@
   }
   
   .btn-outline {
-    @apply btn bg-white text-gray-700 border-gray-300 hover:bg-gray-50 focus:ring-blue-500;
+    @apply btn bg-white text-gray-700 border-gray-300 hover:bg-gray-50 focus:ring-[#1f1f1f];
   }
   
   .form-input {
-    @apply block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm;
+    @apply block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-[#1f1f1f] focus:border-[#1f1f1f] sm:text-sm;
   }
   
   .form-select {
-    @apply block w-full px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm;
+    @apply block w-full px-3 py-2 border border-gray-300 bg-white rounded-md shadow-sm focus:outline-none focus:ring-[#1f1f1f] focus:border-[#1f1f1f] sm:text-sm;
   }
   
   .form-textarea {
-    @apply block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm;
+    @apply block w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm placeholder-gray-400 focus:outline-none focus:ring-[#1f1f1f] focus:border-[#1f1f1f] sm:text-sm;
   }
   
   .card {
@@ -111,7 +111,7 @@
   }
   
   .badge-info {
-    @apply badge bg-blue-100 text-blue-800;
+    @apply badge bg-gray-200 text-gray-800;
   }
   
   .badge-secondary {
@@ -197,7 +197,7 @@
 /* Loading spinner */
 .spinner {
   border: 2px solid #f3f3f3;
-  border-top: 2px solid #3498db;
+  border-top: 2px solid #1f1f1f;
   border-radius: 50%;
   width: 20px;
   height: 20px;
@@ -263,11 +263,11 @@
 }
 
 .react-calendar__tile {
-  @apply p-2 text-sm text-center hover:bg-blue-50 border-0 bg-transparent;
+  @apply p-2 text-sm text-center hover:bg-gray-100 border-0 bg-transparent;
 }
 
 .react-calendar__tile--active {
-  @apply bg-blue-600 text-white hover:bg-blue-700;
+  @apply bg-[#1f1f1f] text-white hover:bg-black;
 }
 
 .react-calendar__tile--now {

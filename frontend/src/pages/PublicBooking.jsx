@@ -483,7 +483,7 @@ const PublicBooking = () => {
   }, [lightboxService]);
 
   return (
-    <div className="vonne-booking-root min-h-screen bg-[#F6EFE6] text-[#1D1400] antialiased selection:bg-[#8C491A] selection:text-[#FBF8F3]">
+    <div className="vonne-booking-root min-h-screen bg-[#F4F5F6] text-[#1f1f1f] antialiased selection:bg-[#1f1f1f] selection:text-[#FFFFFF]">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;0,6..96,700;1,6..96,500&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -514,13 +514,13 @@ const PublicBooking = () => {
           min-width: 36px;
           background: none;
           font-weight: 600;
-          color: #1D1400;
+          color: #1f1f1f;
           border-radius: 8px;
           font-size: 0.95rem;
         }
         .vonne-calendar .react-calendar__navigation button:enabled:hover,
         .vonne-calendar .react-calendar__navigation button:enabled:focus {
-          background-color: #EFE2CE;
+          background-color: #E5E7EB;
         }
         .vonne-calendar .react-calendar__month-view__weekdays {
           text-align: center;
@@ -528,7 +528,7 @@ const PublicBooking = () => {
           font-weight: 600;
           font-size: 0.7rem;
           letter-spacing: 0.06em;
-          color: #6B5839;
+          color: #4B5563;
           margin-bottom: 0.25rem;
         }
         .vonne-calendar .react-calendar__month-view__weekdays__weekday abbr {
@@ -539,57 +539,57 @@ const PublicBooking = () => {
           border-radius: 10px;
           font-size: 0.875rem;
           font-weight: 500;
-          color: #1D1400;
+          color: #1f1f1f;
           font-variant-numeric: tabular-nums;
           transition: background-color 150ms ease, color 150ms ease;
         }
         .vonne-calendar .react-calendar__tile:enabled:hover,
         .vonne-calendar .react-calendar__tile:enabled:focus {
-          background-color: #EFE2CE;
-          color: #1D1400;
+          background-color: #E5E7EB;
+          color: #1f1f1f;
         }
         .vonne-calendar .react-calendar__tile--now {
-          background: #EFE2CE;
+          background: #E5E7EB;
           font-weight: 700;
-          color: #8C491A;
+          color: #1f1f1f;
         }
         .vonne-calendar .react-calendar__tile--active,
         .vonne-calendar .react-calendar__tile--active:enabled:hover,
         .vonne-calendar .react-calendar__tile--active:enabled:focus {
-          background: #8C491A !important;
-          color: #FBF8F3 !important;
+          background: #1f1f1f !important;
+          color: #FFFFFF !important;
           font-weight: 600;
         }
         .vonne-calendar .react-calendar__tile:disabled {
           background-color: transparent;
-          color: #C7B9A5;
+          color: #9CA3AF;
           cursor: not-allowed;
         }
       `}</style>
 
       {/* Top Studio Header Bar */}
-      <header className="sticky top-0 z-30 border-b border-[#E3D4BE] bg-[#F6EFE6]/95 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-[#D1D5DB] bg-[#F4F5F6]/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             {user && (
               <button
                 type="button"
                 onClick={() => navigate('/bookings')}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#6B5839] hover:text-[#1D1400] pr-3 border-r border-[#E3D4BE] transition-colors"
+                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4B5563] hover:text-[#1f1f1f] pr-3 border-r border-[#D1D5DB] transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
                 <span className="hidden sm:inline">Dashboard</span>
               </button>
             )}
             <a href="/public-booking" className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-full bg-[#1D1400] text-[#FBF8F3] flex items-center justify-center vonne-font-display font-semibold text-base tracking-wider">
-                VX
+              <div className="w-10 h-10 rounded-full bg-[#1f1f1f] p-1 flex items-center justify-center overflow-hidden shadow-sm">
+                <img src="/logo.png" alt="Vonne X2X Logo" className="w-full h-full object-contain" />
               </div>
               <div>
-                <span className="vonne-font-display font-semibold text-lg tracking-tight text-[#1D1400] block leading-none">
+                <span className="vonne-font-display font-semibold text-lg tracking-tight text-[#1f1f1f] block leading-none">
                   Vonne X2X Studio
                 </span>
-                <span className="text-xs text-[#6B5839] block mt-0.5">
+                <span className="text-xs text-[#4B5563] block mt-0.5">
                   Appointment &amp; Style Reservations
                 </span>
               </div>
@@ -604,8 +604,8 @@ const PublicBooking = () => {
                   onClick={() => setManageMode((prev) => !prev)}
                   className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
                     manageMode
-                      ? 'bg-[#8C491A] text-[#FBF8F3] border-[#8C491A]'
-                      : 'bg-[#FBF8F3] text-[#1D1400] border-[#D8C7AE] hover:bg-[#EFE2CE]'
+                      ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
+                      : 'bg-[#FFFFFF] text-[#1f1f1f] border-[#D1D5DB] hover:bg-[#E5E7EB]'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -613,15 +613,15 @@ const PublicBooking = () => {
                 </button>
                 <Link
                   to="/inventory"
-                  className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-[#6B5839] hover:text-[#1D1400] border border-transparent hover:border-[#D8C7AE] transition-colors"
+                  className="hidden md:inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-[#4B5563] hover:text-[#1f1f1f] border border-transparent hover:border-[#D1D5DB] transition-colors"
                 >
                   Full Service Manager
                   <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.75} />
                 </Link>
               </>
             )}
-            <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#6B5839] bg-[#EFE2CE]/80 px-3 py-1.5 rounded-full border border-[#E3D4BE]">
-              <Clock className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+            <div className="hidden sm:flex items-center gap-1.5 text-xs text-[#4B5563] bg-[#E5E7EB]/80 px-3 py-1.5 rounded-full border border-[#D1D5DB]">
+              <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
               <span className="tabular-nums">Mon, Wed–Sat 8:30am–8:30pm · Sun 12:30pm–7pm</span>
             </div>
           </div>
@@ -630,17 +630,17 @@ const PublicBooking = () => {
 
       {/* Admin In-Place Customization Banner */}
       {canManageCatalog && manageMode && (
-        <div className="bg-[#1D1400] text-[#FBF8F3] border-b border-[#3A2B12]">
+        <div className="bg-[#1f1f1f] text-[#FFFFFF] border-b border-[#374151]">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 text-xs">
             <div className="flex items-center gap-2">
-              <Camera className="w-4 h-4 text-[#D99B52] flex-shrink-0" strokeWidth={1.75} />
+              <Camera className="w-4 h-4 text-[#D1D5DB] flex-shrink-0" strokeWidth={1.75} />
               <span>
                 <strong>Catalog Editor Active:</strong> Click <strong>Edit Photos</strong> on any service card to upload, reorder, or change its cover image, or toggle <strong>Shown / Hidden</strong> to choose which services appear on this public booking page.
               </span>
             </div>
             <Link
               to="/inventory"
-              className="inline-flex items-center gap-1 text-[#D99B52] hover:underline font-semibold flex-shrink-0"
+              className="inline-flex items-center gap-1 text-[#D1D5DB] hover:underline font-semibold flex-shrink-0"
             >
               Add or Edit Service Prices in Inventory
               <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -650,26 +650,26 @@ const PublicBooking = () => {
       )}
 
       {/* Hero Storefront Banner */}
-      <section className="border-b border-[#E3D4BE] bg-[#F2E6D5]">
+      <section className="border-b border-[#D1D5DB] bg-[#ECEEF0]">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 sm:py-10">
           <div className="max-w-3xl">
-            <h1 className="vonne-font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#1D1400] tracking-tight leading-[1.12]">
+            <h1 className="vonne-font-display text-3xl sm:text-4xl lg:text-[42px] font-semibold text-[#1f1f1f] tracking-tight leading-[1.12]">
               Book Your Appointment
             </h1>
-            <p className="mt-3 text-base sm:text-lg text-[#5C492B] leading-relaxed max-w-2xl">
+            <p className="mt-3 text-base sm:text-lg text-[#4B5563] leading-relaxed max-w-2xl">
               Explore our signature treatments and styles below. Select one or more services to tailor your appointment duration, or book an in-studio consultation and decide with your stylist upon arrival.
             </p>
-            <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-[#6B5839]">
-              <span className="inline-flex items-center gap-1.5 bg-[#FBF8F3] px-3 py-1.5 rounded-full border border-[#E3D4BE]">
-                <Sparkles className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+            <div className="mt-5 flex flex-wrap items-center gap-3 text-xs text-[#4B5563]">
+              <span className="inline-flex items-center gap-1.5 bg-[#FFFFFF] px-3 py-1.5 rounded-full border border-[#D1D5DB]">
+                <Sparkles className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                 Curated Studio Menu
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-[#FBF8F3] px-3 py-1.5 rounded-full border border-[#E3D4BE]">
-                <Clock className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+              <span className="inline-flex items-center gap-1.5 bg-[#FFFFFF] px-3 py-1.5 rounded-full border border-[#D1D5DB]">
+                <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                 Real-Time Lagos Availability
               </span>
-              <span className="inline-flex items-center gap-1.5 bg-[#FBF8F3] px-3 py-1.5 rounded-full border border-[#E3D4BE]">
-                <ShieldCheck className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+              <span className="inline-flex items-center gap-1.5 bg-[#FFFFFF] px-3 py-1.5 rounded-full border border-[#D1D5DB]">
+                <ShieldCheck className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                 Instant Booking Confirmation
               </span>
             </div>
@@ -686,29 +686,29 @@ const PublicBooking = () => {
             <section aria-labelledby="catalog-heading">
               <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
                 <div>
-                  <h2 id="catalog-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1D1400] tracking-tight">
+                  <h2 id="catalog-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1f1f1f] tracking-tight">
                     Select Your Style or Treatment
                   </h2>
-                  <p className="text-sm text-[#6B5839] mt-1">
+                  <p className="text-sm text-[#4B5563] mt-1">
                     Pick your preferred service(s) below, or choose an in-studio consultation if you prefer to decide in person.
                   </p>
                 </div>
 
                 {/* Search Input */}
                 <div className="relative w-full sm:w-64">
-                  <Search className="w-4 h-4 text-[#8C7A5B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
+                  <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                   <input
                     type="text"
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search styles or services..."
-                    className="w-full pl-9 pr-8 py-2 bg-[#FBF8F3] border border-[#D8C7AE] rounded-full text-sm text-[#1D1400] placeholder-[#948266] focus:outline-none focus:border-[#8C491A] transition-colors"
+                    className="w-full pl-9 pr-8 py-2 bg-[#FFFFFF] border border-[#D1D5DB] rounded-full text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:outline-none focus:border-[#1f1f1f] transition-colors"
                   />
                   {searchQuery && (
                     <button
                       type="button"
                       onClick={() => setSearchQuery('')}
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#8C7A5B] hover:text-[#1D1400]"
+                      className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[#6B7280] hover:text-[#1f1f1f]"
                       aria-label="Clear search"
                     >
                       <X className="w-3.5 h-3.5" />
@@ -728,8 +728,8 @@ const PublicBooking = () => {
                       onClick={() => setActiveCategory(cat)}
                       className={`px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors ${
                         isActive
-                          ? 'bg-[#1D1400] text-[#FBF8F3] border-[#1D1400]'
-                          : 'bg-[#FBF8F3] text-[#5C492B] border-[#D8C7AE] hover:border-[#8C491A] hover:text-[#1D1400]'
+                          ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
+                          : 'bg-[#FFFFFF] text-[#4B5563] border-[#D1D5DB] hover:border-[#1f1f1f] hover:text-[#1f1f1f]'
                       }`}
                     >
                       {cat}
@@ -741,8 +741,8 @@ const PublicBooking = () => {
                   onClick={handleSelectConsultationOnly}
                   className={`ml-auto px-4 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap border transition-colors inline-flex items-center gap-1.5 ${
                     consultationOnly && selectedServiceIds.length === 0
-                      ? 'bg-[#8C491A] text-[#FBF8F3] border-[#8C491A]'
-                      : 'bg-[#EFE2CE] text-[#1D1400] border-[#D8C7AE] hover:border-[#8C491A]'
+                      ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
+                      : 'bg-[#E5E7EB] text-[#1f1f1f] border-[#D1D5DB] hover:border-[#1f1f1f]'
                   }`}
                 >
                   <Sparkles className="w-3.5 h-3.5" strokeWidth={1.75} />
@@ -756,30 +756,30 @@ const PublicBooking = () => {
                   {[1, 2, 3, 4, 5, 6].map((n) => (
                     <div
                       key={n}
-                      className="overflow-hidden rounded-xl border border-[#E3D4BE] bg-[#FBF8F3] animate-pulse"
+                      className="overflow-hidden rounded-xl border border-[#D1D5DB] bg-[#FFFFFF] animate-pulse"
                     >
-                      <div className="aspect-[4/5] bg-[#EFE2CE]" />
+                      <div className="aspect-[4/5] bg-[#E5E7EB]" />
                       <div className="p-3.5 space-y-2">
-                        <div className="h-4 bg-[#EFE2CE] rounded w-3/4" />
-                        <div className="h-3 bg-[#EFE2CE] rounded w-1/2" />
+                        <div className="h-4 bg-[#E5E7EB] rounded w-3/4" />
+                        <div className="h-3 bg-[#E5E7EB] rounded w-1/2" />
                       </div>
                     </div>
                   ))}
                 </div>
               ) : filteredServices.length === 0 ? (
-                <div className="rounded-xl border border-[#E3D4BE] bg-[#FBF8F3] p-8 text-center">
-                  <p className="text-base font-medium text-[#1D1400]">
+                <div className="rounded-xl border border-[#D1D5DB] bg-[#FFFFFF] p-8 text-center">
+                  <p className="text-base font-medium text-[#1f1f1f]">
                     {searchQuery
                       ? `No services matching "${searchQuery}"`
                       : 'No public services listed right now'}
                   </p>
-                  <p className="text-sm text-[#6B5839] mt-1 max-w-md mx-auto">
+                  <p className="text-sm text-[#4B5563] mt-1 max-w-md mx-auto">
                     You can still reserve your preferred time slot and select your treatment in-studio with our team.
                   </p>
                   <button
                     type="button"
                     onClick={handleSelectConsultationOnly}
-                    className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#8C491A] text-[#FBF8F3] text-xs font-semibold hover:bg-[#723912] transition-colors"
+                    className="mt-4 inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1f1f1f] text-[#FFFFFF] text-xs font-semibold hover:bg-[#000000] transition-colors"
                   >
                     Book In-Studio Consultation
                     <ArrowRight className="w-3.5 h-3.5" />
@@ -812,12 +812,12 @@ const PublicBooking = () => {
                         aria-pressed={isSelected}
                         className={`group relative flex flex-col overflow-hidden rounded-xl border text-left transition-colors cursor-pointer select-none ${
                           isSelected
-                            ? 'border-[#8C491A] bg-[#FBF8F3] ring-2 ring-[#8C491A]'
-                            : 'border-[#E3D4BE] bg-[#FBF8F3] hover:border-[#B89F7D]'
+                            ? 'border-[#1f1f1f] bg-[#FFFFFF] ring-2 ring-[#1f1f1f]'
+                            : 'border-[#D1D5DB] bg-[#FFFFFF] hover:border-[#9CA3AF]'
                         } ${!isPublic && manageMode ? 'opacity-65' : ''}`}
                       >
                         {/* 4:5 Portrait Image Container */}
-                        <div className="aspect-[4/5] w-full relative overflow-hidden bg-[#EFE2CE]">
+                        <div className="aspect-[4/5] w-full relative overflow-hidden bg-[#E5E7EB]">
                           {coverUrl ? (
                             <img
                               src={getFullImageUrl(coverUrl)}
@@ -826,11 +826,11 @@ const PublicBooking = () => {
                               className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
                             />
                           ) : (
-                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#EFE2CE] text-[#8C491A] p-4 text-center">
+                            <div className="flex h-full w-full flex-col items-center justify-center bg-[#E5E7EB] text-[#1f1f1f] p-4 text-center">
                               <span className="vonne-font-display text-4xl sm:text-5xl font-semibold tracking-tight">
                                 {getServiceMonogram(service.name)}
                               </span>
-                              <span className="mt-2 text-[11px] font-medium text-[#6B5839] line-clamp-1">
+                              <span className="mt-2 text-[11px] font-medium text-[#4B5563] line-clamp-1">
                                 {service.category || 'Studio Service'}
                               </span>
                             </div>
@@ -840,8 +840,8 @@ const PublicBooking = () => {
                           <div
                             className={`absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center transition-colors border ${
                               isSelected
-                                ? 'bg-[#8C491A] text-[#FBF8F3] border-[#8C491A]'
-                                : 'bg-[#FBF8F3]/90 text-[#1D1400] border-[#D8C7AE] group-hover:border-[#8C491A]'
+                                ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
+                                : 'bg-[#FFFFFF]/90 text-[#1f1f1f] border-[#D1D5DB] group-hover:border-[#1f1f1f]'
                             }`}
                           >
                             {isSelected ? (
@@ -856,7 +856,7 @@ const PublicBooking = () => {
                             <button
                               type="button"
                               onClick={(e) => handleOpenLightbox(e, service)}
-                              className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#1D1400]/80 text-[#FBF8F3] hover:bg-[#1D1400] transition-colors tabular-nums"
+                              className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[#1f1f1f]/80 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors tabular-nums"
                               title="View style gallery"
                             >
                               <Images className="w-3 h-3" strokeWidth={1.75} />
@@ -873,7 +873,7 @@ const PublicBooking = () => {
                               <button
                                 type="button"
                                 onClick={(e) => handleOpenServiceImageEditor(e, service)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#1D1400]/90 text-[#FBF8F3] hover:bg-[#8C491A] transition-colors"
+                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#1f1f1f]/90 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors"
                                 title="Upload, reorder, or change cover image"
                               >
                                 <Camera className="w-3 h-3" strokeWidth={1.75} />
@@ -884,8 +884,8 @@ const PublicBooking = () => {
                                 onClick={(e) => handleToggleServiceVisibility(e, service)}
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
                                   isPublic
-                                    ? 'bg-[#215E3B]/95 text-[#FBF8F3]'
-                                    : 'bg-[#FBF8F3]/95 text-[#6B5839] border border-[#D8C7AE]'
+                                    ? 'bg-[#215E3B]/95 text-[#FFFFFF]'
+                                    : 'bg-[#FFFFFF]/95 text-[#4B5563] border border-[#D1D5DB]'
                                 }`}
                                 title={
                                   isPublic
@@ -913,26 +913,26 @@ const PublicBooking = () => {
                         <div className="p-3.5 flex-1 flex flex-col justify-between">
                           <div>
                             {service.category && (
-                              <span className="text-[11px] font-medium text-[#8C491A] block mb-0.5 truncate">
+                              <span className="text-[11px] font-medium text-[#1f1f1f] block mb-0.5 truncate">
                                 {service.category}
                               </span>
                             )}
-                            <h3 className="text-sm sm:text-[15px] font-semibold text-[#1D1400] leading-snug line-clamp-2">
+                            <h3 className="text-sm sm:text-[15px] font-semibold text-[#1f1f1f] leading-snug line-clamp-2">
                               {service.name}
                             </h3>
                             {service.description && (
-                              <p className="text-xs text-[#6B5839] mt-1 line-clamp-1">
+                              <p className="text-xs text-[#4B5563] mt-1 line-clamp-1">
                                 {service.description}
                               </p>
                             )}
                           </div>
 
-                          <div className="mt-3 pt-2.5 border-t border-[#EFE2CE] flex items-center justify-between gap-2 text-xs">
-                            <span className="text-[#6B5839] inline-flex items-center gap-1 tabular-nums">
-                              <Clock className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+                          <div className="mt-3 pt-2.5 border-t border-[#E5E7EB] flex items-center justify-between gap-2 text-xs">
+                            <span className="text-[#4B5563] inline-flex items-center gap-1 tabular-nums">
+                              <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                               {formatDurationLabel(service.duration, service.max_duration)}
                             </span>
-                            <span className="vonne-font-mono font-semibold text-[#1D1400] text-xs sm:text-sm tabular-nums">
+                            <span className="vonne-font-mono font-semibold text-[#1f1f1f] text-xs sm:text-sm tabular-nums">
                               {formatNaira(service.price)}
                             </span>
                           </div>
@@ -948,20 +948,20 @@ const PublicBooking = () => {
             <section
               ref={scheduleSectionRef}
               aria-labelledby="schedule-heading"
-              className="rounded-2xl border border-[#E3D4BE] bg-[#FBF8F3] p-5 sm:p-8"
+              className="rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-5 sm:p-8"
             >
               <div className="mb-6">
-                <h2 id="schedule-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1D1400] tracking-tight">
+                <h2 id="schedule-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1f1f1f] tracking-tight">
                   Date &amp; Time
                 </h2>
-                <p className="text-sm text-[#6B5839] mt-1">
-                  All times are shown in West Africa Time (Lagos). Available slots adjust automatically for your selected treatment duration (<span className="tabular-nums font-medium text-[#1D1400]">{totalDuration} min</span>).
+                <p className="text-sm text-[#4B5563] mt-1">
+                  All times are shown in West Africa Time (Lagos). Available slots adjust automatically for your selected treatment duration (<span className="tabular-nums font-medium text-[#1f1f1f]">{totalDuration} min</span>).
                 </p>
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-[310px_1fr] gap-8 items-start">
                 {/* Calendar Picker */}
-                <div className="rounded-xl border border-[#E3D4BE] bg-[#F6EFE6]/70 p-4">
+                <div className="rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/70 p-4">
                   <Calendar
                     onChange={handleDateChange}
                     value={formData.booking_date}
@@ -969,9 +969,9 @@ const PublicBooking = () => {
                     minDate={new Date()}
                     tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                   />
-                  <div className="mt-3 pt-3 border-t border-[#E3D4BE] flex items-center justify-between text-xs text-[#6B5839]">
+                  <div className="mt-3 pt-3 border-t border-[#D1D5DB] flex items-center justify-between text-xs text-[#4B5563]">
                     <span>Tuesdays: Studio Closed</span>
-                    <span className="tabular-nums font-medium text-[#1D1400]">
+                    <span className="tabular-nums font-medium text-[#1f1f1f]">
                       {formData.booking_date.toLocaleDateString('en-US', {
                         weekday: 'short',
                         month: 'short',
@@ -989,9 +989,9 @@ const PublicBooking = () => {
                 {/* Available Time Slots */}
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <h3 className="text-sm font-semibold text-[#1D1400]">
+                    <h3 className="text-sm font-semibold text-[#1f1f1f]">
                       Available Times for{' '}
-                      <span className="text-[#8C491A]">
+                      <span className="text-[#1f1f1f]">
                         {formData.booking_date.toLocaleDateString('en-US', {
                           weekday: 'long',
                           month: 'short',
@@ -1000,15 +1000,15 @@ const PublicBooking = () => {
                       </span>
                     </h3>
                     {formData.booking_time && (
-                      <span className="text-xs font-semibold text-[#8C491A] bg-[#EFE2CE] px-2.5 py-1 rounded-full tabular-nums">
+                      <span className="text-xs font-semibold text-[#1f1f1f] bg-[#E5E7EB] px-2.5 py-1 rounded-full tabular-nums">
                         Selected: {formData.booking_time}
                       </span>
                     )}
                   </div>
 
                   {slotsLoading ? (
-                    <div className="rounded-xl border border-[#E3D4BE] bg-[#F6EFE6]/50 py-12 flex flex-col items-center justify-center gap-2 text-sm text-[#6B5839]">
-                      <Loader2 className="w-6 h-6 animate-spin text-[#8C491A]" />
+                    <div className="rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/50 py-12 flex flex-col items-center justify-center gap-2 text-sm text-[#4B5563]">
+                      <Loader2 className="w-6 h-6 animate-spin text-[#1f1f1f]" />
                       <span>Checking studio schedule...</span>
                     </div>
                   ) : slotsError ? (
@@ -1017,20 +1017,20 @@ const PublicBooking = () => {
                     </div>
                   ) : availableSlots.length === 0 ? (
                     isTuesdaySelected ? (
-                      <div className="rounded-xl border border-[#E3D4BE] bg-[#F6EFE6]/60 p-6 text-center">
-                        <p className="text-sm font-semibold text-[#1D1400]">
+                      <div className="rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/60 p-6 text-center">
+                        <p className="text-sm font-semibold text-[#1f1f1f]">
                           The studio is closed on Tuesdays
                         </p>
-                        <p className="text-xs text-[#6B5839] mt-1">
+                        <p className="text-xs text-[#4B5563] mt-1">
                           Please select Monday, Wednesday through Saturday (8:30 AM – 8:30 PM), or Sunday (12:30 PM – 7:00 PM).
                         </p>
                       </div>
                     ) : (
-                      <div className="rounded-xl border border-[#E3D4BE] bg-[#F6EFE6]/60 p-6 text-center">
-                        <p className="text-sm font-semibold text-[#1D1400]">
+                      <div className="rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/60 p-6 text-center">
+                        <p className="text-sm font-semibold text-[#1f1f1f]">
                           No open slots left for this date
                         </p>
-                        <p className="text-xs text-[#6B5839] mt-1">
+                        <p className="text-xs text-[#4B5563] mt-1">
                           Please try another day on the calendar to view open appointment times.
                         </p>
                       </div>
@@ -1045,7 +1045,7 @@ const PublicBooking = () => {
                         .filter((group) => group.items.length > 0)
                         .map((group) => (
                           <div key={group.id}>
-                            <div className="text-xs font-medium text-[#6B5839] mb-2">
+                            <div className="text-xs font-medium text-[#4B5563] mb-2">
                               {group.title}
                             </div>
                             <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
@@ -1058,8 +1058,8 @@ const PublicBooking = () => {
                                     onClick={() => handleTimeSelect(time, label)}
                                     className={`py-2.5 px-3 rounded-lg text-xs sm:text-sm font-medium border transition-colors tabular-nums ${
                                       isSelected
-                                        ? 'bg-[#8C491A] text-[#FBF8F3] border-[#8C491A] font-semibold'
-                                        : 'bg-[#FBF8F3] text-[#1D1400] border-[#D8C7AE] hover:border-[#8C491A] hover:bg-[#EFE2CE]/50'
+                                        ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f] font-semibold'
+                                        : 'bg-[#FFFFFF] text-[#1f1f1f] border-[#D1D5DB] hover:border-[#1f1f1f] hover:bg-[#E5E7EB]/50'
                                     }`}
                                   >
                                     {String(label || time)}
@@ -1085,13 +1085,13 @@ const PublicBooking = () => {
             <section
               ref={detailsSectionRef}
               aria-labelledby="details-heading"
-              className="rounded-2xl border border-[#E3D4BE] bg-[#FBF8F3] p-5 sm:p-8"
+              className="rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-5 sm:p-8"
             >
               <div className="mb-6">
-                <h2 id="details-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1D1400] tracking-tight">
+                <h2 id="details-heading" className="vonne-font-display text-2xl sm:text-3xl font-semibold text-[#1f1f1f] tracking-tight">
                   Your Contact Details
                 </h2>
-                <p className="text-sm text-[#6B5839] mt-1">
+                <p className="text-sm text-[#4B5563] mt-1">
                   We use your contact information solely to send your appointment confirmation and reminders.
                 </p>
               </div>
@@ -1099,11 +1099,11 @@ const PublicBooking = () => {
               <form onSubmit={handleSubmit} noValidate className="space-y-5">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="customer_name" className="block text-xs font-semibold text-[#1D1400] mb-1.5">
+                    <label htmlFor="customer_name" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
                       Full Name *
                     </label>
                     <div className="relative">
-                      <User className="w-4 h-4 text-[#8C7A5B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
+                      <User className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                       <input
                         id="customer_name"
                         type="text"
@@ -1111,10 +1111,10 @@ const PublicBooking = () => {
                         value={formData.customer_name}
                         onChange={handleInputChange}
                         placeholder="Jane Doe"
-                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F6EFE6]/40 text-sm text-[#1D1400] placeholder-[#948266] focus:bg-[#FBF8F3] focus:outline-none transition-colors ${
+                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F4F5F6]/40 text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:bg-[#FFFFFF] focus:outline-none transition-colors ${
                           validationErrors.customer_name
                             ? 'border-[#B42318] bg-[#FDF3F2]'
-                            : 'border-[#D8C7AE] focus:border-[#8C491A]'
+                            : 'border-[#D1D5DB] focus:border-[#1f1f1f]'
                         }`}
                       />
                     </div>
@@ -1126,11 +1126,11 @@ const PublicBooking = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="customer_phone" className="block text-xs font-semibold text-[#1D1400] mb-1.5">
+                    <label htmlFor="customer_phone" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
                       Phone Number *
                     </label>
                     <div className="relative">
-                      <Phone className="w-4 h-4 text-[#8C7A5B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
+                      <Phone className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                       <input
                         id="customer_phone"
                         type="tel"
@@ -1138,10 +1138,10 @@ const PublicBooking = () => {
                         value={formData.customer_phone}
                         onChange={handleInputChange}
                         placeholder="08012345678"
-                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F6EFE6]/40 text-sm text-[#1D1400] placeholder-[#948266] tabular-nums focus:bg-[#FBF8F3] focus:outline-none transition-colors ${
+                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F4F5F6]/40 text-sm text-[#1f1f1f] placeholder-[#9CA3AF] tabular-nums focus:bg-[#FFFFFF] focus:outline-none transition-colors ${
                           validationErrors.customer_phone
                             ? 'border-[#B42318] bg-[#FDF3F2]'
-                            : 'border-[#D8C7AE] focus:border-[#8C491A]'
+                            : 'border-[#D1D5DB] focus:border-[#1f1f1f]'
                         }`}
                       />
                     </div>
@@ -1155,11 +1155,11 @@ const PublicBooking = () => {
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                   <div>
-                    <label htmlFor="customer_email" className="block text-xs font-semibold text-[#1D1400] mb-1.5">
-                      Email Address <span className="font-normal text-[#8C7A5B]">(Optional)</span>
+                    <label htmlFor="customer_email" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
+                      Email Address <span className="font-normal text-[#6B7280]">(Optional)</span>
                     </label>
                     <div className="relative">
-                      <Mail className="w-4 h-4 text-[#8C7A5B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
+                      <Mail className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                       <input
                         id="customer_email"
                         type="email"
@@ -1167,10 +1167,10 @@ const PublicBooking = () => {
                         value={formData.customer_email}
                         onChange={handleInputChange}
                         placeholder="jane@example.com"
-                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F6EFE6]/40 text-sm text-[#1D1400] placeholder-[#948266] focus:bg-[#FBF8F3] focus:outline-none transition-colors ${
+                        className={`w-full pl-10 pr-4 py-3 rounded-xl border bg-[#F4F5F6]/40 text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:bg-[#FFFFFF] focus:outline-none transition-colors ${
                           validationErrors.customer_email
                             ? 'border-[#B42318] bg-[#FDF3F2]'
-                            : 'border-[#D8C7AE] focus:border-[#8C491A]'
+                            : 'border-[#D1D5DB] focus:border-[#1f1f1f]'
                         }`}
                       />
                     </div>
@@ -1182,8 +1182,8 @@ const PublicBooking = () => {
                   </div>
 
                   <div>
-                    <label htmlFor="instagram_handle" className="block text-xs font-semibold text-[#1D1400] mb-1.5">
-                      Instagram Handle <span className="font-normal text-[#8C7A5B]">(Optional)</span>
+                    <label htmlFor="instagram_handle" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
+                      Instagram Handle <span className="font-normal text-[#6B7280]">(Optional)</span>
                     </label>
                     <input
                       id="instagram_handle"
@@ -1192,10 +1192,10 @@ const PublicBooking = () => {
                       value={formData.instagram_handle}
                       onChange={handleInputChange}
                       placeholder="@username"
-                      className={`w-full px-4 py-3 rounded-xl border bg-[#F6EFE6]/40 text-sm text-[#1D1400] placeholder-[#948266] focus:bg-[#FBF8F3] focus:outline-none transition-colors ${
+                      className={`w-full px-4 py-3 rounded-xl border bg-[#F4F5F6]/40 text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:bg-[#FFFFFF] focus:outline-none transition-colors ${
                         validationErrors.instagram_handle
                           ? 'border-[#B42318] bg-[#FDF3F2]'
-                          : 'border-[#D8C7AE] focus:border-[#8C491A]'
+                          : 'border-[#D1D5DB] focus:border-[#1f1f1f]'
                       }`}
                     />
                     {validationErrors.instagram_handle && (
@@ -1207,8 +1207,8 @@ const PublicBooking = () => {
                 </div>
 
                 <div>
-                  <label htmlFor="notes" className="block text-xs font-semibold text-[#1D1400] mb-1.5">
-                    Styling Notes or Special Requests <span className="font-normal text-[#8C7A5B]">(Optional)</span>
+                  <label htmlFor="notes" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
+                    Styling Notes or Special Requests <span className="font-normal text-[#6B7280]">(Optional)</span>
                   </label>
                   <textarea
                     id="notes"
@@ -1217,7 +1217,7 @@ const PublicBooking = () => {
                     onChange={handleInputChange}
                     rows="3"
                     placeholder="Hair length, color preferences, or any questions for your stylist..."
-                    className="w-full px-4 py-3 rounded-xl border border-[#D8C7AE] bg-[#F6EFE6]/40 text-sm text-[#1D1400] placeholder-[#948266] focus:bg-[#FBF8F3] focus:border-[#8C491A] focus:outline-none transition-colors"
+                    className="w-full px-4 py-3 rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/40 text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:bg-[#FFFFFF] focus:border-[#1f1f1f] focus:outline-none transition-colors"
                   />
                 </div>
 
@@ -1225,7 +1225,7 @@ const PublicBooking = () => {
                   <button
                     type="submit"
                     disabled={loading}
-                    className="w-full py-4 px-6 rounded-xl bg-[#8C491A] hover:bg-[#723912] text-[#FBF8F3] font-semibold text-base transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+                    className="w-full py-4 px-6 rounded-xl bg-[#1f1f1f] hover:bg-[#000000] text-[#FFFFFF] font-semibold text-base transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
                   >
                     {loading ? (
                       <>
@@ -1245,27 +1245,27 @@ const PublicBooking = () => {
           </div>
 
           {/* Right Column: Sticky Appointment Summary Card (Braids & Beyond VIP Pattern) */}
-          <aside className="lg:sticky lg:top-24 rounded-2xl border border-[#E3D4BE] bg-[#FBF8F3] p-6">
-            <div className="pb-4 border-b border-[#EFE2CE]">
-              <h2 className="vonne-font-display text-2xl font-semibold text-[#1D1400]">
+          <aside className="lg:sticky lg:top-24 rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-6">
+            <div className="pb-4 border-b border-[#E5E7EB]">
+              <h2 className="vonne-font-display text-2xl font-semibold text-[#1f1f1f]">
                 Your Appointment
               </h2>
-              <p className="text-xs text-[#6B5839] mt-0.5">
+              <p className="text-xs text-[#4B5563] mt-0.5">
                 Live summary of your selected treatments and schedule
               </p>
             </div>
 
             {/* Selected Services List */}
-            <div className="py-4 border-b border-[#EFE2CE] space-y-3">
+            <div className="py-4 border-b border-[#E5E7EB] space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-semibold text-[#6B5839]">
+                <span className="text-xs font-semibold text-[#4B5563]">
                   Selected Services ({selectedServices.length})
                 </span>
                 {selectedServices.length > 0 && (
                   <button
                     type="button"
                     onClick={() => setSelectedServiceIds([])}
-                    className="text-xs text-[#8C491A] hover:underline font-medium"
+                    className="text-xs text-[#1f1f1f] hover:underline font-medium"
                   >
                     Clear all
                   </button>
@@ -1273,11 +1273,11 @@ const PublicBooking = () => {
               </div>
 
               {selectedServices.length === 0 ? (
-                <div className="rounded-xl bg-[#F6EFE6] border border-[#E3D4BE] p-3.5 text-xs text-[#5C492B]">
-                  <p className="font-semibold text-[#1D1400]">
+                <div className="rounded-xl bg-[#F4F5F6] border border-[#D1D5DB] p-3.5 text-xs text-[#4B5563]">
+                  <p className="font-semibold text-[#1f1f1f]">
                     In-Studio Consultation
                   </p>
-                  <p className="mt-0.5 text-[#6B5839]">
+                  <p className="mt-0.5 text-[#4B5563]">
                     No specific service pre-selected. You can pick a style from the catalog or finalize your choice in-shop with our manager.
                   </p>
                 </div>
@@ -1288,10 +1288,10 @@ const PublicBooking = () => {
                     return (
                       <li
                         key={svc.id}
-                        className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F6EFE6]/70 border border-[#E3D4BE]"
+                        className="flex items-center justify-between gap-3 p-2.5 rounded-xl bg-[#F4F5F6]/70 border border-[#D1D5DB]"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-10 h-12 rounded-lg overflow-hidden bg-[#EFE2CE] flex-shrink-0 flex items-center justify-center">
+                          <div className="w-10 h-12 rounded-lg overflow-hidden bg-[#E5E7EB] flex-shrink-0 flex items-center justify-center">
                             {thumb ? (
                               <img
                                 src={getFullImageUrl(thumb)}
@@ -1299,16 +1299,16 @@ const PublicBooking = () => {
                                 className="w-full h-full object-cover"
                               />
                             ) : (
-                              <span className="vonne-font-display text-xs font-semibold text-[#8C491A]">
+                              <span className="vonne-font-display text-xs font-semibold text-[#1f1f1f]">
                                 {getServiceMonogram(svc.name)}
                               </span>
                             )}
                           </div>
                           <div className="min-w-0">
-                            <p className="text-xs font-semibold text-[#1D1400] truncate">
+                            <p className="text-xs font-semibold text-[#1f1f1f] truncate">
                               {svc.name}
                             </p>
-                            <p className="text-[11px] text-[#6B5839] tabular-nums">
+                            <p className="text-[11px] text-[#4B5563] tabular-nums">
                               {formatDurationLabel(svc.duration, svc.max_duration)} · {formatNaira(svc.price)}
                             </p>
                           </div>
@@ -1316,7 +1316,7 @@ const PublicBooking = () => {
                         <button
                           type="button"
                           onClick={() => toggleServiceSelection(svc.id)}
-                          className="p-1 text-[#8C7A5B] hover:text-[#B42318] transition-colors"
+                          className="p-1 text-[#6B7280] hover:text-[#B42318] transition-colors"
                           aria-label={`Remove ${svc.name}`}
                         >
                           <X className="w-3.5 h-3.5" />
@@ -1329,13 +1329,13 @@ const PublicBooking = () => {
             </div>
 
             {/* Selected Date & Time Summary */}
-            <div className="py-4 border-b border-[#EFE2CE] space-y-2.5 text-sm">
+            <div className="py-4 border-b border-[#E5E7EB] space-y-2.5 text-sm">
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#6B5839] inline-flex items-center gap-1.5">
-                  <CalendarIcon className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
+                  <CalendarIcon className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                   Date
                 </span>
-                <span className="text-xs font-semibold text-[#1D1400] tabular-nums">
+                <span className="text-xs font-semibold text-[#1f1f1f] tabular-nums">
                   {formData.booking_date.toLocaleDateString('en-US', {
                     weekday: 'short',
                     month: 'short',
@@ -1346,18 +1346,18 @@ const PublicBooking = () => {
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#6B5839] inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#8C491A]" strokeWidth={1.75} />
+                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" strokeWidth={1.75} />
                   Time Slot
                 </span>
-                <span className="text-xs font-semibold text-[#1D1400] tabular-nums">
+                <span className="text-xs font-semibold text-[#1f1f1f] tabular-nums">
                   {formData.booking_time ? formData.booking_time : 'Not selected yet'}
                 </span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-xs text-[#6B5839]">Estimated Duration</span>
-                <span className="text-xs font-semibold text-[#1D1400] tabular-nums">
+                <span className="text-xs text-[#4B5563]">Estimated Duration</span>
+                <span className="text-xs font-semibold text-[#1f1f1f] tabular-nums">
                   {totalDuration} min
                 </span>
               </div>
@@ -1365,10 +1365,10 @@ const PublicBooking = () => {
 
             {/* Total Estimate */}
             <div className="py-4 flex items-baseline justify-between">
-              <span className="text-sm font-semibold text-[#1D1400]">
+              <span className="text-sm font-semibold text-[#1f1f1f]">
                 {selectedServices.length > 0 ? 'Estimated Total' : 'Consultation'}
               </span>
-              <span className="vonne-font-mono text-xl font-semibold text-[#1D1400] tabular-nums">
+              <span className="vonne-font-mono text-xl font-semibold text-[#1f1f1f] tabular-nums">
                 {selectedServices.length > 0 ? formatNaira(totalAmount) : 'In-Shop Quote'}
               </span>
             </div>
@@ -1378,7 +1378,7 @@ const PublicBooking = () => {
               type="button"
               onClick={handleSubmit}
               disabled={loading}
-              className="w-full py-3.5 px-5 rounded-xl bg-[#8C491A] hover:bg-[#723912] text-[#FBF8F3] font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
+              className="w-full py-3.5 px-5 rounded-xl bg-[#1f1f1f] hover:bg-[#000000] text-[#FFFFFF] font-semibold text-sm transition-colors flex items-center justify-center gap-2 disabled:opacity-60"
             >
               {loading ? (
                 <>
@@ -1393,7 +1393,7 @@ const PublicBooking = () => {
               )}
             </button>
 
-            <p className="mt-3 text-[11px] text-[#6B5839] text-center leading-relaxed">
+            <p className="mt-3 text-[11px] text-[#4B5563] text-center leading-relaxed">
               No advance deposit required online. Instant booking reference generated on confirmation.
             </p>
           </aside>
@@ -1401,15 +1401,15 @@ const PublicBooking = () => {
       </main>
 
       {/* Mobile Sticky Bottom Checkout Bar */}
-      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-[#D8C7AE] bg-[#FBF8F3]/95 backdrop-blur-md px-4 py-3">
+      <div className="fixed bottom-0 inset-x-0 z-30 lg:hidden border-t border-[#D1D5DB] bg-[#FFFFFF]/95 backdrop-blur-md px-4 py-3">
         <div className="max-w-lg mx-auto flex items-center justify-between gap-3">
           <div className="min-w-0">
-            <div className="text-xs font-semibold text-[#1D1400] truncate">
+            <div className="text-xs font-semibold text-[#1f1f1f] truncate">
               {selectedServices.length > 0
                 ? `${selectedServices.length} service${selectedServices.length > 1 ? 's' : ''} · ${formatNaira(totalAmount)}`
                 : 'In-Studio Consultation'}
             </div>
-            <div className="text-[11px] text-[#6B5839] tabular-nums">
+            <div className="text-[11px] text-[#4B5563] tabular-nums">
               {formData.booking_time
                 ? `${formData.booking_date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })} at ${formData.booking_time}`
                 : 'Choose a time slot below'}
@@ -1419,7 +1419,7 @@ const PublicBooking = () => {
             type="button"
             onClick={handleSubmit}
             disabled={loading}
-            className="px-5 py-2.5 rounded-full bg-[#8C491A] hover:bg-[#723912] text-[#FBF8F3] text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
+            className="px-5 py-2.5 rounded-full bg-[#1f1f1f] hover:bg-[#000000] text-[#FFFFFF] text-xs font-semibold whitespace-nowrap inline-flex items-center gap-1.5 transition-colors disabled:opacity-60"
           >
             {loading ? 'Booking...' : 'Reserve Slot'}
             <ArrowRight className="w-3.5 h-3.5" />
@@ -1430,31 +1430,31 @@ const PublicBooking = () => {
       {/* Multi-Image Lightbox Modal for Clients */}
       {lightboxService && lightboxImages.length > 0 && (
         <div
-          className="fixed inset-0 z-50 bg-[#1D1400]/85 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 bg-[#1f1f1f]/85 backdrop-blur-sm flex items-center justify-center p-4"
           onClick={() => setLightboxService(null)}
         >
           <div
-            className="relative max-w-lg w-full rounded-2xl border border-[#E3D4BE] bg-[#FBF8F3] overflow-hidden"
+            className="relative max-w-lg w-full rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between px-4 py-3 border-b border-[#EFE2CE]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[#E5E7EB]">
               <div>
-                <h3 className="text-sm font-semibold text-[#1D1400]">{lightboxService.name}</h3>
-                <p className="text-xs text-[#6B5839] tabular-nums">
+                <h3 className="text-sm font-semibold text-[#1f1f1f]">{lightboxService.name}</h3>
+                <p className="text-xs text-[#4B5563] tabular-nums">
                   Photo {lightboxIndex + 1} of {lightboxImages.length}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setLightboxService(null)}
-                className="p-1.5 rounded-full text-[#6B5839] hover:text-[#1D1400] hover:bg-[#EFE2CE]"
+                className="p-1.5 rounded-full text-[#4B5563] hover:text-[#1f1f1f] hover:bg-[#E5E7EB]"
                 aria-label="Close gallery"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="aspect-[4/5] w-full bg-[#EFE2CE] relative flex items-center justify-center">
+            <div className="aspect-[4/5] w-full bg-[#E5E7EB] relative flex items-center justify-center">
               <img
                 src={getFullImageUrl(lightboxImages[lightboxIndex]?.image_url)}
                 alt={lightboxImages[lightboxIndex]?.caption || lightboxService.name}
@@ -1468,7 +1468,7 @@ const PublicBooking = () => {
                     onClick={() =>
                       setLightboxIndex((prev) => (prev - 1 + lightboxImages.length) % lightboxImages.length)
                     }
-                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1D1400]/75 text-[#FBF8F3] flex items-center justify-center hover:bg-[#1D1400]"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1f1f1f]/75 text-[#FFFFFF] flex items-center justify-center hover:bg-[#1f1f1f]"
                     aria-label="Previous image"
                   >
                     <ChevronLeft className="w-5 h-5" />
@@ -1476,7 +1476,7 @@ const PublicBooking = () => {
                   <button
                     type="button"
                     onClick={() => setLightboxIndex((prev) => (prev + 1) % lightboxImages.length)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1D1400]/75 text-[#FBF8F3] flex items-center justify-center hover:bg-[#1D1400]"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1f1f1f]/75 text-[#FFFFFF] flex items-center justify-center hover:bg-[#1f1f1f]"
                     aria-label="Next image"
                   >
                     <ChevronRight className="w-5 h-5" />
@@ -1486,9 +1486,9 @@ const PublicBooking = () => {
             </div>
 
             <div className="p-4 flex items-center justify-between gap-3">
-              <div className="text-xs text-[#6B5839] tabular-nums">
+              <div className="text-xs text-[#4B5563] tabular-nums">
                 {formatDurationLabel(lightboxService.duration, lightboxService.max_duration)} ·{' '}
-                <strong className="text-[#1D1400]">{formatNaira(lightboxService.price)}</strong>
+                <strong className="text-[#1f1f1f]">{formatNaira(lightboxService.price)}</strong>
               </div>
               <button
                 type="button"
@@ -1498,7 +1498,7 @@ const PublicBooking = () => {
                   }
                   setLightboxService(null);
                 }}
-                className="px-4 py-2 rounded-full bg-[#8C491A] text-[#FBF8F3] text-xs font-semibold hover:bg-[#723912] transition-colors"
+                className="px-4 py-2 rounded-full bg-[#1f1f1f] text-[#FFFFFF] text-xs font-semibold hover:bg-[#000000] transition-colors"
               >
                 {selectedServiceIds.includes(lightboxService.id) ? 'Selected' : 'Select This Style'}
               </button>

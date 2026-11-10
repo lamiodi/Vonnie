@@ -912,7 +912,7 @@ const POS = () => {
     return (
       <div className="flex justify-center items-center h-screen bg-gray-50">
         <div className="text-center">
-          <div className="animate-spin rounded-full h-16 w-16 border-4 border-blue-500 border-t-transparent mx-auto"></div>
+          <div className="animate-spin rounded-full h-16 w-16 border-4 border-[#1f1f1f] border-t-transparent mx-auto"></div>
           <p className="mt-4 text-gray-600 font-medium">Loading products...</p>
         </div>
       </div>
@@ -954,7 +954,7 @@ const POS = () => {
             {/* Booking Lookup */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 lg:p-6">
               <h3 className="text-lg font-semibold text-gray-900 mb-4 flex items-center">
-                <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 mr-2 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
                 </svg>
                 Booking Lookup
@@ -965,13 +965,13 @@ const POS = () => {
                   placeholder="Enter booking number (e.g., BK-JOHN-123)"
                   value={bookingNumber}
                   onChange={(e) => setBookingNumber(e.target.value.toUpperCase())}
-                  className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                  className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                 />
                 <div className="flex gap-2">
                   <button
                     onClick={fetchBooking}
                     disabled={bookingLoading}
-                    className="flex-1 sm:flex-none px-6 py-2.5 bg-blue-600 text-white font-medium rounded-lg hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm whitespace-nowrap"
+                    className="flex-1 sm:flex-none px-6 py-2.5 bg-[#1f1f1f] text-white font-medium rounded-lg hover:bg-black disabled:opacity-50 disabled:cursor-not-allowed transition shadow-sm whitespace-nowrap"
                   >
                     {bookingLoading ? 'Loading...' : 'Find Booking'}
                   </button>
@@ -987,9 +987,9 @@ const POS = () => {
               </div>
 
               {bookingData && (
-                <div className="mt-4 p-4 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg">
+                <div className="mt-4 p-4 bg-gradient-to-r from-gray-50 to-gray-100 border border-gray-200 rounded-lg">
                   <div className="flex items-start justify-between mb-3">
-                    <h4 className="font-semibold text-blue-900 flex items-center">
+                    <h4 className="font-semibold text-[#1f1f1f] flex items-center">
                       <svg className="w-5 h-5 mr-2" fill="currentColor" viewBox="0 0 20 20">
                         <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                       </svg>
@@ -1003,7 +1003,7 @@ const POS = () => {
                       {bookingData.customer_email && (
                         <button
                           onClick={() => fetchCustomerHistory(bookingData.customer_email)}
-                          className="ml-2 text-xs text-blue-600 hover:text-blue-800 font-medium underline"
+                          className="ml-2 text-xs text-[#1f1f1f] hover:text-black font-medium underline"
                         >
                           View History
                         </button>
@@ -1019,7 +1019,7 @@ const POS = () => {
                     </div>
                     <div className="flex items-center">
                       <span className="text-gray-600 font-medium">Status:</span>
-                      <span className={`ml-2 px-2.5 py-1 rounded-full text-xs font-medium ${bookingData.status === 'scheduled' ? 'bg-blue-100 text-blue-800' :
+                      <span className={`ml-2 px-2.5 py-1 rounded-full text-xs font-medium ${bookingData.status === 'scheduled' ? 'bg-gray-200 text-gray-800' :
                         bookingData.status === 'in-progress' ? 'bg-yellow-100 text-yellow-800' :
                           bookingData.status === 'completed' ? 'bg-green-100 text-green-800' :
                             'bg-gray-100 text-gray-800'
@@ -1046,7 +1046,7 @@ const POS = () => {
                 <button
                   onClick={() => setActiveTab('products')}
                   className={`flex-1 px-4 py-2.5 rounded-lg font-medium transition-all ${activeTab === 'products'
-                    ? 'bg-blue-600 text-white shadow-md'
+                    ? 'bg-[#1f1f1f] text-white shadow-md'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
@@ -1055,7 +1055,7 @@ const POS = () => {
                 <button
                   onClick={() => setActiveTab('services')}
                   className={`flex-1 px-4 py-2.5 rounded-lg font-medium transition-all ${activeTab === 'services'
-                    ? 'bg-blue-600 text-white shadow-md'
+                    ? 'bg-[#1f1f1f] text-white shadow-md'
                     : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
                     }`}
                 >
@@ -1068,7 +1068,7 @@ const POS = () => {
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-gray-900 flex items-center">
-                  <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <svg className="w-5 h-5 mr-2 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v1m6 11h2m-6 0h-2v4m0 0h.01M12 12h4.01M16 20h4M4 12h4m12 0h.01M5 8h2a1 1 0 001-1V5a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1zm12 0h2a1 1 0 001-1V5a1 1 0 00-1-1h-2a1 1 0 00-1 1v2a1 1 0 001 1zM5 20h2a1 1 0 001-1v-2a1 1 0 00-1-1H5a1 1 0 00-1 1v2a1 1 0 001 1z" />
                   </svg>
                   Barcode Scanner
@@ -1091,7 +1091,7 @@ const POS = () => {
                   onChange={handleSkuInput}
                   className={`w-full px-4 py-3 pr-12 border-2 rounded-lg focus:outline-none focus:ring-2 transition ${scanningMode
                     ? 'border-green-300 focus:ring-green-500 bg-green-50'
-                    : 'border-gray-300 focus:ring-blue-500 bg-white'
+                    : 'border-gray-300 focus:ring-[#1f1f1f] bg-white'
                     }`}
                 />
                 {scanningMode && (
@@ -1119,12 +1119,12 @@ const POS = () => {
                     placeholder="🔍 Search products..."
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
-                    className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                    className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                   />
                   <select
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition bg-white"
+                    className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition bg-white"
                   >
                     {categories.map(category => (
                       <option key={category.value} value={category.value}>
@@ -1145,12 +1145,12 @@ const POS = () => {
                       placeholder="🔍 Search services..."
                       value={serviceSearchTerm}
                       onChange={(e) => setServiceSearchTerm(e.target.value)}
-                      className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                      className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                     />
                     <select
                       value={selectedServiceCategory}
                       onChange={(e) => setSelectedServiceCategory(e.target.value)}
-                      className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition bg-white"
+                      className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition bg-white"
                     >
                       {serviceCategories.map(category => (
                         <option key={category.value} value={category.value}>
@@ -1167,10 +1167,10 @@ const POS = () => {
                     <div
                       key={service.id}
                       onClick={() => addToCart(service, 'service')}
-                      className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 hover:shadow-lg hover:border-purple-300 transition-all cursor-pointer group"
+                      className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 hover:shadow-lg hover:border-gray-400 transition-all cursor-pointer group"
                     >
                       <div className="flex items-start justify-between mb-3">
-                        <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center overflow-hidden border border-purple-200 group-hover:scale-105 transition flex-shrink-0">
+                        <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200 group-hover:scale-105 transition flex-shrink-0">
                           {service.image_url || service.images?.[0]?.image_url ? (
                             <img
                               src={getFullImageUrl(service.image_url || service.images?.[0]?.image_url)}
@@ -1181,15 +1181,15 @@ const POS = () => {
                             <span className="text-xl">🔧</span>
                           )}
                         </div>
-                        <span className="px-2 py-1 bg-purple-100 text-purple-700 text-xs font-medium rounded-full">
+                        <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full">
                           {service.duration} min
                         </span>
                       </div>
                       <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{service.name}</h3>
                       <p className="text-xs text-gray-500 mb-3">{service.category}</p>
                       <div className="flex items-center justify-between">
-                        <span className="text-lg font-bold text-purple-600">₦{formatPrice(service.price)}</span>
-                        <button className="w-8 h-8 bg-purple-600 text-white rounded-lg flex items-center justify-center hover:bg-purple-700 transition">
+                        <span className="text-lg font-bold text-[#1f1f1f]">₦{formatPrice(service.price)}</span>
+                        <button className="w-8 h-8 bg-[#1f1f1f] text-white rounded-lg flex items-center justify-center hover:bg-black transition">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                           </svg>
@@ -1215,11 +1215,11 @@ const POS = () => {
                       ? 'border-red-200 opacity-60 cursor-not-allowed'
                       : product.stock_level <= 5
                         ? 'border-yellow-200 hover:border-yellow-300'
-                        : 'border-gray-200 hover:border-blue-300'
+                        : 'border-gray-200 hover:border-gray-400'
                       }`}
                   >
                     <div className="flex items-start justify-between mb-3">
-                      <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center overflow-hidden border border-blue-200 group-hover:scale-105 transition flex-shrink-0">
+                      <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200 group-hover:scale-105 transition flex-shrink-0">
                         {product.image_url || product.images?.[0]?.image_url ? (
                           <img
                             src={getFullImageUrl(product.image_url || product.images?.[0]?.image_url)}
@@ -1242,8 +1242,8 @@ const POS = () => {
                     <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{product.name}</h3>
                     <p className="text-xs text-gray-500 mb-3">{product.sku}</p>
                     <div className="flex items-center justify-between">
-                      <span className="text-lg font-bold text-blue-600">₦{formatPrice(product.price)}</span>
-                      <button className="w-8 h-8 bg-blue-600 text-white rounded-lg flex items-center justify-center hover:bg-blue-700 transition">
+                      <span className="text-lg font-bold text-[#1f1f1f]">₦{formatPrice(product.price)}</span>
+                      <button className="w-8 h-8 bg-[#1f1f1f] text-white rounded-lg flex items-center justify-center hover:bg-black transition">
                         <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
                         </svg>
@@ -1264,12 +1264,12 @@ const POS = () => {
           <div className="p-4 flex flex-col h-full overflow-hidden">
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <h3 className="text-lg font-bold text-gray-900 flex items-center">
-                <svg className="w-5 h-5 mr-2 text-blue-500" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <svg className="w-5 h-5 mr-2 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 3h2l.4 2M7 13h10l4-8H5.4M7 13L5.4 5M7 13l-2.293 2.293c-.63.63-.184 1.707.707 1.707H17m0 0a2 2 0 100 4 2 2 0 000-4zm-8 2a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
                 Shopping Cart
               </h3>
-              <span className="px-2 py-1 bg-blue-100 text-blue-700 rounded-full text-xs font-semibold">
+              <span className="px-2 py-1 bg-gray-100 text-[#1f1f1f] rounded-full text-xs font-semibold">
                 {cart.length + (bookingData ? 1 : 0)}
               </span>
             </div>
@@ -1283,21 +1283,21 @@ const POS = () => {
                   placeholder="Customer Name *"
                   value={customerInfo.name}
                   onChange={(e) => setCustomerInfo({ ...customerInfo, name: e.target.value.slice(0, 100) })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm"
                 />
                 <input
                   type="tel"
                   placeholder="Phone Number *"
                   value={customerInfo.phone}
                   onChange={(e) => setCustomerInfo({ ...customerInfo, phone: e.target.value.slice(0, 20) })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm"
                 />
                 <input
                   type="email"
                   placeholder="Email (optional)"
                   value={customerInfo.email}
                   onChange={(e) => setCustomerInfo({ ...customerInfo, email: e.target.value.slice(0, 255) })}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition text-sm"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm"
                 />
               </div>
             </div>
@@ -1310,7 +1310,7 @@ const POS = () => {
                   <p className="text-xs font-semibold text-gray-700">MISCELLANEOUS CHARGES</p>
                   <button
                     onClick={openMiscChargeModal}
-                    className="text-[10px] bg-blue-600 text-white px-2 py-0.5 rounded hover:bg-blue-700 transition shadow-sm"
+                    className="text-[10px] bg-[#1f1f1f] text-white px-2 py-0.5 rounded hover:bg-black transition shadow-sm"
                     title="Add miscellaneous charge"
                   >
                     + Add Charge
@@ -1352,17 +1352,17 @@ const POS = () => {
               ) : (
                 <div className="space-y-2">
                   {bookingData && (
-                    <div className="p-3 bg-gradient-to-r from-blue-50 to-indigo-50 border border-blue-200 rounded-lg">
+                    <div className="p-3 bg-gradient-to-r from-gray-50 to-gray-100 border border-gray-200 rounded-lg">
                       <div className="flex items-start justify-between">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center mb-1">
                             <span className="text-lg mr-2">📅</span>
-                            <h4 className="font-semibold text-sm text-blue-900 truncate">{bookingData.service_names ? bookingData.service_names.join(', ') : bookingData.service_name || 'N/A'}</h4>
+                            <h4 className="font-semibold text-sm text-[#1f1f1f] truncate">{bookingData.service_names ? bookingData.service_names.join(', ') : bookingData.service_name || 'N/A'}</h4>
                           </div>
-                          <p className="text-xs text-blue-600 font-medium">Booking: {bookingData.booking_number}</p>
+                          <p className="text-xs text-gray-600 font-medium">Booking: {bookingData.booking_number}</p>
                         </div>
                         <div className="ml-3 text-right">
-                          <p className="text-sm font-bold text-blue-600">₦{formatPrice(bookingData.service_price || 0)}</p>
+                          <p className="text-sm font-bold text-[#1f1f1f]">₦{formatPrice(bookingData.service_price || 0)}</p>
                         </div>
                       </div>
                     </div>
@@ -1388,7 +1388,7 @@ const POS = () => {
                                     updateItemPrice(item.cartItemId || item.id, newPrice, item.type);
                                   }
                                 }}
-                                className="text-blue-500 hover:text-blue-700 p-1"
+                                className="text-[#1f1f1f] hover:text-black p-1"
                                 title="Edit Price"
                               >
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1398,7 +1398,7 @@ const POS = () => {
                             )}
                           </div>
                           {item.type === 'service' && (
-                            <p className="text-xs text-purple-600 font-medium">{item.duration} minutes</p>
+                            <p className="text-xs text-gray-600 font-medium">{item.duration} minutes</p>
                           )}
                         </div>
                         <button
@@ -1448,7 +1448,7 @@ const POS = () => {
                     placeholder="Enter coupon code"
                     value={couponCode}
                     onChange={(e) => setCouponCode(e.target.value)}
-                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition text-sm disabled:bg-gray-100"
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm disabled:bg-gray-100"
                     disabled={!!appliedCoupon || applyingCoupon}
                   />
                   {appliedCoupon ? (
@@ -1496,7 +1496,7 @@ const POS = () => {
                 <div className="pt-2 border-t-2 border-gray-200">
                   <div className="flex justify-between items-center mb-3">
                     <span className="text-base font-bold text-gray-900">Total</span>
-                    <span className="text-xl font-bold text-blue-600">₦{formatPrice(getTotal())}</span>
+                    <span className="text-xl font-bold text-[#1f1f1f]">₦{formatPrice(getTotal())}</span>
                   </div>
 
                   {(bookingData || cart.length > 0) && !paymentConfirmed && (
@@ -1541,7 +1541,7 @@ const POS = () => {
                       <button
                         onClick={handleTransferPayment}
                         disabled={processing || getTotal() <= 0}
-                        className="w-full bg-blue-600 hover:bg-blue-700 text-white px-4 py-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 border-2 border-blue-200"
+                        className="w-full bg-[#1f1f1f] hover:bg-black text-white px-4 py-3 rounded-lg font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 border-2 border-gray-300"
                       >
                         {processing ? (
                           <span className="flex items-center gap-2">
@@ -1589,7 +1589,7 @@ const POS = () => {
               onChange={(e) => setReceiptModal(prev => ({ ...prev, value: e.target.value }))}
               onKeyDown={(e) => { if (e.key === 'Enter') confirmReceiptPayment(); }}
               placeholder="e.g. 0123456789"
-              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 mb-4"
+              className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mb-4"
             />
             <div className="flex gap-3">
               <button
@@ -1602,7 +1602,7 @@ const POS = () => {
               <button
                 onClick={confirmReceiptPayment}
                 disabled={processing || !receiptModal.value.trim()}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 {processing ? 'Processing...' : 'Confirm Payment'}
               </button>
@@ -1638,7 +1638,7 @@ const POS = () => {
                       setShowSizeModal(false);
                       setSelectedProductForSize(null);
                     }}
-                    className="flex flex-col items-center justify-center p-3 border rounded-lg hover:bg-blue-50 hover:border-blue-500 transition"
+                    className="flex flex-col items-center justify-center p-3 border rounded-lg hover:bg-gray-50 hover:border-[#1f1f1f] transition"
                   >
                     <span className="text-lg font-bold text-gray-800">{size}</span>
                     <span className="text-xs text-gray-500">{stock} available</span>
@@ -1681,7 +1681,7 @@ const POS = () => {
                   placeholder="e.g., Delivery fee, Wrapping"
                   value={miscChargeName}
                   onChange={(e) => setMiscChargeName(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                   autoFocus
                 />
               </div>
@@ -1692,7 +1692,7 @@ const POS = () => {
                   placeholder="0.00"
                   value={miscChargeAmount}
                   onChange={(e) => setMiscChargeAmount(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent transition"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                   min="0"
                   step="0.01"
                 />
@@ -1707,7 +1707,7 @@ const POS = () => {
               </button>
               <button
                 onClick={addMiscCharge}
-                className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium"
+                className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition font-medium"
               >
                 Add Charge
               </button>
@@ -1734,13 +1734,13 @@ const POS = () => {
                 placeholder="Search by customer name, transaction number..."
                 value={txnSearch}
                 onChange={(e) => setTxnSearch(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] text-sm"
               />
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {txnLoading ? (
                 <div className="flex justify-center py-8">
-                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div>
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div>
                 </div>
               ) : transactions.length === 0 ? (
                 <p className="text-center text-gray-500 py-8">No transactions found</p>
@@ -1760,7 +1760,7 @@ const POS = () => {
                       <div key={txn.id} className="flex items-center justify-between p-3 border rounded-lg hover:bg-gray-50 transition">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2">
-                            <span className="text-sm font-mono font-bold text-blue-600">{txn.transaction_number}</span>
+                            <span className="text-sm font-mono font-bold text-[#1f1f1f]">{txn.transaction_number}</span>
                             <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
                               txn.payment_status === 'completed' ? 'bg-green-100 text-green-700' :
                               txn.payment_status === 'pending' ? 'bg-yellow-100 text-yellow-700' :
@@ -1778,7 +1778,7 @@ const POS = () => {
                           <p className="text-sm font-bold text-gray-900">₦{formatPrice(txn.total_amount)}</p>
                           <button
                             onClick={() => { viewReceipt(txn); setShowHistoryPanel(false); }}
-                            className="text-xs text-blue-600 hover:text-blue-800 font-medium mt-1"
+                            className="text-xs text-[#1f1f1f] hover:text-black font-medium mt-1 underline"
                           >
                             View Receipt
                           </button>
@@ -1876,7 +1876,7 @@ const POS = () => {
                 )}
                 <div className="flex justify-between text-base font-bold pt-2">
                   <span>Total</span>
-                  <span className="text-blue-600">₦{formatPrice(selectedTransaction.total_amount)}</span>
+                  <span className="text-[#1f1f1f]">₦{formatPrice(selectedTransaction.total_amount)}</span>
                 </div>
               </div>
               <div className="text-center mt-6 pt-4 border-t border-dashed border-gray-300">
@@ -1896,7 +1896,7 @@ const POS = () => {
                       printWindow.print();
                     }
                   }}
-                  className="flex-1 px-4 py-2 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium flex items-center justify-center gap-2"
+                  className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition font-medium flex items-center justify-center gap-2"
                 >
                   <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z" />
@@ -2023,23 +2023,23 @@ const POS = () => {
             </div>
             <div className="flex-1 overflow-y-auto p-4">
               {customerHistoryLoading ? (
-                <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>
+                <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div></div>
               ) : !customerHistory ? (
                 <p className="text-center text-gray-500 py-8">No customer history found</p>
               ) : (
                 <div className="space-y-4">
                   <div className="grid grid-cols-3 gap-3">
-                    <div className="bg-blue-50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-blue-600">{customerHistory.summary?.total_bookings || 0}</div>
-                      <div className="text-xs text-blue-700">Bookings</div>
+                    <div className="bg-gray-100 rounded-lg p-3 text-center">
+                      <div className="text-xl font-bold text-[#1f1f1f]">{customerHistory.summary?.total_bookings || 0}</div>
+                      <div className="text-xs text-gray-600">Bookings</div>
                     </div>
                     <div className="bg-green-50 rounded-lg p-3 text-center">
                       <div className="text-xl font-bold text-green-600">{customerHistory.summary?.total_transactions || 0}</div>
                       <div className="text-xs text-green-700">Transactions</div>
                     </div>
-                    <div className="bg-purple-50 rounded-lg p-3 text-center">
-                      <div className="text-xl font-bold text-purple-600">₦{formatPrice(customerHistory.summary?.total_spent || 0)}</div>
-                      <div className="text-xs text-purple-700">Total Spent</div>
+                    <div className="bg-gray-100 rounded-lg p-3 text-center">
+                      <div className="text-xl font-bold text-[#1f1f1f]">₦{formatPrice(customerHistory.summary?.total_spent || 0)}</div>
+                      <div className="text-xs text-gray-600">Total Spent</div>
                     </div>
                   </div>
 
@@ -2074,7 +2074,7 @@ const POS = () => {
                         {customerHistory.transactions.slice(0, 5).map(t => (
                           <div key={t.id} className="flex justify-between items-center p-2 bg-gray-50 rounded text-sm">
                             <div>
-                              <span className="font-mono text-xs text-blue-600">{t.transaction_number}</span>
+                              <span className="font-mono text-xs text-[#1f1f1f] font-semibold">{t.transaction_number}</span>
                               <span className="text-gray-400 ml-2 capitalize">{t.payment_method?.replace(/_/g, ' ')}</span>
                             </div>
                             <div className="text-right">

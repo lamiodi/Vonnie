@@ -90,9 +90,9 @@ const AdminAttendanceView = () => {
         </div>
         <button
           onClick={() => window.open('https://vonneex2x.store/attendance-kiosk', '_blank', 'noopener,noreferrer')}
-          className="bg-gray-900 text-white px-5 py-2.5 rounded-lg hover:bg-black font-medium shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95"
+          className="bg-[#1f1f1f] text-white px-5 py-2.5 rounded-lg hover:bg-black font-medium shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95"
         >
-          <svg className="w-5 h-5 text-teal-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 11c0 3.517-1.009 6.799-2.753 9.571m-3.44-2.04l.054-.09A13.916 13.916 0 008 11a4 4 0 118 0c0 1.017-.07 2.019-.203 3m-2.118 6.844A21.88 21.88 0 0015.171 17m3.839 1.132c.645-2.266.99-4.659.99-7.132A8 8 0 008 4.07M3 15.364c.64-1.319 1-2.8 1-4.364 0-1.457.39-2.823 1.07-4" />
           </svg>
           Open Kiosk Mode
@@ -101,8 +101,8 @@ const AdminAttendanceView = () => {
 
       {/* Today's Snapshot */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 text-center border-t-4 border-blue-500">
-          <div className="text-2xl sm:text-3xl font-bold text-blue-600">{workers.filter(w => w.status !== 'inactive').length}</div>
+        <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 text-center border-t-4 border-[#1f1f1f]">
+          <div className="text-2xl sm:text-3xl font-bold text-[#1f1f1f]">{workers.filter(w => w.status !== 'inactive').length}</div>
           <div className="text-xs sm:text-sm text-gray-600 mt-1">Total Workers</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 text-center border-t-4 border-green-500">
@@ -213,7 +213,7 @@ const AdminAttendanceView = () => {
               type="date"
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div>
@@ -222,7 +222,7 @@ const AdminAttendanceView = () => {
               type="date"
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div>
@@ -230,7 +230,7 @@ const AdminAttendanceView = () => {
             <select
               value={filters.workerId}
               onChange={(e) => setFilters({ ...filters, workerId: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             >
               <option value="">All Workers</option>
               {workers.map(w => (
@@ -243,7 +243,7 @@ const AdminAttendanceView = () => {
             <select
               value={filters.status || ''}
               onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             >
               <option value="">All Statuses</option>
               <option value="present">Present</option>
@@ -255,7 +255,7 @@ const AdminAttendanceView = () => {
           <div className="flex items-end lg:col-span-4">
             <button
               onClick={fetchAttendanceRecords}
-              className="w-full bg-blue-600 text-white px-4 py-2 text-sm rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm active:scale-95 transition-transform"
+              className="w-full bg-[#1f1f1f] text-white px-4 py-2 text-sm rounded-md hover:bg-black focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] shadow-sm active:scale-95 transition-transform"
             >
               Apply Filters
             </button>
@@ -272,7 +272,7 @@ const AdminAttendanceView = () => {
 
         {loading ? (
           <div className="p-6 text-center text-gray-500">
-            <svg className="animate-spin h-6 w-6 mx-auto mb-2 text-blue-500" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+            <svg className="animate-spin h-6 w-6 mx-auto mb-2 text-[#1f1f1f]" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
               <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
               <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
             </svg>
@@ -482,13 +482,13 @@ const RequestManagement = () => {
         <div className="flex">
           <button
             onClick={() => setActiveRequestTab('time-off')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeRequestTab === 'time-off' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeRequestTab === 'time-off' ? 'border-[#1f1f1f] text-[#1f1f1f]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             🏖️ Time-Off Requests
           </button>
           <button
             onClick={() => setActiveRequestTab('corrections')}
-            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeRequestTab === 'corrections' ? 'border-blue-500 text-blue-600' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
+            className={`px-4 py-3 text-sm font-medium border-b-2 ${activeRequestTab === 'corrections' ? 'border-[#1f1f1f] text-[#1f1f1f]' : 'border-transparent text-gray-500 hover:text-gray-700'}`}
           >
             ✏️ Correction Requests
           </button>
@@ -502,7 +502,7 @@ const RequestManagement = () => {
               <h3 className="text-lg font-semibold text-gray-800">Time-Off Requests</h3>
               <button
                 onClick={() => setShowTimeOffForm(true)}
-                className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition"
+                className="px-3 py-1.5 bg-[#1f1f1f] text-white text-sm rounded-lg hover:bg-black transition"
               >
                 + New Request
               </button>
@@ -542,13 +542,13 @@ const RequestManagement = () => {
                 </div>
                 <div className="flex gap-2 justify-end">
                   <button type="button" onClick={() => setShowTimeOffForm(false)} className="px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-100">Cancel</button>
-                  <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Submit</button>
+                  <button type="submit" className="px-3 py-1.5 bg-[#1f1f1f] text-white text-sm rounded-lg hover:bg-black">Submit</button>
                 </div>
               </form>
             )}
 
             {requestsLoading ? (
-              <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>
+              <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div></div>
             ) : timeOffRequests.length === 0 ? (
               <p className="text-center text-gray-500 py-8">No time-off requests</p>
             ) : (
@@ -587,7 +587,7 @@ const RequestManagement = () => {
               <h3 className="text-lg font-semibold text-gray-800">Attendance Correction Requests</h3>
               <button
                 onClick={() => setShowCorrectionForm(true)}
-                className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700 transition"
+                className="px-3 py-1.5 bg-[#1f1f1f] text-white text-sm rounded-lg hover:bg-black transition"
               >
                 + New Request
               </button>
@@ -622,13 +622,13 @@ const RequestManagement = () => {
                 </div>
                 <div className="flex gap-2 justify-end">
                   <button type="button" onClick={() => setShowCorrectionForm(false)} className="px-3 py-1.5 border border-gray-300 text-gray-700 text-sm rounded-lg hover:bg-gray-100">Cancel</button>
-                  <button type="submit" className="px-3 py-1.5 bg-blue-600 text-white text-sm rounded-lg hover:bg-blue-700">Submit</button>
+                  <button type="submit" className="px-3 py-1.5 bg-[#1f1f1f] text-white text-sm rounded-lg hover:bg-black">Submit</button>
                 </div>
               </form>
             )}
 
             {requestsLoading ? (
-              <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500"></div></div>
+              <div className="flex justify-center py-8"><div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f]"></div></div>
             ) : correctionRequests.length === 0 ? (
               <p className="text-center text-gray-500 py-8">No correction requests</p>
             ) : (
@@ -646,7 +646,7 @@ const RequestManagement = () => {
                       </div>
                       <p className="text-sm text-gray-600">Date: {req.date}</p>
                       {req.existing_check_in && <p className="text-xs text-gray-500">Current: In {req.existing_check_in ? new Date(req.existing_check_in).toLocaleTimeString() : '-'} / Out {req.existing_check_out ? new Date(req.existing_check_out).toLocaleTimeString() : '-'}</p>}
-                      {req.requested_check_in && <p className="text-xs text-blue-600">Requested: In {req.requested_check_in} / Out {req.requested_check_out}</p>}
+                      {req.requested_check_in && <p className="text-xs text-[#1f1f1f] font-medium">Requested: In {req.requested_check_in} / Out {req.requested_check_out}</p>}
                       <p className="text-xs text-gray-500 mt-1">{req.reason}</p>
                     </div>
                     {req.status === 'pending' && (
@@ -801,16 +801,16 @@ const WorkerAttendanceView = () => {
         <h1 className="text-xl sm:text-2xl md:text-3xl font-bold text-gray-900 mb-2">Attendance</h1>
 
         {/* Guidelines Section */}
-        <div className="bg-blue-50 border-l-4 border-blue-500 p-3 sm:p-4 mb-4 rounded-r-md">
+        <div className="bg-gray-100 border-l-4 border-[#1f1f1f] p-3 sm:p-4 mb-4 rounded-r-md">
           <div className="flex">
             <div className="flex-shrink-0">
-              <svg className="h-5 w-5 text-blue-400" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
+              <svg className="h-5 w-5 text-[#1f1f1f]" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor">
                 <path fillRule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clipRule="evenodd" />
               </svg>
             </div>
             <div className="ml-3">
-              <h3 className="text-xs sm:text-sm font-medium text-blue-800">Attendance Guidelines</h3>
-              <div className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-blue-700">
+              <h3 className="text-xs sm:text-sm font-medium text-gray-900">Attendance Guidelines</h3>
+              <div className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-gray-700">
                 <ul className="list-disc pl-4 sm:pl-5 space-y-0.5 sm:space-y-1">
                   <li><strong>Check-In:</strong> Use the kiosk or fingerprint scanner to mark attendance.</li>
                   <li><strong>One Check-In Per Day:</strong> You can only check in once per day.</li>
@@ -866,7 +866,7 @@ const WorkerAttendanceView = () => {
                 href="https://vonneex2x.store/attendance-kiosk"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full bg-teal-600 text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-teal-700 flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform"
+                className="w-full bg-[#1f1f1f] text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-black flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform"
               >
                 Check In via Kiosk
               </a>
@@ -876,7 +876,7 @@ const WorkerAttendanceView = () => {
                 <button
                   onClick={handleFingerprintCheckIn}
                   disabled={checkingIn}
-                  className="w-full bg-teal-600 text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-teal-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform mt-2"
+                  className="w-full bg-gray-700 text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-[#1f1f1f] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform mt-2"
                 >
                   Scan Fingerprint (Shop PC)
                 </button>
@@ -913,7 +913,7 @@ const WorkerAttendanceView = () => {
               type="date"
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div>
@@ -922,13 +922,13 @@ const WorkerAttendanceView = () => {
               type="date"
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 text-sm border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
             />
           </div>
           <div className="flex items-end">
             <button
               onClick={fetchAttendanceRecords}
-              className="w-full bg-blue-600 text-white px-4 py-2 text-sm rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 shadow-sm active:scale-95 transition-transform"
+              className="w-full bg-[#1f1f1f] text-white px-4 py-2 text-sm rounded-md hover:bg-black focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] shadow-sm active:scale-95 transition-transform"
             >
               Apply Filters
             </button>

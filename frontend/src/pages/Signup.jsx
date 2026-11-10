@@ -178,11 +178,11 @@ const Signup = () => {
       <div className="min-h-screen flex items-center justify-center bg-[#1f1f1f] py-6 px-4 sm:py-12 sm:px-6 lg:px-8">
         <div className="max-w-md w-full space-y-6">
           <div className="text-center">
-            <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden shadow-xl">
+            <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden bg-white/10 ring-1 ring-white/20 p-2 shadow-xl">
               <img 
                 src="/logo.png" 
                 alt="X2X Logo" 
-                className="h-full w-full object-cover"
+                className="h-full w-full object-contain"
                 onError={(e) => {
                   e.target.onerror = null;
                   e.target.src = 'https://via.placeholder.com/150?text=X2X';
@@ -204,7 +204,7 @@ const Signup = () => {
             </p>
             <Link
               to="/login"
-              className="inline-flex items-center gap-2 px-6 py-3 border border-transparent text-base font-bold rounded-xl text-white bg-gradient-to-r from-purple-500 to-pink-500 hover:from-purple-600 hover:to-pink-600 transition-all duration-300"
+              className="inline-flex items-center gap-2 px-6 py-3 border border-transparent text-base font-bold rounded-xl text-white bg-[#1f1f1f] hover:bg-black transition-all duration-300"
             >
               Back to Login
             </Link>
@@ -219,11 +219,11 @@ const Signup = () => {
       <div className="max-w-md w-full space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="text-center">
-          <div className="mx-auto h-24 w-24 flex items-center justify-center rounded-full overflow-hidden shadow-2xl transform hover:scale-105 transition-transform duration-300">
+          <div className="mx-auto h-24 w-24 flex items-center justify-center rounded-full overflow-hidden bg-white/10 ring-1 ring-white/20 p-2 shadow-2xl transform hover:scale-105 transition-transform duration-300">
             <img 
               src="/logo.png" 
               alt="X2X Logo" 
-              className="h-full w-full object-cover"
+              className="h-full w-full object-contain"
               onError={(e) => {
                 e.target.onerror = null;
                 e.target.src = 'https://via.placeholder.com/150?text=X2X';
@@ -259,7 +259,7 @@ const Signup = () => {
                   type="text"
                   autoComplete="name"
                   required
-                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="John Doe"
                   value={formData.name}
                   onChange={handleChange}
@@ -286,7 +286,7 @@ const Signup = () => {
                   type="email"
                   autoComplete="email"
                   required
-                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="you@example.com"
                   value={formData.email}
                   onChange={handleChange}
@@ -312,7 +312,7 @@ const Signup = () => {
                   type="tel"
                   autoComplete="tel"
                   required
-                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="(555) 123-4567"
                   value={formData.phone}
                   onChange={handleChange}
@@ -335,7 +335,7 @@ const Signup = () => {
                 <select
                   id="role"
                   name="role"
-                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200 bg-white"
+                  className="appearance-none block w-full pl-12 pr-4 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200 bg-white"
                   value={formData.role}
                   onChange={handleChange}
                 >
@@ -365,10 +365,10 @@ const Signup = () => {
                         className={`
                           px-4 py-3 rounded-xl border-2 text-sm font-medium transition-all duration-200
                           ${isSelected
-                            ? 'border-purple-500 bg-purple-50 text-purple-700 shadow-sm'
+                            ? 'border-[#1f1f1f] bg-gray-100 text-[#1f1f1f] shadow-sm font-semibold'
                             : isDisabled
                               ? 'border-gray-100 bg-gray-50 text-gray-400 cursor-not-allowed'
-                              : 'border-gray-200 bg-white text-gray-600 hover:border-purple-200 hover:bg-gray-50'
+                              : 'border-gray-200 bg-white text-gray-600 hover:border-gray-400 hover:bg-gray-50'
                           }
                         `}
                       >
@@ -402,7 +402,7 @@ const Signup = () => {
                   type={showPassword ? "text" : "password"}
                   autoComplete="new-password"
                   required
-                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="••••••••"
                   value={formData.password}
                   onChange={handleChange}
@@ -445,7 +445,7 @@ const Signup = () => {
                   type={showConfirmPassword ? "text" : "password"}
                   autoComplete="new-password"
                   required
-                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:border-purple-500 text-base transition-all duration-200"
+                  className="appearance-none block w-full pl-12 pr-12 py-3 border-2 border-gray-300 rounded-xl shadow-sm placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-[#1f1f1f] text-base transition-all duration-200"
                   placeholder="••••••••"
                   value={formData.confirmPassword}
                   onChange={handleChange}

@@ -455,7 +455,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       case 'failed':
         return 'bg-red-100 text-red-800';
       case 'refunded':
-        return 'bg-purple-100 text-purple-800';
+        return 'bg-gray-200 text-gray-800';
       default:
         return 'bg-gray-100 text-gray-800';
     }
@@ -475,7 +475,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
           {isEditing && booking?.booking_number && (
             <div className="text-right hidden sm:block">
               <span className="text-xs font-bold text-gray-400 uppercase tracking-widest block">Reference</span>
-              <span className="text-lg font-mono font-bold text-blue-600">#{booking.booking_number}</span>
+              <span className="text-lg font-mono font-bold text-[#1f1f1f]">#{booking.booking_number}</span>
             </div>
           )}
         </div>
@@ -484,7 +484,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         {isEditing && (
           <div className="mb-8 p-4 bg-gradient-to-r from-gray-50 to-white border border-gray-100 rounded-2xl shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 bg-blue-50 rounded-full flex items-center justify-center text-blue-600">
+              <div className="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center text-[#1f1f1f]">
                 <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2zm7-5a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
@@ -509,22 +509,22 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                 <button
                   type="button"
                   onClick={() => setUseExistingCustomer(!useExistingCustomer)}
-                  className="text-xs text-blue-600 hover:text-blue-800 underline"
+                  className="text-xs text-[#1f1f1f] hover:text-black font-medium underline"
                 >
                   {useExistingCustomer ? 'Switch to New Customer' : 'Search Existing Customer'}
                 </button>
               </div>
 
               {useExistingCustomer ? (
-                <div className="bg-blue-50 p-4 rounded-md border border-blue-100">
-                  <label className="block text-xs font-bold text-blue-700 uppercase tracking-wider mb-2">
+                <div className="bg-gray-50 p-4 rounded-md border border-gray-200">
+                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
                     Search Customer
                   </label>
                   <div className="relative">
                     <input
                       type="text"
                       placeholder="Type name or phone to search..."
-                      className="w-full px-3 py-2 border border-blue-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500 bg-white"
+                      className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] bg-white"
                       onChange={(e) => {
                         // Simulating search - In real app, this would query API
                         handleInputChange(e);
@@ -536,7 +536,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                       </svg>
                     </div>
                   </div>
-                  <p className="text-xs text-blue-600 mt-2">
+                  <p className="text-xs text-gray-600 mt-2">
                     ℹ️ Start typing to find customers. (Functionality placeholder)
                   </p>
                 </div>
@@ -557,7 +557,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                       aria-required="true"
                       className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${touched.customer_name && errors.customer_name
                         ? 'border-red-500 focus:ring-red-500'
-                        : 'border-gray-300 focus:ring-blue-500'
+                        : 'border-gray-300 focus:ring-[#1f1f1f]'
                         }`}
                     />
                     {touched.customer_name && errors.customer_name && (
@@ -580,7 +580,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                       aria-required="true"
                       className={`w-full px-3 py-2 border rounded-md focus:outline-none focus:ring-2 ${touched.customer_phone && errors.customer_phone
                         ? 'border-red-500 focus:ring-red-500'
-                        : 'border-gray-300 focus:ring-blue-500'
+                        : 'border-gray-300 focus:ring-[#1f1f1f]'
                         }`}
                     />
                     {touched.customer_phone && errors.customer_phone && (
@@ -590,7 +590,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
 
                   {/* Email is now optional and collapsible for speed */}
                   <details className="group">
-                    <summary className="text-xs text-gray-500 cursor-pointer hover:text-blue-600 mb-2 list-none flex items-center">
+                    <summary className="text-xs text-gray-500 cursor-pointer hover:text-[#1f1f1f] mb-2 list-none flex items-center">
                       <span className="mr-1">▶</span> Add Email (Optional)
                     </summary>
                     <div className="pl-4 border-l-2 border-gray-100">
@@ -603,7 +603,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                         name="customer_email"
                         value={formData.customer_email}
                         onChange={handleInputChange}
-                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
                       />
                     </div>
                   </details>
@@ -630,7 +630,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                   <select
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
-                    className="w-full border border-gray-300 rounded-xl shadow-sm py-2 px-4 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-gray-50 transition-all font-medium"
+                    className="w-full border border-gray-300 rounded-xl shadow-sm py-2 px-4 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent text-sm bg-gray-50 transition-all font-medium"
                   >
                     <option value="All">All Categories</option>
                     {categories.map(cat => (
@@ -644,7 +644,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                     placeholder="Search services..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
-                    className="w-full border border-gray-300 rounded-xl shadow-sm py-2 px-4 pr-10 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-transparent text-sm bg-gray-50 transition-all"
+                    className="w-full border border-gray-300 rounded-xl shadow-sm py-2 px-4 pr-10 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent text-sm bg-gray-50 transition-all"
                   />
                   <div className="absolute right-3 top-2.5 text-gray-400">
                     <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -657,7 +657,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
               <div className="grid grid-cols-1 gap-3 max-h-[350px] overflow-y-auto border border-gray-100 rounded-2xl p-2 bg-gray-50/50">
                 {servicesLoading ? (
                   <div className="col-span-full text-center py-12">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-500 mx-auto mb-4"></div>
+                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f] mx-auto mb-4"></div>
                     <p className="text-gray-500 text-sm">Loading services...</p>
                   </div>
                 ) : filteredServices.length === 0 ? (
@@ -671,13 +671,13 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                       key={service.id}
                       onClick={() => handleServiceSelection(service.id)}
                       className={`cursor-pointer p-4 border rounded-xl transition-all shadow-sm group hover:shadow-md ${formData.service_ids.includes(service.id)
-                        ? 'border-blue-500 bg-blue-50 ring-1 ring-blue-500'
-                        : 'border-white bg-white hover:border-blue-200'
+                        ? 'border-[#1f1f1f] bg-gray-100 ring-1 ring-[#1f1f1f]'
+                        : 'border-white bg-white hover:border-gray-300'
                         }`}
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex-1">
-                          <h4 className={`font-bold text-sm ${formData.service_ids.includes(service.id) ? 'text-blue-900' : 'text-gray-900'}`}>{service.name}</h4>
+                          <h4 className={`font-bold text-sm ${formData.service_ids.includes(service.id) ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>{service.name}</h4>
                           <div className="mt-1 text-[10px] text-gray-500 flex items-center gap-2">
                             <span className="flex items-center gap-1 bg-gray-100 px-1.5 py-0.5 rounded">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -685,13 +685,13 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                               </svg>
                               {service.duration}{service.max_duration ? `-${service.max_duration}` : ''} mins
                             </span>
-                            <span className="bg-blue-100 text-blue-700 px-1.5 py-0.5 rounded uppercase font-bold tracking-tighter">
+                            <span className="bg-gray-200 text-gray-800 px-1.5 py-0.5 rounded uppercase font-bold tracking-tighter">
                               {service.category || 'Service'}
                             </span>
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className={`text-sm font-black ${formData.service_ids.includes(service.id) ? 'text-blue-600' : 'text-gray-900'}`}>
+                          <span className={`text-sm font-black ${formData.service_ids.includes(service.id) ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>
                             ₦{parseFloat(service.price).toLocaleString()}
                           </span>
                         </div>
@@ -709,7 +709,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
               </label>
               {workersLoading ? (
                 <div className="text-center py-4 text-gray-500">
-                  <div className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-blue-500 mr-2"></div>
+                  <div className="inline-block animate-spin rounded-full h-4 w-4 border-b-2 border-[#1f1f1f] mr-2"></div>
                   Loading workers...
                 </div>
               ) : (
@@ -727,16 +727,16 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                         key={worker.id}
                         onClick={() => handleWorkerSelection(worker.id)}
                         className={`p-3 rounded-xl border-2 cursor-pointer transition-all ${isSelected
-                          ? 'border-blue-500 bg-blue-50'
-                          : 'border-white bg-white hover:border-blue-100 hover:bg-white'
+                          ? 'border-[#1f1f1f] bg-gray-100'
+                          : 'border-white bg-white hover:border-gray-200 hover:bg-white'
                           }`}
                       >
                         <div className="flex items-center gap-3">
-                          <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg ${isSelected ? 'bg-blue-600 text-white' : 'bg-gray-100 text-gray-400'}`}>
+                          <div className={`w-10 h-10 rounded-full flex items-center justify-center font-bold text-lg ${isSelected ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-400'}`}>
                             {worker.name.charAt(0)}
                           </div>
                           <div className="flex-1 min-w-0">
-                            <div className={`font-bold text-sm truncate ${isSelected ? 'text-blue-900' : 'text-gray-900'}`}>{worker.name}</div>
+                            <div className={`font-bold text-sm truncate ${isSelected ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>{worker.name}</div>
                             <div className="text-xs text-gray-500">{worker.role}</div>
                           </div>
                           <div className="flex flex-col items-end gap-1">
@@ -744,7 +744,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                               {worker.current_status || 'available'}
                             </span>
                             {isSelected && (
-                              <svg className="w-5 h-5 text-blue-600" fill="currentColor" viewBox="0 0 20 20">
+                              <svg className="w-5 h-5 text-[#1f1f1f]" fill="currentColor" viewBox="0 0 20 20">
                                 <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                               </svg>
                             )}
@@ -781,7 +781,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                     tileClassName={({ date, view }) => {
                       if (view === 'month') {
                         // Check if date has available slots (simplified check)
-                        return 'hover:bg-blue-50 cursor-pointer rounded-full';
+                        return 'hover:bg-gray-100 cursor-pointer rounded-full';
                       }
                     }}
                   />
@@ -798,7 +798,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                           type="button"
                           onClick={() => setFormData(prev => ({ ...prev, booking_time: slot.time }))}
                           className={`py-2 px-3 text-sm rounded-md border ${formData.booking_time === slot.time
-                            ? 'bg-blue-500 text-white border-blue-500'
+                            ? 'bg-[#1f1f1f] text-white border-[#1f1f1f]'
                             : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
                             }`}
                         >
@@ -827,7 +827,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                   ...prev,
                   misc_charges: [...prev.misc_charges, { name: '', amount: '' }]
                 }))}
-                className="text-sm text-blue-600 hover:text-blue-800 font-medium"
+                className="text-sm text-[#1f1f1f] hover:text-black font-medium"
               >
                 + Add Charge
               </button>
@@ -886,7 +886,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
               value={formData.notes}
               onChange={handleInputChange}
               rows={3}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
+              className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
               placeholder="Any special requests or notes..."
               aria-describedby="notes-description"
             />
@@ -905,7 +905,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
             <button
               type="submit"
               disabled={loading || (!isWalkInMode && !formData.booking_time)}
-              className="w-full sm:flex-1 bg-blue-600 text-white py-2.5 px-4 rounded-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm transition-colors"
+              className="w-full sm:flex-1 bg-[#1f1f1f] text-white py-2.5 px-4 rounded-md hover:bg-black focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] disabled:opacity-50 disabled:cursor-not-allowed font-medium shadow-sm transition-colors"
               aria-describedby="submit-status"
             >
               {loading ? (isEditing ? 'Updating...' : 'Adding...') :

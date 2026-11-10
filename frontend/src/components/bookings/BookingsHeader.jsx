@@ -26,7 +26,7 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
         <div className="flex flex-col md:flex-row gap-3">
           <button
             onClick={() => navigate('/public-booking')}
-            className="bg-green-600 hover:bg-green-700 text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
+            className="bg-[#1f1f1f] hover:bg-black text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
@@ -35,7 +35,7 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
           </button>
           <button
             onClick={() => navigate('/walk-in-booking')}
-            className="bg-purple-600 hover:bg-purple-700 text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
+            className="bg-gray-700 hover:bg-[#1f1f1f] text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
           >
             <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
@@ -49,16 +49,16 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
       <div className="bg-white rounded-lg shadow p-6 mb-6">
         <h2 className="text-xl font-semibold text-gray-900 mb-4">Today's Bookings Overview</h2>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-4">
-          <div className="bg-blue-50 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-blue-600">{stats.total}</div>
+          <div className="bg-gray-50 rounded-lg p-4 text-center">
+            <div className="text-3xl font-bold text-[#1f1f1f]">{stats.total}</div>
             <div className="text-sm text-gray-600 mt-1">Total</div>
           </div>
-          <div className="bg-blue-100 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-blue-700">{stats.scheduled}</div>
+          <div className="bg-gray-100 rounded-lg p-4 text-center">
+            <div className="text-3xl font-bold text-gray-800">{stats.scheduled}</div>
             <div className="text-sm text-gray-600 mt-1">Scheduled</div>
           </div>
-          <div className="bg-indigo-50 rounded-lg p-4 text-center">
-            <div className="text-3xl font-bold text-indigo-600">{stats.inProgress}</div>
+          <div className="bg-gray-100 rounded-lg p-4 text-center">
+            <div className="text-3xl font-bold text-[#1f1f1f]">{stats.inProgress}</div>
             <div className="text-sm text-gray-600 mt-1">In Progress</div>
           </div>
           <div className="bg-green-50 rounded-lg p-4 text-center">
@@ -94,13 +94,13 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
               <div className="text-orange-500 text-2xl">⏰</div>
             </div>
           </div>
-          <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
+          <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
             <div className="flex items-center justify-between">
               <div>
-                <div className="text-2xl font-bold text-blue-600">{stats.inProgress}</div>
-                <div className="text-sm text-blue-700 font-medium">In Progress</div>
+                <div className="text-2xl font-bold text-[#1f1f1f]">{stats.inProgress}</div>
+                <div className="text-sm text-gray-700 font-medium">In Progress</div>
               </div>
-              <div className="text-blue-500 text-2xl">✂️</div>
+              <div className="text-gray-700 text-2xl">✂️</div>
             </div>
           </div>
         </div>
