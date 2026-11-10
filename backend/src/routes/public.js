@@ -9,11 +9,25 @@ import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } 
 
 const router = express.Router();
 
+let showOnPublicColumnEnsured = false;
+async function ensureShowOnPublicColumn() {
+  if (showOnPublicColumnEnsured) return;
+  try {
+    await query('ALTER TABLE services ADD COLUMN IF NOT EXISTS show_on_public BOOLEAN DEFAULT true');
+    showOnPublicColumnEnsured = true;
+  } catch (err) {
+    console.warn('Notice ensuring show_on_public column in public route:', err.message);
+  }
+}
+
 // Get all services (public)
 router.get('/services', async (req, res) => {
   try {
+    await ensureShowOnPublicColumn();
+    const includeHidden = req.query.include_hidden === 'true';
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(s.show_on_public, true) AS show_on_public,
              COALESCE(
                (
                  SELECT json_agg(
@@ -32,9 +46,10 @@ router.get('/services', async (req, res) => {
                '[]'::json
              ) AS images
       FROM services s 
-      WHERE s.is_active = true 
+      WHERE s.is_active = true
+        AND ($1::boolean = true OR COALESCE(s.show_on_public, true) = true)
       ORDER BY s.name
-    `);
+    `, [includeHidden]);
     res.json(result.rows);
   } catch (error) {
     console.error('Error fetching services:', error);

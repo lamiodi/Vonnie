@@ -6,6 +6,17 @@ import { validatePrice, validateDuration, validateStringLength, validateDuration
 
 const router = express.Router();
 
+let showOnPublicColumnEnsured = false;
+async function ensureShowOnPublicColumn() {
+  if (showOnPublicColumnEnsured) return;
+  try {
+    await query('ALTER TABLE services ADD COLUMN IF NOT EXISTS show_on_public BOOLEAN DEFAULT true');
+    showOnPublicColumnEnsured = true;
+  } catch (err) {
+    console.warn('Notice ensuring show_on_public column:', err.message);
+  }
+}
+
 // Helper to sync service images
 async function syncServiceImages(serviceId, images, clientInstance = null) {
   if (!images || !Array.isArray(images)) return;
@@ -42,8 +53,10 @@ async function syncServiceImages(serviceId, images, clientInstance = null) {
 // Get all services with images
 router.get('/', authenticate, async (req, res) => {
   try {
+    await ensureShowOnPublicColumn();
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(s.show_on_public, true) AS show_on_public,
              COALESCE(
                (
                  SELECT json_agg(
@@ -89,9 +102,11 @@ router.get('/', authenticate, async (req, res) => {
 // Get service by ID with images
 router.get('/:id', authenticate, async (req, res) => {
   try {
+    await ensureShowOnPublicColumn();
     const { id } = req.params;
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
+             COALESCE(s.show_on_public, true) AS show_on_public,
              COALESCE(
                (
                  SELECT json_agg(
@@ -129,7 +144,8 @@ router.get('/:id', authenticate, async (req, res) => {
 // Create new service
 router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
-    const { name, description, price, duration, max_duration, category, images, image_url } = req.body;
+    await ensureShowOnPublicColumn();
+    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
     
     // Validate required fields
     if (!name || !price || !duration) {
@@ -195,12 +211,13 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
     }
 
     const initialImageUrl = image_url || (Array.isArray(images) && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0]?.image_url) : null);
+    const isPublicVisible = show_on_public === undefined ? true : Boolean(show_on_public);
     
     const result = await query(
-      `INSERT INTO services (name, description, price, duration, max_duration, category, image_url)
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+      `INSERT INTO services (name, description, price, duration, max_duration, category, image_url, show_on_public)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
        RETURNING *`,
-      [name, description || null, price, duration, max_duration || null, category || null, initialImageUrl]
+      [name, description || null, price, duration, max_duration || null, category || null, initialImageUrl, isPublicVisible]
     );
 
     const createdService = result.rows[0];
@@ -229,8 +246,9 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
 // Update service
 router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
+    await ensureShowOnPublicColumn();
     const { id } = req.params;
-    const { name, description, price, duration, max_duration, category, images, image_url } = req.body;
+    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
     
     // Validate required fields if provided
     if (name !== undefined && !name) {
@@ -307,7 +325,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     
     // Get current service data to merge with updates
     const currentResult = await query(
-      'SELECT name, description, price, duration, max_duration, category, image_url FROM services WHERE id = $1',
+      'SELECT name, description, price, duration, max_duration, category, image_url, COALESCE(show_on_public, true) AS show_on_public FROM services WHERE id = $1',
       [id]
     );
     
@@ -323,7 +341,8 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       duration: duration !== undefined ? duration : currentService.duration,
       max_duration: max_duration !== undefined ? max_duration : currentService.max_duration,
       category: category !== undefined ? category : currentService.category,
-      image_url: image_url !== undefined ? image_url : currentService.image_url
+      image_url: image_url !== undefined ? image_url : currentService.image_url,
+      show_on_public: show_on_public !== undefined ? Boolean(show_on_public) : currentService.show_on_public
     };
 
     // Validate duration range with merged values
@@ -338,10 +357,10 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     
     const result = await query(
       `UPDATE services 
-       SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6, image_url = $7, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $8
+       SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6, image_url = $7, show_on_public = $8, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $9
        RETURNING *`,
-      [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, updatedService.image_url, id]
+      [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, updatedService.image_url, updatedService.show_on_public, id]
     );
 
     const savedService = result.rows[0];
@@ -364,6 +383,36 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
   } catch (error) {
     console.error('Update service error:', error);
     res.status(400).json(errorResponse(error.message, 'SERVICE_UPDATE_ERROR', 400));
+  }
+});
+
+// Toggle service visibility on public booking page
+router.patch('/:id/public-visibility', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  try {
+    await ensureShowOnPublicColumn();
+    const { id } = req.params;
+    const { show_on_public } = req.body;
+
+    if (typeof show_on_public !== 'boolean') {
+      return res.status(400).json(errorResponse('show_on_public must be a boolean', 'INVALID_VISIBILITY_VALUE', 400));
+    }
+
+    const result = await query(
+      `UPDATE services
+       SET show_on_public = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2
+       RETURNING id, name, show_on_public`,
+      [show_on_public, id]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Service not found'));
+    }
+
+    res.json(successResponse(result.rows[0], `Service ${show_on_public ? 'shown on' : 'hidden from'} public booking page`));
+  } catch (error) {
+    console.error('Toggle service public visibility error:', error);
+    res.status(400).json(errorResponse(error.message, 'SERVICE_VISIBILITY_UPDATE_ERROR', 400));
   }
 });
 

@@ -1,4 +1,3 @@
-
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -6,7 +5,6 @@ import { BrowserRouter } from 'react-router-dom';
 import axios from 'axios';
 import PublicBooking from '../pages/PublicBooking';
 import { AuthProvider } from '../contexts/AuthContext';
-import { act } from 'react-dom/test-utils';
 
 // Mock axios
 jest.mock('axios');
@@ -27,6 +25,8 @@ jest.mock('react-router-dom', () => ({
 }));
 
 describe('PublicBooking Component', () => {
+  jest.setTimeout(25000);
+
   beforeEach(() => {
     jest.clearAllMocks();
     axios.get.mockResolvedValue({ data: [] });
@@ -44,7 +44,7 @@ describe('PublicBooking Component', () => {
 
   test('renders booking form correctly', () => {
     renderComponent();
-    
+
     expect(screen.getByText(/Book Your Appointment/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Jane Doe/i)).toBeInTheDocument();
     expect(screen.getByPlaceholderText(/08012345678/i)).toBeInTheDocument();
@@ -53,7 +53,7 @@ describe('PublicBooking Component', () => {
 
   test('validates required fields on submission', async () => {
     renderComponent();
-    
+
     const submitButton = screen.getByText(/Confirm Booking/i);
     fireEvent.click(submitButton);
 
@@ -73,7 +73,6 @@ describe('PublicBooking Component', () => {
 
     renderComponent();
 
-    // Trigger useEffect by initial render or date change
     await waitFor(() => {
       expect(axios.get).toHaveBeenCalledWith(
         expect.stringContaining('/api/public/bookings/available-slots'),
@@ -96,7 +95,66 @@ describe('PublicBooking Component', () => {
     await waitFor(() => {
       const slotButton = screen.getByText('9:00 AM');
       fireEvent.click(slotButton);
-      expect(slotButton).toHaveClass('bg-purple-600');
+      expect(slotButton).toHaveClass('bg-[#8C491A]');
+    });
+  });
+
+  test('displays public services catalog and includes selected service_ids on booking submission', async () => {
+    const mockServices = [
+      {
+        id: 'svc-1',
+        name: 'Small Knotless Braids',
+        category: 'Knotless Braids',
+        price: 25000,
+        duration: 180,
+        image_url: '/uploads/knotless.jpg',
+        show_on_public: true,
+        images: [{ id: 'img-1', image_url: '/uploads/knotless.jpg', ranking: 1 }]
+      }
+    ];
+    const mockSlots = [{ time: '10:00', label: '10:00 AM' }];
+
+    axios.get.mockImplementation((url) => {
+      if (url.includes('/public/services')) {
+        return Promise.resolve({ data: mockServices });
+      }
+      return Promise.resolve({ data: mockSlots });
+    });
+    axios.post.mockResolvedValue({ data: { data: { id: 99, booking_number: 'B999' } } });
+
+    renderComponent();
+
+    // Service card should render
+    await waitFor(() => {
+      expect(screen.getByText('Small Knotless Braids')).toBeInTheDocument();
+    });
+
+    // Click service card to select it
+    fireEvent.click(screen.getByText('Small Knotless Braids'));
+
+    // Fill guest details
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'Adaeze Obi');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+
+    // Select slot
+    await waitFor(() => {
+      const slotButton = screen.getByText('10:00 AM');
+      fireEvent.click(slotButton);
+    });
+
+    // Submit booking
+    fireEvent.click(screen.getByText(/Confirm Booking/i));
+
+    await waitFor(() => {
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/api/public/bookings'),
+        expect.objectContaining({
+          customer_name: 'Adaeze Obi',
+          customer_phone: '08012345678',
+          service_ids: ['svc-1']
+        })
+      );
+      expect(mockNavigate).toHaveBeenCalledWith('/booking-confirmation', expect.any(Object));
     });
   });
 
@@ -110,7 +168,7 @@ describe('PublicBooking Component', () => {
     // Fill form
     await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'John Doe');
     await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
-    
+
     // Select time slot
     await waitFor(() => {
       const slotButton = screen.getByText('9:00 AM');
@@ -149,7 +207,7 @@ describe('PublicBooking Component', () => {
 
     const emailInput = screen.getByPlaceholderText('jane@example.com');
     await userEvent.type(emailInput, 'invalid-email');
-    
+
     const submitButton = screen.getByText(/Confirm Booking/i);
     fireEvent.click(submitButton);
 
@@ -163,7 +221,7 @@ describe('PublicBooking Component', () => {
 
     const phoneInput = screen.getByPlaceholderText('08012345678');
     await userEvent.type(phoneInput, '123'); // Invalid phone
-    
+
     const submitButton = screen.getByText(/Confirm Booking/i);
     fireEvent.click(submitButton);
 

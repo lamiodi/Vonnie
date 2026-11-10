@@ -1,11 +1,11 @@
 import React, { useState, useEffect, useContext } from 'react';
-import { apiGet, apiPost, apiPut, apiDelete, apiUpload, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
+import { apiGet, apiPost, apiPut, apiPatch, apiDelete, apiUpload, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
 import toast, { Toaster } from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueInventoryAdjustment, getCachedProducts, updateCachedProductStock, getPendingInventoryAdjustments } from '../services/offlineStore';
 import ImageManagerModal from './ImageManagerModal';
-import { Upload, ArrowUp, ArrowDown, Star, Trash2, Image as ImageIcon, Plus, Link as LinkIcon, Loader2 } from 'lucide-react';
+import { Upload, ArrowUp, ArrowDown, Star, Trash2, Image as ImageIcon, Plus, Link as LinkIcon, Loader2, Globe, Eye, EyeOff, ExternalLink } from 'lucide-react';
 
 const Inventory = () => {
   const { user, hasRole } = useAuth();
@@ -31,7 +31,8 @@ const Inventory = () => {
     duration: '',
     max_duration: '',
     images: [],
-    image_url: ''
+    image_url: '',
+    show_on_public: true
   });
   const [useSizeStock, setUseSizeStock] = useState(false);
   const [formErrors, setFormErrors] = useState({});
@@ -59,6 +60,7 @@ const Inventory = () => {
   const isManager = hasRole('manager');
   const canManageInventory = isAdmin || isManager;
   const canEditOrDelete = isAdmin;
+  const canEditService = isAdmin || isManager;
 
 
   useEffect(() => {
@@ -83,6 +85,26 @@ const Inventory = () => {
       console.error('Error fetching services:', error);
     } finally {
       if (activeTab === 'services') setLoading(false);
+    }
+  };
+
+  const handleTogglePublicVisibility = async (service) => {
+    const nextVal = !(service.show_on_public !== false);
+    try {
+      await apiPatch(API_ENDPOINTS.SERVICE_PUBLIC_VISIBILITY(service.id), {
+        show_on_public: nextVal
+      });
+      setServices(prev =>
+        prev.map(s => (s.id === service.id ? { ...s, show_on_public: nextVal } : s))
+      );
+      toast.success(
+        nextVal
+          ? `"${service.name}" is now shown on the Public Booking page`
+          : `"${service.name}" is now hidden from the Public Booking page`
+      );
+    } catch (error) {
+      console.error('Error toggling public visibility:', error);
+      toast.error('Failed to update public booking visibility');
     }
   };
 
@@ -342,7 +364,8 @@ const Inventory = () => {
           max_duration: formData.max_duration ? parseInt(formData.max_duration) : null,
           category: formData.category,
           images: formData.images || [],
-          image_url: formData.images?.[0]?.image_url || formData.image_url || null
+          image_url: formData.images?.[0]?.image_url || formData.image_url || null,
+          show_on_public: formData.show_on_public !== false
         };
         if (editingItem) {
           await apiPut(`${API_ENDPOINTS.SERVICES}/${editingItem.id}`, serviceData);
@@ -394,7 +417,8 @@ const Inventory = () => {
         duration: item.duration,
         max_duration: item.max_duration || '',
         images: itemImages,
-        image_url: item.image_url || itemImages[0]?.image_url || ''
+        image_url: item.image_url || itemImages[0]?.image_url || '',
+        show_on_public: item.show_on_public !== false
       });
     }
     setShowAddForm(true);
@@ -426,7 +450,8 @@ const Inventory = () => {
       duration: '',
       max_duration: '',
       images: [],
-      image_url: ''
+      image_url: '',
+      show_on_public: true
     });
     setUseSizeStock(false);
     setEditingItem(null);
@@ -728,85 +753,140 @@ const Inventory = () => {
             </div>
           </div>
         </>
-      ) : (
+      ) : activeTab === 'services' ? (
         /* Services Table */
         <div className="bg-white rounded-lg shadow overflow-hidden">
+          <div className="px-6 py-4 border-b border-gray-200 bg-gray-50/60 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <h3 className="text-sm font-semibold text-gray-900 flex items-center gap-2">
+                <Globe className="w-4 h-4 text-amber-700" />
+                Public Booking Catalog Control
+              </h3>
+              <p className="text-xs text-gray-500 mt-0.5">
+                Toggle which services appear on the Public Booking page and click any thumbnail or &ldquo;Images&rdquo; button to upload, edit, or rank service photos.
+              </p>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs font-medium text-gray-600 bg-white px-3 py-1.5 rounded-full border border-gray-200">
+                {services.filter(s => s.show_on_public !== false).length} of {services.length} shown on Public Booking
+              </span>
+              <a
+                href="/public-booking"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 text-xs font-semibold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-1.5 rounded-full transition"
+              >
+                Preview Public Booking
+                <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            </div>
+          </div>
           <div className="overflow-x-auto">
             <table className="min-w-full divide-y divide-gray-200">
               <thead className="bg-gray-50">
                 <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service Name</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Service & Cover Photo</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Category</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Price</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Duration</th>
+                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Public Booking</th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">Actions</th>
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
                 {filteredServices.length === 0 ? (
                   <tr>
-                    <td colSpan="5" className="px-6 py-4 text-center text-gray-500">
+                    <td colSpan="6" className="px-6 py-4 text-center text-gray-500">
                       {searchTerm ? 'No matches found for your search' : 'No services found'}
                     </td>
                   </tr>
                 ) : (
-                  filteredServices.map((service) => (
-                    <tr key={service.id} className="hover:bg-gray-50/80 transition-colors">
-                      <td className="px-6 py-4">
-                        <div className="flex items-center space-x-3">
+                  filteredServices.map((service) => {
+                    const isPublic = service.show_on_public !== false;
+                    return (
+                      <tr key={service.id} className="hover:bg-gray-50/80 transition-colors">
+                        <td className="px-6 py-4">
+                          <div className="flex items-center space-x-3">
+                            <button
+                              type="button"
+                              onClick={() => handleOpenImageModal(service, 'service')}
+                              className="w-12 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-amber-500 transition cursor-pointer relative group flex items-center justify-center"
+                              title="Click to upload, edit & rank service images"
+                            >
+                              {service.image_url || service.images?.[0]?.image_url ? (
+                                <img
+                                  src={getFullImageUrl(service.image_url || service.images?.[0]?.image_url)}
+                                  alt={service.name}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                                />
+                              ) : (
+                                <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-amber-600 transition-colors" />
+                              )}
+                            </button>
+                            <div>
+                              <div className="text-sm font-medium text-gray-900">{service.name}</div>
+                              <div className="text-xs text-gray-500 truncate max-w-xs">{service.description}</div>
+                              {service.images?.length > 1 && (
+                                <span className="text-[10px] text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded-full font-medium">
+                                  +{service.images.length - 1} more photo{service.images.length - 1 > 1 ? 's' : ''}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.category || 'General'}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 tabular-nums">₦{parseFloat(service.price).toLocaleString()}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 tabular-nums">{service.duration}{service.max_duration && service.max_duration !== service.duration ? ` – ${service.max_duration}` : ''} mins</td>
+                        <td className="px-6 py-4 whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => handleOpenImageModal(service, 'service')}
-                            className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-purple-400 transition cursor-pointer relative group flex items-center justify-center"
-                            title="Click to view & manage images"
+                            disabled={!canEditService}
+                            onClick={() => handleTogglePublicVisibility(service)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium border transition ${
+                              isPublic
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
+                                : 'bg-gray-100 text-gray-600 border-gray-200 hover:bg-gray-200'
+                            } ${!canEditService ? 'opacity-60 cursor-not-allowed' : 'cursor-pointer'}`}
+                            title={isPublic ? 'Click to hide from Public Booking page' : 'Click to show on Public Booking page'}
                           >
-                            {service.image_url || service.images?.[0]?.image_url ? (
-                              <img
-                                src={getFullImageUrl(service.image_url || service.images?.[0]?.image_url)}
-                                alt={service.name}
-                                className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                              />
+                            {isPublic ? (
+                              <>
+                                <Eye className="w-3.5 h-3.5 text-emerald-600" />
+                                Shown
+                              </>
                             ) : (
-                              <ImageIcon className="w-5 h-5 text-gray-400 group-hover:text-purple-500 transition-colors" />
+                              <>
+                                <EyeOff className="w-3.5 h-3.5 text-gray-400" />
+                                Hidden
+                              </>
                             )}
                           </button>
-                          <div>
-                            <div className="text-sm font-medium text-gray-900">{service.name}</div>
-                            <div className="text-xs text-gray-500 truncate max-w-xs">{service.description}</div>
-                            {service.images?.length > 1 && (
-                              <span className="text-[10px] text-purple-600 bg-purple-50 px-1.5 py-0.5 rounded-full font-medium">
-                                +{service.images.length - 1} more
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                      </td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.category}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">₦{parseFloat(service.price).toLocaleString()}</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.duration} - {service.max_duration || service.duration} mins</td>
-                      <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                        <button
-                          onClick={() => handleOpenImageModal(service, 'service')}
-                          className="text-purple-600 hover:text-purple-900 inline-flex items-center gap-1 text-xs font-semibold bg-purple-50 hover:bg-purple-100 px-2.5 py-1 rounded transition"
-                          title="Manage & rank images"
-                        >
-                          📷 Images {service.images?.length ? `(${service.images.length})` : ''}
-                        </button>
-                        {canEditOrDelete && (
-                          <>
-                            <button onClick={() => handleEdit(service)} className="text-blue-600 hover:text-blue-900">Edit</button>
-                            <button onClick={() => handleDelete(service)} className="text-red-600 hover:text-red-900">Delete</button>
-                          </>
-                        )}
-                      </td>
-                    </tr>
-                  ))
+                        </td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
+                          <button
+                            onClick={() => handleOpenImageModal(service, 'service')}
+                            className="text-amber-800 hover:text-amber-950 inline-flex items-center gap-1 text-xs font-semibold bg-amber-50 hover:bg-amber-100 border border-amber-200/80 px-2.5 py-1 rounded transition"
+                            title="Manage & rank service images"
+                          >
+                            <ImageIcon className="w-3.5 h-3.5" />
+                            Edit Photos {service.images?.length ? `(${service.images.length})` : ''}
+                          </button>
+                          {canEditService && (
+                            <>
+                              <button onClick={() => handleEdit(service)} className="text-blue-600 hover:text-blue-900">Edit</button>
+                              <button onClick={() => handleDelete(service)} className="text-red-600 hover:text-red-900">Delete</button>
+                            </>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
           </div>
         </div>
-      )}
+      ) : null}
 
       {/* Movements History Panel */}
       {activeTab === 'movements' && (
@@ -995,29 +1075,48 @@ const Inventory = () => {
               </div>
 
               {activeTab === 'services' ? (
-                <div className="flex gap-4">
-                  <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700">Duration (min) *</label>
-                    <input
-                      type="number"
-                      name="duration"
-                      value={formData.duration}
-                      onChange={handleInputChange}
-                      className={`w-full px-3 py-2 border rounded-md mt-1 ${formErrors.duration ? 'border-red-500' : 'border-gray-300'}`}
-                    />
-                    {formErrors.duration && <p className="text-xs text-red-500 mt-1">{formErrors.duration}</p>}
+                <>
+                  <div className="flex gap-4">
+                    <div className="flex-1">
+                      <label className="block text-sm font-medium text-gray-700">Duration (min) *</label>
+                      <input
+                        type="number"
+                        name="duration"
+                        value={formData.duration}
+                        onChange={handleInputChange}
+                        className={`w-full px-3 py-2 border rounded-md mt-1 ${formErrors.duration ? 'border-red-500' : 'border-gray-300'}`}
+                      />
+                      {formErrors.duration && <p className="text-xs text-red-500 mt-1">{formErrors.duration}</p>}
+                    </div>
+                    <div className="flex-1">
+                      <label className="block text-sm font-medium text-gray-700">Max Duration</label>
+                      <input
+                        type="number"
+                        name="max_duration"
+                        value={formData.max_duration}
+                        onChange={handleInputChange}
+                        className="w-full px-3 py-2 border border-gray-300 rounded-md mt-1"
+                      />
+                    </div>
                   </div>
-                  <div className="flex-1">
-                    <label className="block text-sm font-medium text-gray-700">Max Duration</label>
+                  <div className="flex items-center justify-between p-3 rounded-lg bg-amber-50/60 border border-amber-200/80">
+                    <div>
+                      <label htmlFor="show_on_public" className="text-sm font-medium text-gray-900 block">
+                        Show on Public Booking Page
+                      </label>
+                      <span className="text-xs text-gray-500">
+                        Display this service and its cover photo on /public-booking
+                      </span>
+                    </div>
                     <input
-                      type="number"
-                      name="max_duration"
-                      value={formData.max_duration}
-                      onChange={handleInputChange}
-                      className="w-full px-3 py-2 border border-gray-300 rounded-md mt-1"
+                      id="show_on_public"
+                      type="checkbox"
+                      checked={formData.show_on_public !== false}
+                      onChange={(e) => setFormData(prev => ({ ...prev, show_on_public: e.target.checked }))}
+                      className="h-4 w-4 text-amber-700 focus:ring-amber-500 border-gray-300 rounded cursor-pointer"
                     />
                   </div>
-                </div>
+                </>
               ) : (
                 /* Product Stock Section */
                 <div>

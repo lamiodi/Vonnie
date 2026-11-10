@@ -309,6 +309,7 @@ export const API_ENDPOINTS = {
   SERVICE_IMAGES: (id) => `/services/${id}/images`,
   SERVICE_IMAGES_RANKING: (id) => `/services/${id}/images/ranking`,
   SERVICE_IMAGE_DETAIL: (imageId) => `/services/images/${imageId}`,
+  SERVICE_PUBLIC_VISIBILITY: (id) => `/services/${id}/public-visibility`,
 
   
   // Bookings
