@@ -5,10 +5,10 @@ import { fileURLToPath } from 'url';
 
 /**
  * PUBLIC BOOKING CATALOGUE SETUP
- * Ensures the 13 featured braid/ponytail styles exist and sets `show_on_public`
- * to TRUE only for those 13 services (and FALSE for all other active services).
+ * Ensures the 11 featured braid/ponytail styles exist and sets `show_on_public`
+ * to TRUE only for those 11 services (and FALSE for all other active services).
  *
- * Prices and durations for the 11 newly created services are starting estimates
+ * Prices and durations for the newly created services are starting estimates
  * aligned with neighbouring styles and can be adjusted in the Services UI.
  *
  * Run from the backend/ folder:
@@ -21,14 +21,11 @@ const k = (n) => n * 1000;
 const fmt = (n) => Number(n).toLocaleString('en-US');
 const sameName = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
-// The 13 styles to show on /public-booking.
-// Existing matches in DB: "Two Ponytails", "Lemonade Braids".
-// The other 11 will be created if missing.
+// The 12 styles to show on /public-booking.
 const PUBLIC_STYLES = [
   { name: 'Knotless boho curls', price: k(70), duration: 360, max_duration: 420, category: 'Knotless Braids', description: 'Knotless braids with boho curls' },
   { name: 'Fulani braid', price: k(40), duration: 240, max_duration: 300, category: 'Other Braids', description: 'Fulani cornrow and braid style' },
   { name: 'Hybrid sew in', price: k(50), duration: 240, max_duration: 300, category: 'Hybrid Braids', description: 'Hybrid braid and sew-in install' },
-  { name: 'Two Ponytails', price: k(30), duration: 120, max_duration: 150, category: 'Ponytail', description: 'Two sleek ponytails' },
   { name: 'Ghana weaving shuku', price: k(35), duration: 210, max_duration: 270, category: 'Other Braids', description: 'Ghana weaving shuku style' },
   { name: 'Ponytail designs', price: k(30), duration: 120, max_duration: 150, category: 'Ponytail', description: 'Custom ponytail braid designs' },
   { name: 'French curls with bohos', price: k(60), duration: 360, max_duration: 420, category: 'Other Braids', description: 'French curl braids with boho strands' },

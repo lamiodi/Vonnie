@@ -1,0 +1,1242 @@
+[
+  {
+    "id": "8f6ce318-a34c-41e1-a995-97b19509b6e5",
+    "name": "Hair Masque & Steam",
+    "category": "Hair Care",
+    "price": "5000.00",
+    "duration": 45,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d6e3321a-0ee3-4218-8077-cf6cb2131647",
+    "name": "Intense Care",
+    "category": "Hair Care",
+    "price": "17000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8c5528eb-3a03-424d-a41a-923ded237f49",
+    "name": "Regular Wash",
+    "category": "Hair Care",
+    "price": "6000.00",
+    "duration": 30,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d6a5cf72-adf0-40bc-8452-42bdf4f692df",
+    "name": "Boho Application - Mega Volume",
+    "category": "Hairstyles & Braids",
+    "price": "15000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "f2f8794a-9cb2-4ecf-8d9e-17560c43e29f",
+    "name": "Boho Application - Scanty",
+    "category": "Hairstyles & Braids",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "7521942a-4198-4e39-bb94-25ae4df8dac8",
+    "name": "Boho Application - Volume",
+    "category": "Hairstyles & Braids",
+    "price": "10000.00",
+    "duration": 45,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "106a5f06-5936-493c-aed1-b26a58b50622",
+    "name": "Boho on Knotless",
+    "category": "Hairstyles & Braids",
+    "price": "10000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "76aceaf7-55e0-464a-9709-d803963333fb",
+    "name": "Boho on Weaving",
+    "category": "Hairstyles & Braids",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8f48aeaa-e433-4405-8ffb-3b54f19f715d",
+    "name": "Cornrow Weaving - Medium",
+    "category": "Hairstyles & Braids",
+    "price": "5000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "32001938-ea65-47db-9010-cfc93ce7440d",
+    "name": "Cornrow Weaving - Small",
+    "category": "Hairstyles & Braids",
+    "price": "7000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9ad0bad5-324e-466e-a4a1-b4673436989f",
+    "name": "Extra Pattern - Complex",
+    "category": "Hairstyles & Braids",
+    "price": "10000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "6084a6c1-62db-4ffe-b556-00143dee494d",
+    "name": "Extra Pattern - Simple",
+    "category": "Hairstyles & Braids",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d72226ae-59d9-4c7d-be99-1ed32b5d3646",
+    "name": "Stitch",
+    "category": "Hairstyles & Braids",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "c9051ca3-51a1-4590-aa66-7df6932d06e6",
+    "name": "360 Hybrid Braid",
+    "category": "Hybrid Braids",
+    "price": "60000.00",
+    "duration": 360,
+    "max_duration": 420,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "3a120d3b-eaaa-44ca-be50-5a6364c5bb6a",
+    "name": "Center Part Hybrid Braid",
+    "category": "Hybrid Braids",
+    "price": "50000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "44d3ac29-844c-4c85-a3e9-ed6f01f6218b",
+    "name": "Half Hybrid Braids",
+    "category": "Hybrid Braids",
+    "price": "45000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "745d761f-d2a6-442e-bb23-dfdeeb43c98c",
+    "name": "Hybrid braid",
+    "category": "Hybrid Braids",
+    "price": "50000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "5da1d8b6-3f91-4230-b3f4-547f5a38d86b",
+    "name": "Hybrid sew in",
+    "category": "Hybrid Braids",
+    "price": "50000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "7adc9ebd-b9c4-4489-9138-2edd88aea786",
+    "name": "Side Hybrid Braid",
+    "category": "Hybrid Braids",
+    "price": "50000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "3311fef8-8630-4061-ba8c-75b206801048",
+    "name": "Tyla Hybrid Braids",
+    "category": "Hybrid Braids",
+    "price": "45000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "4c79008b-c724-4ba6-b2d1-1fbfc66bcac5",
+    "name": "Boho Knotless Braids - Small",
+    "category": "Knotless Braids",
+    "price": "70000.00",
+    "duration": 420,
+    "max_duration": 480,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "b2d8f24d-d57e-4167-a5bc-c89f0706ce02",
+    "name": "Knotless boho curls",
+    "category": "Knotless Braids",
+    "price": "70000.00",
+    "duration": 360,
+    "max_duration": 420,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "a00baec2-08c7-48fa-ab09-f37adcda7c9e",
+    "name": "Long Knotless Braids - Medium",
+    "category": "Knotless Braids",
+    "price": "50000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "e01d24f0-bf9d-4223-8bc5-54c72a6b116b",
+    "name": "Long Knotless Braids - Small",
+    "category": "Knotless Braids",
+    "price": "60000.00",
+    "duration": 360,
+    "max_duration": 420,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "453fae3a-6bcc-403e-aba8-f67fe298deef",
+    "name": "Short Knotless Braids - Big",
+    "category": "Knotless Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "2e5ad16c-94dd-4031-bffc-743afb2044e5",
+    "name": "Short Knotless Braids - Medium",
+    "category": "Knotless Braids",
+    "price": "35000.00",
+    "duration": 210,
+    "max_duration": 270,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "74b23e0d-30ca-473d-959f-7b6a7224ea75",
+    "name": "Short Knotless Braids - Small",
+    "category": "Knotless Braids",
+    "price": "40000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8cd78900-a23e-46bf-b343-207d01a0f338",
+    "name": "Bottom Lashes",
+    "category": "Lashes",
+    "price": "10000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "51e2ea0e-0f29-4255-8b95-9f4638e6dc28",
+    "name": "Classic Lashes - Custom",
+    "category": "Lashes",
+    "price": "25000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "158f4c39-8e1c-4eed-a1e8-3003318e3371",
+    "name": "Classic Lashes - Standard",
+    "category": "Lashes",
+    "price": "20000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "2091ef07-19b2-48ce-871d-0603f085658d",
+    "name": "Extra Style/Effect",
+    "category": "Lashes",
+    "price": "5000.00",
+    "duration": 15,
+    "max_duration": 30,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "2036ca4d-9856-4359-81da-d2ee04856445",
+    "name": "eyebrow shaping",
+    "category": "Lashes",
+    "price": "1000.00",
+    "duration": 15,
+    "max_duration": null,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "01f1d321-a763-4920-a1f1-02084f078cdb",
+    "name": "Hybrid Lashes - Custom",
+    "category": "Lashes",
+    "price": "32000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "dd3b6969-6155-4901-aaf5-0d42dd7379b5",
+    "name": "Hybrid Lashes - Standard",
+    "category": "Lashes",
+    "price": "25000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "eb210c08-d99a-4db9-8dcc-3e0f7be676a6",
+    "name": "Mega Volume - Standard",
+    "category": "Lashes",
+    "price": "42000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "db3bac9c-7f9b-49d9-9dc7-53b358988644",
+    "name": "Saaz Set (+Bottom Lash)",
+    "category": "Lashes",
+    "price": "55000.00",
+    "duration": 210,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "247569d6-afc5-4aee-92b9-3bc87d386a97",
+    "name": "Vee Set (+Bottom Lash)",
+    "category": "Lashes",
+    "price": "35000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "03269200-5d12-4c56-9dff-4ca2dcff7696",
+    "name": "Volume Lashes - Custom",
+    "category": "Lashes",
+    "price": "42000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "e272185e-98d4-48a3-bd29-df9eefd8cb7a",
+    "name": "Volume Lashes - Custom Mix",
+    "category": "Lashes",
+    "price": "47000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d5575885-4a5e-434f-92a0-5d75ff7381f0",
+    "name": "Volume Lashes - Open Eyes",
+    "category": "Lashes",
+    "price": "35000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "21dc810e-223a-4e43-aeab-35b70ba6f276",
+    "name": "Volume Lashes - Standard",
+    "category": "Lashes",
+    "price": "35000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9034fafa-8ecb-4dc3-955e-ad8d56d496b4",
+    "name": "Acrylic Set (Long) - 3D Design",
+    "category": "Nails - Acrylic",
+    "price": "38000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "2bcc540f-a335-4b77-85fa-eee5c86b22cb",
+    "name": "Acrylic Set (Long) - Chrome French",
+    "category": "Nails - Acrylic",
+    "price": "34000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "1b071210-d239-45db-ab12-510236d0a2ff",
+    "name": "Acrylic Set (Long) - French Tip",
+    "category": "Nails - Acrylic",
+    "price": "33000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8d791a73-a382-445d-a4cc-6958a452bbf4",
+    "name": "Acrylic Set (Long) - Marble/Ombré",
+    "category": "Nails - Acrylic",
+    "price": "35000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "0776a0b7-0191-49e1-ab2b-0895492840cb",
+    "name": "Acrylic Set (Long) - Ombré",
+    "category": "Nails - Acrylic",
+    "price": "33000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "90ffa73d-10c8-4571-b810-abf0161dd3de",
+    "name": "Acrylic Set (Long) - Plain",
+    "category": "Nails - Acrylic",
+    "price": "28000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "55bda2e2-6799-46bc-aae7-f0c7f422d3e1",
+    "name": "Acrylic Set (Long) - Plain Airbrush",
+    "category": "Nails - Acrylic",
+    "price": "35000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "805e7af5-c4c5-4474-b69d-22c943410c15",
+    "name": "Acrylic Set (Medium) - 3D Design",
+    "category": "Nails - Acrylic",
+    "price": "35000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "861b4f4b-d6c4-412d-bcea-b7bc0812dee7",
+    "name": "Acrylic Set (Medium) - Chrome French",
+    "category": "Nails - Acrylic",
+    "price": "29000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "3b35e8b1-3842-4656-ade2-bf589aa760d5",
+    "name": "Acrylic Set (Medium) - French Tip",
+    "category": "Nails - Acrylic",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "ea11c53e-952f-42a1-aeec-0922ab99749c",
+    "name": "Acrylic Set (Medium) - Marble/Ombré",
+    "category": "Nails - Acrylic",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "ff16bdaa-cc5b-44bb-9c7e-3355ed9d54dd",
+    "name": "Acrylic Set (Medium) - Ombré",
+    "category": "Nails - Acrylic",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "0683de1d-ddef-469d-a60b-5ddcb86c3409",
+    "name": "Acrylic Set (Medium) - Plain",
+    "category": "Nails - Acrylic",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "b3e5e78e-bc18-425c-867e-1ec116d11ce4",
+    "name": "Acrylic Set (Short) - 3D Design",
+    "category": "Nails - Acrylic",
+    "price": "33000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "4564db96-93d4-4f0e-a632-5a630e9d1602",
+    "name": "Acrylic Set (Short) - Chrome French",
+    "category": "Nails - Acrylic",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "fa1d2dd3-e702-4213-a189-854a3d58d899",
+    "name": "Acrylic Set (Short) - French Tip",
+    "category": "Nails - Acrylic",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "3f5b1d31-9167-49ba-a1b6-a3ac9c9a0d11",
+    "name": "Acrylic Set (Short) - Marble/Ombré",
+    "category": "Nails - Acrylic",
+    "price": "28000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "c77cd9ba-2df0-4ff9-b8b3-291219070c2a",
+    "name": "Acrylic Set (Short) - Ombré",
+    "category": "Nails - Acrylic",
+    "price": "26000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "c4cdebdb-d258-417e-b2b2-510edc84c603",
+    "name": "Acrylic Set (Short) - Plain",
+    "category": "Nails - Acrylic",
+    "price": "20000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "181dce2e-9000-415f-84cd-c77b5f4071ca",
+    "name": "Acrylic Set (XL-XXL) - 3D Design",
+    "category": "Nails - Acrylic",
+    "price": "40000.00",
+    "duration": 210,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "10f31eb3-116d-4687-9dcc-c92bd165369a",
+    "name": "Acrylic Set (XL-XXL) - Chrome French",
+    "category": "Nails - Acrylic",
+    "price": "38000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d623dc42-bb98-43e1-9d7b-f74f2e03fce1",
+    "name": "Acrylic Set (XL-XXL) - French Tip",
+    "category": "Nails - Acrylic",
+    "price": "38000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "cb292101-af0d-48a4-9c50-f03c771ea208",
+    "name": "Acrylic Set (XL-XXL) - Ombré",
+    "category": "Nails - Acrylic",
+    "price": "38000.00",
+    "duration": 180,
+    "max_duration": 210,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "006a3de4-3fde-4c99-9329-f1961e0f8eb0",
+    "name": "Acrylic Set (XL-XXL) - Patterns/3D Chrome",
+    "category": "Nails - Acrylic",
+    "price": "40000.00",
+    "duration": 210,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "1caa2263-49a6-4732-ab45-f2105d233a92",
+    "name": "Acrylic Set (XL-XXL) - Plain",
+    "category": "Nails - Acrylic",
+    "price": "30000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "7d3edf83-5896-47be-8947-ec807033fc7f",
+    "name": "BIAB - Longer Nails",
+    "category": "Nails - BIAB",
+    "price": "45000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "bb81bdfc-9747-4002-a49b-c4e9ae8ca214",
+    "name": "BIAB - On Natural Nails",
+    "category": "Nails - BIAB",
+    "price": "30000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9ddc0757-8044-4f31-b0a4-72592bfd58b4",
+    "name": "BIAB - Small/Medium Length",
+    "category": "Nails - BIAB",
+    "price": "40000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "11497716-9670-48ec-8e87-2eccaeaebf71",
+    "name": "3D Design (Each Hand)",
+    "category": "Nails - Extras",
+    "price": "3000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "e6ccebae-39d4-4198-93b5-01f085093b39",
+    "name": "3D Petals",
+    "category": "Nails - Extras",
+    "price": "3000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "63a0dcfb-33ed-4584-beab-78e1a5d25d77",
+    "name": "Hand Drawn Art",
+    "category": "Nails - Extras",
+    "price": "3000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9100bdc6-fa0b-4d2a-93d8-49948bdaacc5",
+    "name": "Stones & Charms - Big",
+    "category": "Nails - Extras",
+    "price": "2000.00",
+    "duration": 15,
+    "max_duration": 30,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "70007331-f491-4c46-ad9a-70abaa879b12",
+    "name": "Stones & Charms - Small",
+    "category": "Nails - Extras",
+    "price": "1000.00",
+    "duration": 15,
+    "max_duration": 30,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "1c844299-0628-49bd-a318-9999d4ecbdfe",
+    "name": "Acrylic Overlay - Patterns/Petals",
+    "category": "Nails - Overlay",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "c478099c-f858-42fe-a29f-c2ba8c0ae8fd",
+    "name": "Acrylic Overlay - Short French Tip",
+    "category": "Nails - Overlay",
+    "price": "20000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d7e68245-c219-4646-ba04-fa6444a55e79",
+    "name": "Acrylic Overlay - Short Plain",
+    "category": "Nails - Overlay",
+    "price": "15000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "6cca8d3b-dd36-441f-be51-43b710860b37",
+    "name": "Gel Polish on Nails",
+    "category": "Nails - Stick On",
+    "price": "7000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "1befb3cb-c898-4c28-a6ab-8979d5729968",
+    "name": "Stick On - Chrome Short",
+    "category": "Nails - Stick On",
+    "price": "18000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "2aa8ee1c-8bcd-4794-a836-c48d71bae7f5",
+    "name": "Stick On - French Tip Long",
+    "category": "Nails - Stick On",
+    "price": "23000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "3fb52e29-9944-459b-82c2-ba8154f2a517",
+    "name": "Stick On - French Tip Short",
+    "category": "Nails - Stick On",
+    "price": "18000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d2ee7a8d-d236-4a92-b490-a12955479858",
+    "name": "Stick On - Plain Long",
+    "category": "Nails - Stick On",
+    "price": "20000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "0cf69e4c-f6e9-4f9a-98e1-bcd6d94161d9",
+    "name": "Stick On - Plain Short",
+    "category": "Nails - Stick On",
+    "price": "15000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "a26dad0f-0665-41c9-9f11-90ec20a457c4",
+    "name": "All Back Braids - Big",
+    "category": "Other Braids",
+    "price": "20000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8c4b91ef-0715-46a6-bc68-d1ade23aed2d",
+    "name": "All Back Braids - Big with Stitch",
+    "category": "Other Braids",
+    "price": "25000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "30fa6ae3-612a-4cf0-9ac2-68d3cd5f57d6",
+    "name": "All Back Braids - Medium",
+    "category": "Other Braids",
+    "price": "27000.00",
+    "duration": 150,
+    "max_duration": 180,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "46d615d0-c104-4596-9a26-cb1af80c910f",
+    "name": "All Back Braids - Small",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "f0d30dea-9782-4cf2-b17b-b285e18ae6a0",
+    "name": "Bald Braids",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "47b7f8c6-4b3e-49fe-984c-8a84f829212e",
+    "name": "Bantu Knots - Standard",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "5c200afb-ebbd-4687-8e5a-624461879f87",
+    "name": "Bantu Knots - With Pattern Base",
+    "category": "Other Braids",
+    "price": "45000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9d321f3d-a4e8-4d4b-96c0-36aa92a238d3",
+    "name": "Double Brush Braids",
+    "category": "Other Braids",
+    "price": "20000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8b278c7a-7391-4bbb-ae4d-06bd912b804d",
+    "name": "French curls with bohos",
+    "category": "Other Braids",
+    "price": "60000.00",
+    "duration": 360,
+    "max_duration": 420,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "2c5611b3-2f8d-4b64-9a0d-6bb2e0ad6678",
+    "name": "Fulani braid",
+    "category": "Other Braids",
+    "price": "40000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "095b4c73-f2ec-4aed-afc3-fb8a0b8639cd",
+    "name": "Ghana weaving shuku",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 210,
+    "max_duration": 270,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "93164802-0c2a-4fe3-befb-b27addf07ea5",
+    "name": "Jumbo Box Braids - Standard",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "9d2619cf-df83-4baf-8f25-7f9995f48e5c",
+    "name": "Jumbo Box Braids - With Pattern Base",
+    "category": "Other Braids",
+    "price": "40000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "0e8de036-c022-49f0-875c-a6d42107f8ad",
+    "name": "Kinky Braids - Long Length",
+    "category": "Other Braids",
+    "price": "40000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "dbdfc2c0-d390-4b4e-8426-963c3dcb773d",
+    "name": "Kinky Braids - Short Length",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "a819d197-6ff3-4ab3-8ffc-8957db18bfb4",
+    "name": "Layered French Curls",
+    "category": "Other Braids",
+    "price": "60000.00",
+    "duration": 360,
+    "max_duration": 420,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "83862309-6213-4898-a332-ef0ad658af2b",
+    "name": "Lemonade Braids",
+    "category": "Other Braids",
+    "price": "40000.00",
+    "duration": 300,
+    "max_duration": 360,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "ba2ffbcb-8faf-48bc-b167-6f03a096a338",
+    "name": "Mohawk braid",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "8b5e2b9b-ceab-4cf6-ad94-3d490c63a0cd",
+    "name": "Patewo Braids",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "1ce74e5f-f5f3-448b-9c54-033cb63df46a",
+    "name": "Patewo bun",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 210,
+    "max_duration": 270,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "eaebd648-e721-47ef-a017-bc397fa861c7",
+    "name": "Pop smoke braid",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "a4e214c9-ecb0-4e14-9243-da810b536ec6",
+    "name": "Short French Curls",
+    "category": "Other Braids",
+    "price": "45000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d4f55204-5a30-47a0-8d88-15fd53014c6e",
+    "name": "Stitches braid",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "13d830f6-4e17-4aae-82ae-c08bb87c5e4e",
+    "name": "Two Steps - Long Length",
+    "category": "Other Braids",
+    "price": "40000.00",
+    "duration": 240,
+    "max_duration": 300,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "c254b342-b339-4c69-9036-3195c5222976",
+    "name": "Two Steps - Short (Bra Length)",
+    "category": "Other Braids",
+    "price": "35000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "a812c2f1-5cb5-4b19-a9cf-54b0e9c1bf05",
+    "name": "Two Steps - Short (Shoulder Length)",
+    "category": "Other Braids",
+    "price": "30000.00",
+    "duration": 180,
+    "max_duration": 240,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "d200760a-e7db-4975-a931-1c7ee63b5547",
+    "name": "Pedicure - Acrylic Big Toes & Polish",
+    "category": "Pedicure",
+    "price": "8000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "6a82885f-af2d-4639-99b0-18a6b30cb15f",
+    "name": "Pedicure - Acrylic Toes (Plain/French)",
+    "category": "Pedicure",
+    "price": "15000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "8600e999-d75d-4940-8a99-ca9b91b60181",
+    "name": "Pedicure - Cat Eye",
+    "category": "Pedicure",
+    "price": "8000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "44721152-91f6-4585-9fbe-0ea9bbcd8bbf",
+    "name": "Pedicure - Chrome French Tip",
+    "category": "Pedicure",
+    "price": "15000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "206899c2-58e1-48b0-b4db-1e24e87ed20a",
+    "name": "Pedicure - Extra Design",
+    "category": "Pedicure",
+    "price": "1000.00",
+    "duration": 15,
+    "max_duration": 30,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "b8844e09-489e-4988-acf0-143e7d67634f",
+    "name": "Pedicure - Fixing All Toes & Polish",
+    "category": "Pedicure",
+    "price": "10000.00",
+    "duration": 60,
+    "max_duration": 75,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "bbfbeb8f-e3dd-4ff2-9f6a-65c41452e1e0",
+    "name": "Pedicure - Fixing Big Toes & Polish",
+    "category": "Pedicure",
+    "price": "7000.00",
+    "duration": 45,
+    "max_duration": 60,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "15113d7b-341a-458c-a7c4-ee5471ce3b82",
+    "name": "Pedicure - Gel Polish",
+    "category": "Pedicure",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "eb480ae4-3a87-468e-b004-e13733b7e609",
+    "name": "Pedicure - Soak Off",
+    "category": "Pedicure",
+    "price": "5000.00",
+    "duration": 30,
+    "max_duration": 45,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "40d16936-1eb8-437d-a75e-8b3fde584617",
+    "name": "Bun",
+    "category": "Ponytail",
+    "price": "20000.00",
+    "duration": 60,
+    "max_duration": 90,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "544e2cf6-ebed-43cb-9539-a31f36e3889d",
+    "name": "Pigtail",
+    "category": "Ponytail",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "bbf0601b-de4d-4705-afcb-ff66db2a1314",
+    "name": "Ponytail designs",
+    "category": "Ponytail",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": true
+  },
+  {
+    "id": "2540adf9-b520-43f4-bd84-a1314c26e7f6",
+    "name": "Ponytail with Extension",
+    "category": "Ponytail",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "91df6a2b-693e-4dc8-9ff7-954321e26e45",
+    "name": "Two Buns",
+    "category": "Ponytail",
+    "price": "25000.00",
+    "duration": 90,
+    "max_duration": 120,
+    "is_active": true,
+    "show_on_public": false
+  },
+  {
+    "id": "f210c399-1b1e-4de0-bc78-1fa81d8d96bb",
+    "name": "Two Ponytails",
+    "category": "Ponytail",
+    "price": "30000.00",
+    "duration": 120,
+    "max_duration": 150,
+    "is_active": true,
+    "show_on_public": false
+  }
+]
