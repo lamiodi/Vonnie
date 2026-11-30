@@ -3,6 +3,7 @@ import { query, getClient } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { validatePrice, validateDuration, validateStringLength, validateDurationRange } from '../utils/inputValidation.js';
+import { ensureMediaTypeColumn, resolveMediaType, syncServiceCover } from '../utils/serviceMedia.js';
 
 const router = express.Router();
 
@@ -40,20 +41,21 @@ async function syncServiceImages(serviceId, images, clientInstance = null) {
     }
 
     await db.query(
-      `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [serviceId, url.trim(), isNaN(ranking) ? i + 1 : ranking, caption, altText, isPrimary]
+      `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary, media_type)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [serviceId, url.trim(), isNaN(ranking) ? i + 1 : ranking, caption, altText, isPrimary, resolveMediaType(url, img.media_type)]
     );
   }
 
-  // Update primary image_url on services table
-  await db.query('UPDATE services SET image_url = $1 WHERE id = $2', [primaryImageUrl || null, serviceId]);
+  // Mirror the cover onto services.table; a clip never becomes the cover
+  await syncServiceCover(db, serviceId);
 }
 
 // Get all services with images
 router.get('/', authenticate, async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
              COALESCE(s.show_on_public, true) AS show_on_public,
@@ -67,6 +69,7 @@ router.get('/', authenticate, async (req, res) => {
                      'caption', si.caption,
                      'alt_text', si.alt_text,
                      'is_primary', si.is_primary,
+                     'media_type', COALESCE(si.media_type, 'image'),
                      'created_at', si.created_at
                    ) ORDER BY si.ranking ASC, si.created_at ASC
                  )
@@ -103,6 +106,7 @@ router.get('/', authenticate, async (req, res) => {
 router.get('/:id', authenticate, async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const { id } = req.params;
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
@@ -117,6 +121,7 @@ router.get('/:id', authenticate, async (req, res) => {
                      'caption', si.caption,
                      'alt_text', si.alt_text,
                      'is_primary', si.is_primary,
+                     'media_type', COALESCE(si.media_type, 'image'),
                      'created_at', si.created_at
                    ) ORDER BY si.ranking ASC, si.created_at ASC
                  )
@@ -145,6 +150,7 @@ router.get('/:id', authenticate, async (req, res) => {
 router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
     
     // Validate required fields
@@ -247,6 +253,7 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
 router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const { id } = req.params;
     const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
     
@@ -390,6 +397,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
 router.patch('/:id/public-visibility', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const { id } = req.params;
     const { show_on_public } = req.body;
 
@@ -424,6 +432,7 @@ router.patch('/:id/public-visibility', authenticate, authorize(['admin', 'manage
 router.get('/:id/images', authenticate, async (req, res) => {
   const { id } = req.params;
   try {
+    await ensureMediaTypeColumn();
     const result = await query(
       'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
       [id]
@@ -441,6 +450,7 @@ router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async 
   const { image_url, ranking, caption, alt_text, is_primary, images } = req.body;
 
   try {
+    await ensureMediaTypeColumn();
     const svcCheck = await query('SELECT id FROM services WHERE id = $1', [id]);
     if (svcCheck.rows.length === 0) {
       return res.status(404).json(notFoundResponse('Service', id));
@@ -452,9 +462,11 @@ router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async 
         const url = typeof item === 'string' ? item : item.image_url;
         if (!url) continue;
 
+        const mediaType = resolveMediaType(url, typeof item === 'string' ? undefined : item.media_type);
         const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM service_images WHERE service_id = $1', [id]);
         const nextRank = (item.ranking !== undefined && item.ranking !== null) ? parseInt(item.ranking, 10) : parseInt(maxRankRes.rows[0].max_rank, 10) + 1;
-        const isPrim = item.is_primary === true || (parseInt(maxRankRes.rows[0].max_rank, 10) === 0 && i === 0);
+        // A clip only becomes primary when the caller insists; the cover stays a photo
+        const isPrim = mediaType === 'image' && (item.is_primary === true || (parseInt(maxRankRes.rows[0].max_rank, 10) === 0 && i === 0));
 
         if (isPrim) {
           await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [id]);
@@ -462,9 +474,9 @@ router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async 
         }
 
         await query(
-          `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
-           VALUES ($1, $2, $3, $4, $5, $6)`,
-          [id, url, nextRank, item.caption || null, item.alt_text || null, isPrim]
+          `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary, media_type)
+           VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+          [id, url, nextRank, item.caption || null, item.alt_text || null, isPrim, mediaType]
         );
       }
     } else {
@@ -472,10 +484,11 @@ router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async 
         return res.status(400).json(errorResponse('Image URL is required', 'MISSING_IMAGE_URL', 400));
       }
 
+      const mediaType = resolveMediaType(image_url, req.body.media_type);
       const maxRankRes = await query('SELECT COALESCE(MAX(ranking), 0) AS max_rank FROM service_images WHERE service_id = $1', [id]);
       const currentMax = parseInt(maxRankRes.rows[0].max_rank, 10);
       const chosenRank = (ranking !== undefined && ranking !== null) ? parseInt(ranking, 10) : currentMax + 1;
-      const isPrim = is_primary === true || currentMax === 0 || chosenRank === 1;
+      const isPrim = mediaType === 'image' && (is_primary === true || currentMax === 0 || chosenRank === 1);
 
       if (isPrim) {
         await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [id]);
@@ -483,9 +496,9 @@ router.post('/:id/images', authenticate, authorize(['admin', 'manager']), async 
       }
 
       await query(
-        `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary)
-         VALUES ($1, $2, $3, $4, $5, $6)`,
-        [id, image_url.trim(), chosenRank, caption || null, alt_text || null, isPrim]
+        `INSERT INTO service_images (service_id, image_url, ranking, caption, alt_text, is_primary, media_type)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [id, image_url.trim(), chosenRank, caption || null, alt_text || null, isPrim, mediaType]
       );
     }
 
@@ -512,6 +525,7 @@ router.put('/:id/images/ranking', authenticate, authorize(['admin', 'manager']),
 
   const client = await getClient();
   try {
+    await ensureMediaTypeColumn();
     await client.query('BEGIN');
 
     for (const item of rankings) {
@@ -522,17 +536,8 @@ router.put('/:id/images/ranking', authenticate, authorize(['admin', 'manager']),
       );
     }
 
-    // Set image with ranking = 1 (or lowest) as primary and sync to services.image_url
-    const sorted = await client.query(
-      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
-      [id]
-    );
-
-    if (sorted.rows.length > 0) {
-      const topImage = sorted.rows[0];
-      await client.query('UPDATE service_images SET is_primary = (id = $1) WHERE service_id = $2', [topImage.id, id]);
-      await client.query('UPDATE services SET image_url = $1 WHERE id = $2', [topImage.image_url, id]);
-    }
+    // Rank #1 photo becomes the cover and is mirrored to services.image_url
+    await syncServiceCover(client, id);
 
     await client.query('COMMIT');
 
@@ -554,9 +559,10 @@ router.put('/:id/images/ranking', authenticate, authorize(['admin', 'manager']),
 // Update a single service image (ranking, caption, alt_text, is_primary, etc.)
 router.put('/images/:imageId', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   const { imageId } = req.params;
-  const { ranking, caption, alt_text, is_primary, image_url } = req.body;
+  const { ranking, caption, alt_text, is_primary, image_url, media_type } = req.body;
 
   try {
+    await ensureMediaTypeColumn();
     const existing = await query('SELECT * FROM service_images WHERE id = $1', [imageId]);
     if (existing.rows.length === 0) {
       return res.status(404).json(notFoundResponse('Service Image', imageId));
@@ -567,20 +573,24 @@ router.put('/images/:imageId', authenticate, authorize(['admin', 'manager']), as
     const newCaption = caption !== undefined ? caption : current.caption;
     const newAltText = alt_text !== undefined ? alt_text : current.alt_text;
     const newUrl = image_url !== undefined ? image_url : current.image_url;
+    const newType = resolveMediaType(newUrl, media_type !== undefined ? media_type : current.media_type);
     const newIsPrimary = is_primary !== undefined ? is_primary : current.is_primary;
 
-    if (newIsPrimary) {
+
+    if (newIsPrimary && newType === 'image') {
       await query('UPDATE service_images SET is_primary = false WHERE service_id = $1', [current.service_id]);
       await query('UPDATE services SET image_url = $1 WHERE id = $2', [newUrl, current.service_id]);
     }
 
     const result = await query(
-      `UPDATE service_images 
-       SET ranking = $1, caption = $2, alt_text = $3, image_url = $4, is_primary = $5, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $6
+      `UPDATE service_images
+       SET ranking = $1, caption = $2, alt_text = $3, image_url = $4, is_primary = $5, media_type = $6, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $7
        RETURNING *`,
-      [newRank, newCaption, newAltText, newUrl, newIsPrimary, imageId]
+      [newRank, newCaption, newAltText, newUrl, newIsPrimary, newType, imageId]
     );
+
+    await syncServiceCover({ query }, current.service_id);
 
     res.json(successResponse(result.rows[0], 'Service image updated successfully'));
   } catch (error) {
@@ -594,6 +604,7 @@ router.delete('/images/:imageId', authenticate, authorize(['admin', 'manager']),
   const { imageId } = req.params;
 
   try {
+    await ensureMediaTypeColumn();
     const existing = await query('SELECT * FROM service_images WHERE id = $1', [imageId]);
     if (existing.rows.length === 0) {
       return res.status(404).json(notFoundResponse('Service Image', imageId));
@@ -602,19 +613,13 @@ router.delete('/images/:imageId', authenticate, authorize(['admin', 'manager']),
     const img = existing.rows[0];
     await query('DELETE FROM service_images WHERE id = $1', [imageId]);
 
-    // If deleted image was primary, make the next lowest ranked image primary
+    // The next photo in line takes over as cover (nothing does if only clips remain)
+    await syncServiceCover({ query }, img.service_id);
+
     const remaining = await query(
       'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
       [img.service_id]
     );
-
-    if (remaining.rows.length > 0) {
-      const newTop = remaining.rows[0];
-      await query('UPDATE service_images SET is_primary = (id = $1) WHERE service_id = $2', [newTop.id, img.service_id]);
-      await query('UPDATE services SET image_url = $1 WHERE id = $2', [newTop.image_url, img.service_id]);
-    } else {
-      await query('UPDATE services SET image_url = NULL WHERE id = $1', [img.service_id]);
-    }
 
     res.json(successResponse({ deletedId: imageId, remaining: remaining.rows }, 'Service image deleted successfully'));
   } catch (error) {

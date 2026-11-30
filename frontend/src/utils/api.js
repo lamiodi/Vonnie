@@ -244,6 +244,43 @@ export async function apiUpload(endpoint, file, additionalData = {}) {
 
 
 /**
+ * True for video files (picked up by the service gallery so clips can be added)
+ */
+export const isVideoFile = (file) => Boolean(file && String(file.type || '').toLowerCase().startsWith('video/'));
+
+const VIDEO_URL = /\.(mp4|m4v|mov|webm|ogv)([?#].*)?$/i;
+
+/**
+ * Whether a gallery item is a video. Trusts media_type when the server sends
+ * it, otherwise falls back to the file extension.
+ */
+export const getMediaKind = (item) => {
+  if (!item) return 'image';
+  if (item.media_type === 'video' || item.media_type === 'image') return item.media_type;
+  return VIDEO_URL.test(String(item.image_url || item.url || '')) ? 'video' : 'image';
+};
+
+/**
+ * Video upload helper. Goes straight to the axios instance instead of the
+ * retrying request helper: a slow clip must never be re-sent from scratch.
+ * @param {File} file - Video file
+ * @param {Function} onUploadProgress - Optional progress callback ({ loaded, total })
+ * @returns {Promise} API response with the uploaded file url in data
+ */
+export async function apiUploadVideo(file, { onUploadProgress } = {}) {
+  const formData = new FormData();
+  formData.append('video', file);
+
+  const response = await api.post(API_ENDPOINTS.UPLOAD_VIDEO, formData, {
+    timeout: 10 * 60 * 1000,
+    headers: { 'Content-Type': 'multipart/form-data' },
+    onUploadProgress
+  });
+
+  return response?.data ?? response;
+}
+
+/**
  * Batch API request helper
  * @param {Array} requests - Array of request configurations
  * @returns {Promise} Array of responses
@@ -293,6 +330,7 @@ export const API_ENDPOINTS = {
   // Upload
   UPLOAD_IMAGE: '/upload/image',
   UPLOAD_IMAGES: '/upload/images',
+  UPLOAD_VIDEO: '/upload/video',
 
   // Inventory
   INVENTORY: '/inventory',

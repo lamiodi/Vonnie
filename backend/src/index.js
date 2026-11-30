@@ -113,8 +113,12 @@ app.use('/api/webhooks/ecommerce', ecommerceWebhooks);
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 
-// Serve static uploads
-app.use('/uploads', express.static(path.resolve(__dirname, '../uploads')));
+// Serve static uploads. File names are unique per upload, so browsers and video
+// range requests can cache them for good
+app.use('/uploads', express.static(path.resolve(__dirname, '../uploads'), {
+  maxAge: '30d',
+  immutable: true
+}));
 
 // Routes
 app.use('/api/public', publicRoutes);

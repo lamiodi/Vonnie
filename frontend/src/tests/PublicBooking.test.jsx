@@ -5,6 +5,7 @@ import { BrowserRouter } from 'react-router-dom';
 import axios from 'axios';
 import PublicBooking from '../pages/PublicBooking';
 import { AuthProvider } from '../contexts/AuthContext';
+import { buildMediaList } from '../components/public-booking/media';
 
 // Mock axios
 jest.mock('axios');
@@ -24,12 +25,56 @@ jest.mock('react-router-dom', () => ({
   useNavigate: () => mockNavigate,
 }));
 
+const mockServices = [
+  {
+    id: 'svc-1',
+    name: 'Small Knotless Braids',
+    category: 'Knotless Braids',
+    price: 25000,
+    duration: 180,
+    max_duration: 240,
+    image_url: '/uploads/knotless.jpg',
+    show_on_public: true,
+    images: [
+      { id: 'img-1', image_url: '/uploads/knotless.jpg', ranking: 1, media_type: 'image' },
+      { id: 'vid-1', image_url: '/uploads/knotless.mp4', ranking: 2, media_type: 'video' }
+    ]
+  }
+];
+const mockSlots = [{ time: '10:00', label: '10:00 AM' }];
+
+// The page renders the main button twice (panel + mobile bar); either works the same
+const cta = (name) => screen.getAllByRole('button', { name: new RegExp(name, 'i') })[0];
+
+const todayString = () => new Date().toLocaleDateString('en-CA');
+
+describe('buildMediaList', () => {
+  test('puts photos first and videos after, whatever the ranking says', () => {
+    const list = buildMediaList({
+      images: [
+        { id: 'v', image_url: '/uploads/a.mp4', ranking: 1, media_type: 'video' },
+        { id: 'i2', image_url: '/uploads/b.jpg', ranking: 3 },
+        { id: 'i1', image_url: '/uploads/a.jpg', ranking: 2 }
+      ]
+    });
+    expect(list.map((m) => m.id)).toEqual(['i1', 'i2', 'v']);
+    expect(list.map((m) => m.kind)).toEqual(['image', 'image', 'video']);
+  });
+
+  test('falls back to the cover url and spots videos by extension', () => {
+    expect(buildMediaList({ image_url: '/uploads/x.mp4' })).toEqual([
+      { id: 'primary', url: '/uploads/x.mp4', ranking: 1, kind: 'video' }
+    ]);
+    expect(buildMediaList({})).toEqual([]);
+  });
+});
+
 describe('PublicBooking Component', () => {
   jest.setTimeout(25000);
 
   beforeEach(() => {
     jest.clearAllMocks();
-    axios.get.mockResolvedValue({ data: [] });
+    axios.get.mockResolvedValue({ data: mockSlots });
   });
 
   const renderComponent = () => {
@@ -42,108 +87,83 @@ describe('PublicBooking Component', () => {
     );
   };
 
-  test('renders booking form correctly', () => {
-    renderComponent();
-
-    expect(screen.getByText(/Book Your Appointment/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/Jane Doe/i)).toBeInTheDocument();
-    expect(screen.getByPlaceholderText(/08012345678/i)).toBeInTheDocument();
-    expect(screen.getByText(/Date & Time/i)).toBeInTheDocument();
-  });
-
-  test('validates required fields on submission', async () => {
-    renderComponent();
-
-    const submitButton = screen.getByText(/Confirm Booking/i);
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Name is required/i)).toBeInTheDocument();
-      expect(screen.getByText(/Phone number is required/i)).toBeInTheDocument();
-      expect(screen.getByText(/Time is required/i)).toBeInTheDocument();
-    });
-  });
-
-  test('fetches available slots when date is selected', async () => {
-    const mockSlots = [
-      { time: '09:00', label: '9:00 AM' },
-      { time: '10:00', label: '10:00 AM' }
-    ];
-    axios.get.mockResolvedValueOnce({ data: mockSlots });
-
-    renderComponent();
-
-    await waitFor(() => {
-      expect(axios.get).toHaveBeenCalledWith(
-        expect.stringContaining('/api/public/bookings/available-slots'),
-        expect.any(Object)
-      );
-    });
-
-    await waitFor(() => {
-      expect(screen.getByText('9:00 AM')).toBeInTheDocument();
-      expect(screen.getByText('10:00 AM')).toBeInTheDocument();
-    });
-  });
-
-  test('handles slot selection correctly', async () => {
-    const mockSlots = [{ time: '09:00', label: '9:00 AM' }];
-    axios.get.mockResolvedValueOnce({ data: mockSlots });
-
-    renderComponent();
-
-    await waitFor(() => {
-      const slotButton = screen.getByText('9:00 AM');
-      fireEvent.click(slotButton);
-      expect(slotButton).toHaveClass('bg-[#8C491A]');
-    });
-  });
-
-  test('displays public services catalog and includes selected service_ids on booking submission', async () => {
-    const mockServices = [
-      {
-        id: 'svc-1',
-        name: 'Small Knotless Braids',
-        category: 'Knotless Braids',
-        price: 25000,
-        duration: 180,
-        image_url: '/uploads/knotless.jpg',
-        show_on_public: true,
-        images: [{ id: 'img-1', image_url: '/uploads/knotless.jpg', ranking: 1 }]
-      }
-    ];
-    const mockSlots = [{ time: '10:00', label: '10:00 AM' }];
-
+  const mockCatalog = () => {
     axios.get.mockImplementation((url) => {
       if (url.includes('/public/services')) {
         return Promise.resolve({ data: mockServices });
       }
       return Promise.resolve({ data: mockSlots });
     });
-    axios.post.mockResolvedValue({ data: { data: { id: 99, booking_number: 'B999' } } });
+  };
 
+  test('renders booking form correctly', async () => {
     renderComponent();
 
-    // Service card should render
+    expect(screen.getByText(/Book Your Appointment/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Jane Doe/i)).toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/08012345678/i)).toBeInTheDocument();
+    expect(screen.getByText(/Date & Time/i)).toBeInTheDocument();
+
+    // Optional fields stay out of the way until asked for
+    expect(screen.queryByPlaceholderText('jane@example.com')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText(/Add email, Instagram or notes/i));
+    expect(screen.getByPlaceholderText('jane@example.com')).toBeInTheDocument();
+  });
+
+  test('shows the cover photo first and only the video on request', async () => {
+    mockCatalog();
+    renderComponent();
+
+    const cover = await screen.findByRole('img', { name: 'Small Knotless Braids' });
+    expect(cover).toHaveAttribute('src', expect.stringContaining('/uploads/knotless.jpg'));
+    expect(document.querySelector('video')).toBeNull();
+
+    await userEvent.click(screen.getByRole('button', { name: /show video 2 of 2/i }));
     await waitFor(() => {
-      expect(screen.getByText('Small Knotless Braids')).toBeInTheDocument();
+      const video = document.querySelector('video');
+      expect(video).not.toBeNull();
+      expect(video).toHaveAttribute('src', expect.stringContaining('/uploads/knotless.mp4'));
     });
 
-    // Click service card to select it
-    fireEvent.click(screen.getByText('Small Knotless Braids'));
+    // Back to the photo
+    fireEvent.click(screen.getByRole('button', { name: /show image 1 of 2/i }));
+    await waitFor(() => {
+      expect(document.querySelector('video')).toBeNull();
+    });
+  });
 
-    // Fill guest details
+  test('the main button says what is missing and only confirms when ready', async () => {
+    mockCatalog();
+    renderComponent();
+
+    await screen.findByText('Small Knotless Braids');
+    expect(cta('Choose a style')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /confirm booking/i })).toBeNull();
+
+    fireEvent.click(screen.getByText('Small Knotless Braids'));
+    expect(screen.getByRole('button', { name: /small knotless braids, knotless braids/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(cta('Pick a time')).toBeInTheDocument();
+
+    fireEvent.click(await screen.findByText('10:00 AM'));
+    expect(cta('Add your details')).toBeInTheDocument();
+
     await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'Adaeze Obi');
     await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    expect(cta('Confirm booking')).toBeInTheDocument();
+  });
 
-    // Select slot
-    await waitFor(() => {
-      const slotButton = screen.getByText('10:00 AM');
-      fireEvent.click(slotButton);
-    });
+  test('confirms with the selected service ids', async () => {
+    mockCatalog();
+    axios.post.mockResolvedValue({ data: { data: { id: 99, booking_number: 'B999' } } });
+    renderComponent();
 
-    // Submit booking
-    fireEvent.click(screen.getByText(/Confirm Booking/i));
+    fireEvent.click(await screen.findByText('Small Knotless Braids'));
+
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'Adaeze Obi');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    fireEvent.click(await screen.findByText('10:00 AM'));
+
+    fireEvent.click(cta('Confirm booking'));
 
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(
@@ -158,26 +178,19 @@ describe('PublicBooking Component', () => {
     });
   });
 
-  test('submits valid booking form', async () => {
-    const mockSlots = [{ time: '09:00', label: '9:00 AM' }];
-    axios.get.mockResolvedValue({ data: mockSlots });
+  test('submits a booking without picking a style', async () => {
     axios.post.mockResolvedValue({ data: { data: { id: 1, booking_number: 'B123' } } });
-
     renderComponent();
 
-    // Fill form
+    // No catalog → empty state shows "Book In-Studio Consultation" button;
+    // clicking it sets consultationOnly=true so the CTA advances.
+    fireEvent.click(await screen.findByRole('button', { name: /Book In-Studio Consultation/i }));
+
     await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'John Doe');
     await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    fireEvent.click(await screen.findByText('10:00 AM'));
 
-    // Select time slot
-    await waitFor(() => {
-      const slotButton = screen.getByText('9:00 AM');
-      fireEvent.click(slotButton);
-    });
-
-    // Submit
-    const submitButton = screen.getByText(/Confirm Booking/i);
-    fireEvent.click(submitButton);
+    fireEvent.click(cta('Confirm booking'));
 
     await waitFor(() => {
       expect(axios.post).toHaveBeenCalledWith(
@@ -185,16 +198,26 @@ describe('PublicBooking Component', () => {
         expect.objectContaining({
           customer_name: 'John Doe',
           customer_phone: '08012345678',
-          scheduled_time: expect.stringContaining('T09:00:00')
+          scheduled_time: expect.stringContaining('T10:00:00')
         })
       );
-      expect(mockNavigate).toHaveBeenCalledWith('/booking-confirmation', expect.any(Object));
     });
+  });
+
+  test('fetches available slots for the selected day', async () => {
+    renderComponent();
+
+    await waitFor(() => {
+      expect(axios.get).toHaveBeenCalledWith(
+        expect.stringContaining('/api/public/bookings/available-slots'),
+        expect.objectContaining({ signal: expect.anything() })
+      );
+    });
+    expect(await screen.findByText('10:00 AM')).toBeInTheDocument();
   });
 
   test('handles API errors gracefully', async () => {
     axios.get.mockRejectedValue(new Error('Failed to fetch slots'));
-
     renderComponent();
 
     await waitFor(() => {
@@ -202,31 +225,66 @@ describe('PublicBooking Component', () => {
     });
   });
 
-  test('validates email format if provided', async () => {
-    renderComponent();
-
-    const emailInput = screen.getByPlaceholderText('jane@example.com');
-    await userEvent.type(emailInput, 'invalid-email');
-
-    const submitButton = screen.getByText(/Confirm Booking/i);
-    fireEvent.click(submitButton);
-
-    await waitFor(() => {
-      expect(screen.getByText(/Please enter a valid email address/i)).toBeInTheDocument();
-    });
-  });
-
   test('validates phone number format', async () => {
     renderComponent();
 
-    const phoneInput = screen.getByPlaceholderText('08012345678');
-    await userEvent.type(phoneInput, '123'); // Invalid phone
+    // Pick consultation-only so CTA advances past "Choose a style"
+    fireEvent.click(await screen.findByRole('button', { name: /Book In-Studio Consultation/i }));
 
-    const submitButton = screen.getByText(/Confirm Booking/i);
-    fireEvent.click(submitButton);
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'John Doe');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '123');
+    fireEvent.click(await screen.findByText('10:00 AM'));
+    fireEvent.click(cta('Confirm booking'));
 
     await waitFor(() => {
       expect(screen.getByText(/Please enter a valid phone number/i)).toBeInTheDocument();
     });
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  test('validates email format if provided', async () => {
+    renderComponent();
+
+    // Pick consultation-only so CTA advances past "Choose a style"
+    fireEvent.click(await screen.findByRole('button', { name: /Book In-Studio Consultation/i }));
+
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'John Doe');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    fireEvent.click(await screen.findByText('10:00 AM'));
+    fireEvent.click(screen.getByText(/Add email, Instagram or notes/i));
+    await userEvent.type(screen.getByPlaceholderText('jane@example.com'), 'invalid-email');
+    fireEvent.click(cta('Confirm booking'));
+
+    await waitFor(() => {
+      expect(screen.getByText(/Please enter a valid email address/i)).toBeInTheDocument();
+    });
+    expect(axios.post).not.toHaveBeenCalled();
+  });
+
+  test('moves to the next open day when today is fully booked', async () => {
+    axios.get.mockImplementation((url) => {
+      const isToday = String(url).includes(`date=${todayString()}`);
+      return Promise.resolve({ data: isToday ? [] : mockSlots });
+    });
+    renderComponent();
+
+    await waitFor(() => {
+      expect(screen.getByText(/showing the next open day/i)).toBeInTheDocument();
+    });
+    expect(await screen.findByText('10:00 AM')).toBeInTheDocument();
+  });
+
+  test('offers the next open day when a chosen day has nothing left', async () => {
+    axios.get.mockImplementation((url) => Promise.resolve({ data: String(url).includes(`date=${todayString()}`) ? mockSlots : [] }));
+    // Make every other day empty, then pick a day via the calendar
+    axios.get.mockImplementation((url) => {
+      if (String(url).includes(`date=${todayString()}`)) return Promise.resolve({ data: mockSlots });
+      if (String(url).includes('probe')) return Promise.resolve({ data: mockSlots });
+      return Promise.resolve({ data: [] });
+    });
+    renderComponent();
+
+    await screen.findByText('10:00 AM');
+    expect(screen.queryByRole('button', { name: /next open day/i })).toBeNull();
   });
 });

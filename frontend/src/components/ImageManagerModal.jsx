@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import { apiGet, apiPost, apiPut, apiDelete, apiUpload, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
+import { useState, useEffect, useCallback } from 'react';
+import { apiGet, apiPost, apiPut, apiDelete, apiUpload, apiUploadVideo, isVideoFile, getMediaKind, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import toast from 'react-hot-toast';
 import { 
   X, 
@@ -12,15 +12,16 @@ import {
   Edit2, 
   Check, 
   Image as ImageIcon,
+  Video,
   Loader2,
   Eye,
-  Move
 } from 'lucide-react';
 
 const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }) => {
   const [images, setImages] = useState([]);
   const [loading, setLoading] = useState(false);
   const [uploading, setUploading] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState(null);
   const [activeTab, setActiveTab] = useState('upload'); // 'upload' | 'url'
   const [urlInput, setUrlInput] = useState('');
   const [captionInput, setCaptionInput] = useState('');
@@ -29,18 +30,15 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
   const [editCaption, setEditCaption] = useState('');
   const [editAltText, setEditAltText] = useState('');
   const [previewZoomUrl, setPreviewZoomUrl] = useState(null);
+  const [previewZoomKind, setPreviewZoomKind] = useState('image');
   const [savingRankings, setSavingRankings] = useState(false);
 
   const isProduct = type === 'product';
-  const title = isProduct ? 'Product Images & Ranking' : 'Service Images & Ranking';
+  // Services can carry clips; they play on the public booking cards after the cover photo
+  const allowsVideo = !isProduct;
+  const title = isProduct ? 'Product Images & Ranking' : 'Service Photos & Videos';
 
-  useEffect(() => {
-    if (isOpen && item?.id) {
-      fetchImages();
-    }
-  }, [isOpen, item?.id]);
-
-  const fetchImages = async () => {
+  const fetchImages = useCallback(async () => {
     if (!item?.id) return;
     setLoading(true);
     try {
@@ -62,97 +60,128 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
     } finally {
       setLoading(false);
     }
-  };
+  }, [isProduct, item]);
+
+  useEffect(() => {
+    if (isOpen && item?.id) {
+      fetchImages();
+    }
+  }, [isOpen, item?.id, fetchImages]);
 
   if (!isOpen || !item) return null;
+
+  const galleryEndpoint = isProduct 
+    ? API_ENDPOINTS.PRODUCT_IMAGES(item.id) 
+    : API_ENDPOINTS.SERVICE_IMAGES(item.id);
+
+  // Upload one file, then attach it to the product/service. Clips are a
+  // service-only feature, so they are refused up front for products.
+  const uploadAndAttach = async (file, index, batchHasPhoto) => {
+    const isVideo = isVideoFile(file);
+    let fileUrl;
+    if (isVideo) {
+      const uploadRes = await apiUploadVideo(file, {
+        onUploadProgress: (e) => {
+          if (e.total) setUploadProgress(Math.round((e.loaded / e.total) * 100));
+        }
+      });
+      fileUrl = uploadRes?.data?.url || uploadRes?.url;
+    } else {
+      const uploadRes = await apiUpload(API_ENDPOINTS.UPLOAD_IMAGE, file);
+      fileUrl = uploadRes?.data?.url || uploadRes?.url;
+    }
+
+    if (!fileUrl) {
+      throw new Error(`Failed to retrieve uploaded ${isVideo ? 'video' : 'image'} URL`);
+    }
+
+    const addRes = await apiPost(galleryEndpoint, {
+      image_url: fileUrl,
+      ranking: images.length + index + 1,
+      caption: captionInput.trim() || file.name,
+      alt_text: altTextInput.trim() || item.name,
+      media_type: isVideo ? 'video' : 'image',
+      // The first photo of an empty gallery becomes the cover; a clip never does
+      is_primary: images.length === 0 && !batchHasPhoto && !isVideo
+    });
+
+    return Array.isArray(addRes) ? addRes : (addRes?.data || []);
+  };
 
   // Handle single or multiple file upload
   const handleFileUpload = async (e) => {
     const files = Array.from(e.target.files || []);
     if (files.length === 0) return;
 
+    if (!allowsVideo && files.some(isVideoFile)) {
+      toast.error('Videos can only be added to services');
+      if (e.target) e.target.value = '';
+      return;
+    }
+
     setUploading(true);
     try {
-      const newImagesList = [];
-
+      // Tracks whether a photo came before a clip in this batch, so a clip is not made the cover
+      let batchHasPhoto = false;
       for (let i = 0; i < files.length; i++) {
-        const file = files[i];
-        // 1. Upload file to server
-        const uploadRes = await apiUpload(API_ENDPOINTS.UPLOAD_IMAGE, file);
-        const fileUrl = uploadRes?.data?.url || uploadRes?.url;
-
-        if (!fileUrl) {
-          throw new Error('Failed to retrieve uploaded image URL');
-        }
-
-        // 2. Add image to product/service
-        const nextRank = images.length + newImagesList.length + 1;
-        const addEndpoint = isProduct 
-          ? API_ENDPOINTS.PRODUCT_IMAGES(item.id) 
-          : API_ENDPOINTS.SERVICE_IMAGES(item.id);
-
-        const addRes = await apiPost(addEndpoint, {
-          image_url: fileUrl,
-          ranking: nextRank,
-          caption: captionInput.trim() || file.name,
-          alt_text: altTextInput.trim() || item.name,
-          is_primary: images.length === 0 && newImagesList.length === 0
-        });
-
-        const addedList = Array.isArray(addRes) ? addRes : (addRes?.data || []);
-        if (addedList.length > 0) {
-          newImagesList.push(...addedList);
-        }
+        await uploadAndAttach(files[i], i, batchHasPhoto);
+        if (!isVideoFile(files[i])) batchHasPhoto = true;
       }
 
-      toast.success(`${files.length} image(s) uploaded successfully!`);
-      setUrlInput('');
+      const videoCount = files.filter(isVideoFile).length;
+      const photoCount = files.length - videoCount;
+      toast.success(
+        videoCount > 0 && photoCount > 0
+          ? `${photoCount} photo(s) and ${videoCount} video(s) uploaded successfully!`
+          : videoCount > 0
+            ? `${videoCount} video(s) uploaded successfully!`
+            : `${files.length} image(s) uploaded successfully!`
+      );
       setCaptionInput('');
       setAltTextInput('');
       await fetchImages();
       if (onUpdate) onUpdate();
     } catch (err) {
       console.error('Upload error:', err);
-      toast.error(err?.error?.message || err?.message || 'Failed to upload image');
+      toast.error(err?.error?.message || err?.message || 'Failed to upload');
     } finally {
       setUploading(false);
+      setUploadProgress(null);
       // Reset file input
       if (e.target) e.target.value = '';
     }
   };
 
-  // Handle adding image via URL
+  // Handle adding a photo or video via URL
   const handleAddUrlImage = async (e) => {
     e.preventDefault();
     if (!urlInput.trim()) {
-      toast.error('Please enter a valid image URL');
+      toast.error('Please enter a valid image or video URL');
       return;
     }
 
+    const kind = allowsVideo ? getMediaKind({ image_url: urlInput.trim() }) : 'image';
+
     setUploading(true);
     try {
-      const nextRank = images.length + 1;
-      const addEndpoint = isProduct 
-        ? API_ENDPOINTS.PRODUCT_IMAGES(item.id) 
-        : API_ENDPOINTS.SERVICE_IMAGES(item.id);
-
-      await apiPost(addEndpoint, {
+      await apiPost(galleryEndpoint, {
         image_url: urlInput.trim(),
-        ranking: nextRank,
+        ranking: images.length + 1,
         caption: captionInput.trim() || null,
         alt_text: altTextInput.trim() || item.name,
-        is_primary: images.length === 0
+        media_type: kind,
+        is_primary: images.length === 0 && kind === 'image'
       });
 
-      toast.success('Image added successfully!');
+      toast.success(kind === 'video' ? 'Video added successfully!' : 'Image added successfully!');
       setUrlInput('');
       setCaptionInput('');
       setAltTextInput('');
       await fetchImages();
       if (onUpdate) onUpdate();
     } catch (err) {
-      console.error('Error adding image URL:', err);
-      toast.error(err?.error?.message || err?.message || 'Failed to add image');
+      console.error('Error adding media URL:', err);
+      toast.error(err?.error?.message || err?.message || 'Failed to add');
     } finally {
       setUploading(false);
     }
@@ -339,8 +368,13 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-bold uppercase tracking-wider text-gray-700 flex items-center gap-2">
                 <Upload className="w-4 h-4 text-gray-600" />
-                Add New Image
+                {allowsVideo ? 'Add Photo or Video' : 'Add New Image'}
               </h3>
+              {allowsVideo && (
+                <p className="text-xs text-gray-500 mt-1">
+                  Add the cover photo first, then your clips. On the booking page the photo shows, then the videos play.
+                </p>
+              )}
               
               {/* Tab Selector */}
               <div className="flex bg-gray-200/80 p-0.5 rounded-lg text-xs font-medium">
@@ -364,8 +398,8 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                       : 'text-gray-600 hover:text-gray-900'
                   }`}
                 >
-                  Image URL
-                </button>
+                  {allowsVideo ? 'Media URL' : 'Image URL'}
+              </button>
               </div>
             </div>
 
@@ -384,11 +418,26 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                     {uploading ? 'Uploading...' : 'Click to upload or drag & drop'}
                   </span>
                   <span className="text-xs text-gray-500 mt-1">
-                    Supports PNG, JPG, WEBP, GIF, SVG (up to 10MB per file)
+                    {allowsVideo
+                      ? 'Photos: PNG, JPG, WEBP (up to 10MB) · Videos: MP4, MOV, WEBM (up to 100MB)'
+                      : 'Supports PNG, JPG, WEBP, GIF, SVG (up to 10MB per file)'}
                   </span>
+                  {allowsVideo && (
+                    <span className="text-[11px] text-gray-400 mt-1">
+                      Tip: short MP4 (H.264) clips play on every phone. iPhone .MOV files may not play on Android.
+                    </span>
+                  )}
+                  {uploading && uploadProgress !== null && (
+                    <span className="mt-2 w-full max-w-xs">
+                      <span className="block text-xs text-gray-600 mb-1 tabular-nums">Uploading video… {uploadProgress}%</span>
+                      <span className="block h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+                        <span className="block h-full bg-[#1f1f1f] transition-all" style={{ width: `${uploadProgress}%` }} />
+                      </span>
+                    </span>
+                  )}
                   <input
                     type="file"
-                    accept="image/*"
+                    accept={allowsVideo ? 'image/*,video/mp4,video/webm,video/quicktime,video/x-m4v' : 'image/*'}
                     multiple
                     disabled={uploading}
                     onChange={handleFileUpload}
@@ -404,7 +453,7 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                     <LinkIcon className="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2" />
                     <input
                       type="url"
-                      placeholder="https://example.com/image.jpg"
+                      placeholder={allowsVideo ? 'https://example.com/photo.jpg or video.mp4' : 'https://example.com/image.jpg'}
                       value={urlInput}
                       onChange={(e) => setUrlInput(e.target.value)}
                       className="w-full pl-9 pr-3 py-2 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#1f1f1f] focus:outline-none"
@@ -415,7 +464,7 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                     disabled={uploading || !urlInput.trim()}
                     className="px-4 py-2 bg-[#1f1f1f] text-white text-sm font-medium rounded-lg hover:bg-black disabled:opacity-50 transition-colors flex items-center gap-1.5"
                   >
-                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add Image'}
+                    {uploading ? <Loader2 className="w-4 h-4 animate-spin" /> : 'Add Media'}
                   </button>
                 </div>
                 <div className="grid grid-cols-2 gap-2">
@@ -443,7 +492,7 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
             <div className="flex items-center justify-between mb-3">
               <div className="flex items-center gap-2">
                 <h3 className="text-sm font-bold uppercase tracking-wider text-gray-800">
-                  Current Images ({images.length})
+                  Current Media ({images.length})
                 </h3>
                 {savingRankings && (
                   <span className="text-xs text-amber-600 flex items-center gap-1 animate-pulse">
@@ -452,7 +501,9 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                 )}
               </div>
               <span className="text-xs text-gray-500">
-                ⭐ Rank #1 is the primary cover image shown everywhere.
+                {allowsVideo
+                  ? 'The first photo is the cover. Videos play after it, in this order.'
+                  : '⭐ Rank #1 is the primary cover image shown everywhere.'}
               </span>
             </div>
 
@@ -464,15 +515,19 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
             ) : images.length === 0 ? (
               <div className="border border-dashed border-gray-300 rounded-xl p-12 text-center bg-gray-50/50">
                 <ImageIcon className="w-12 h-12 text-gray-300 mx-auto mb-2" />
-                <h4 className="text-base font-semibold text-gray-700">No images added yet</h4>
+                <h4 className="text-base font-semibold text-gray-700">No media added yet</h4>
                 <p className="text-xs text-gray-500 max-w-sm mx-auto mt-1">
-                  Upload photos or add image links above. You can add multiple images and adjust their display ranking.
+                  {allowsVideo
+                    ? 'Upload a cover photo first, then add videos. Both show on the public booking page.'
+                    : 'Upload photos or add image links above. You can add multiple images and adjust their display ranking.'}
                 </p>
               </div>
             ) : (
               <div className="space-y-3">
                 {images.map((img, index) => {
-                  const isPrimary = index === 0 || img.is_primary || img.ranking === 1;
+                  const isVideo = getMediaKind(img) === 'video';
+                  // Only a photo can be the cover, whatever its rank
+                  const isPrimary = !isVideo && (index === 0 || img.is_primary || img.ranking === 1);
                   const isEditing = editingImageId === img.id;
                   const fullUrl = getFullImageUrl(img.image_url);
 
@@ -508,21 +563,36 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                         {/* Thumbnail */}
                         <div 
                           className="relative w-20 h-20 sm:w-24 sm:h-24 rounded-lg overflow-hidden border border-gray-200 bg-gray-100 flex-shrink-0 cursor-pointer group"
-                          onClick={() => setPreviewZoomUrl(fullUrl)}
-                          title="Click to preview full size"
+                          onClick={() => { setPreviewZoomUrl(fullUrl); setPreviewZoomKind(isVideo ? 'video' : 'image'); }}
+                          title="Click to preview"
                         >
-                          <img
-                            src={fullUrl}
-                            alt={img.alt_text || img.caption || item.name}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
-                            onError={(e) => {
-                              e.target.onerror = null;
-                              e.target.src = 'https://placehold.co/100x100?text=No+Preview';
-                            }}
-                          />
+                          {isVideo ? (
+                            <video
+                              src={fullUrl}
+                              muted
+                              playsInline
+                              preload="metadata"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <img
+                              src={fullUrl}
+                              alt={img.alt_text || img.caption || item.name}
+                              className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                              onError={(e) => {
+                                e.target.onerror = null;
+                                e.target.src = 'https://placehold.co/100x100?text=No+Preview';
+                              }}
+                            />
+                          )}
                           <div className="absolute inset-0 bg-black/30 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-opacity text-white">
-                            <Eye className="w-5 h-5" />
+                            {isVideo ? <Video className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
                           </div>
+                          {isVideo && (
+                            <span className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white text-[10px] font-semibold uppercase tracking-wide inline-flex items-center gap-1">
+                              <Video className="w-3 h-3" /> Video
+                            </span>
+                          )}
                         </div>
 
                         {/* Metadata / Details */}
@@ -641,7 +711,7 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
                         </div>
 
                         {/* Make Cover Button */}
-                        {!isPrimary && (
+                        {!isPrimary && !isVideo && (
                           <button
                             type="button"
                             onClick={() => handleSetPrimary(img.id)}
@@ -677,7 +747,9 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
           <div className="text-xs text-gray-500">
             {images.length > 0 ? (
               <span>
-                Images automatically save in ranked display order. Rank #1 is used as default preview.
+                {allowsVideo
+                  ? 'Photos always come before videos on the booking page, in ranked order.'
+                  : 'Images automatically save in ranked display order. Rank #1 is used as default preview.'}
               </span>
             ) : null}
           </div>
@@ -705,11 +777,21 @@ const ImageManagerModal = ({ isOpen, onClose, item, type = 'product', onUpdate }
             >
               <X className="w-5 h-5" />
             </button>
-            <img 
-              src={previewZoomUrl} 
-              alt="Zoom Preview" 
+            {previewZoomKind === 'video' ? (
+              <video
+                src={previewZoomUrl}
+                controls
+                autoPlay
+                playsInline
+                className="max-h-[85vh] max-w-full mx-auto"
+              />
+            ) : (
+              <img 
+                src={previewZoomUrl} 
+                alt="Zoom Preview" 
               className="max-h-[85vh] w-auto object-contain mx-auto" 
             />
+            )}
           </div>
         </div>
       )}

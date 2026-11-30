@@ -5,6 +5,7 @@ import axios from 'axios';
 import crypto from 'crypto';
 import { createBooking, getBookingByNumber } from '../services/bookingService.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
+import { ensureMediaTypeColumn } from '../utils/serviceMedia.js';
 import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } from '../services/paymentService.js';
 
 const router = express.Router();
@@ -24,6 +25,7 @@ async function ensureShowOnPublicColumn() {
 router.get('/services', async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
+    await ensureMediaTypeColumn();
     const includeHidden = req.query.include_hidden === 'true';
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
@@ -37,7 +39,8 @@ router.get('/services', async (req, res) => {
                      'ranking', si.ranking,
                      'caption', si.caption,
                      'alt_text', si.alt_text,
-                     'is_primary', si.is_primary
+                     'is_primary', si.is_primary,
+                     'media_type', COALESCE(si.media_type, 'image')
                    ) ORDER BY si.ranking ASC, si.created_at ASC
                  )
                  FROM service_images si

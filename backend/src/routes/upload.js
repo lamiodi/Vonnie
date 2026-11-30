@@ -1,5 +1,5 @@
 import express from 'express';
-import { uploadImage } from '../middleware/upload.js';
+import { uploadImage, uploadVideo, MAX_VIDEO_SIZE_MB } from '../middleware/upload.js';
 import { authenticate } from '../middleware/auth.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 
@@ -24,6 +24,31 @@ router.post('/image', authenticate, (req, res) => {
       size: req.file.size,
       mimetype: req.file.mimetype
     }, 'Image uploaded successfully', 201));
+  });
+});
+
+// Single video upload (style clips shown on the public booking cards)
+router.post('/video', authenticate, (req, res) => {
+  uploadVideo.single('video')(req, res, (err) => {
+    if (err) {
+      console.error('Video upload error:', err);
+      const message = err.code === 'LIMIT_FILE_SIZE'
+        ? `Video is too large. Maximum size is ${MAX_VIDEO_SIZE_MB}MB`
+        : err.message;
+      return res.status(400).json(errorResponse(message, 'UPLOAD_ERROR', 400));
+    }
+
+    if (!req.file) {
+      return res.status(400).json(errorResponse('No video file provided', 'MISSING_FILE', 400));
+    }
+
+    const fileUrl = `/uploads/${req.file.filename}`;
+    return res.status(201).json(successResponse({
+      url: fileUrl,
+      filename: req.file.filename,
+      size: req.file.size,
+      mimetype: req.file.mimetype
+    }, 'Video uploaded successfully', 201));
   });
 });
 
