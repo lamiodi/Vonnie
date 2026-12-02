@@ -831,3 +831,155 @@ export const sendWorkerCredentials = async (email, workerName, password) => {
   return await sendEmail(email, subject, '', html);
 };
 
+const formatNairaAmount = (value) =>
+  `₦${Number(value || 0).toLocaleString('en-NG', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2
+  })}`;
+
+export const sendVoucherEmail = async (recipientEmail, voucherDetails) => {
+  const {
+    code,
+    voucherType = 'value',
+    initialBalance,
+    remainingBalance,
+    serviceName,
+    recipientName,
+    senderName,
+    personalMessage,
+    expiresAt
+  } = voucherDetails;
+
+  const balanceValue = remainingBalance !== undefined ? remainingBalance : initialBalance;
+  const formattedBalance = formatNairaAmount(balanceValue);
+  const safeCode = escapeHtml(code);
+  const safeRecipient = escapeHtml(recipientName || 'Valued Guest');
+  const safeSender = senderName ? escapeHtml(senderName) : null;
+  const safeMessage = personalMessage ? escapeHtml(personalMessage) : null;
+  const safeService = serviceName ? escapeHtml(serviceName) : null;
+  const bookingUrl = `${process.env.FRONTEND_URL || 'https://www.vonneex2x.store'}/public-booking`;
+  const expiryText = expiresAt ? formatLagosDate(expiresAt) : 'No expiry';
+
+  const typeLabel =
+    voucherType === 'service' && safeService
+      ? `Prepaid Service: ${safeService}`
+      : voucherType === 'comp'
+      ? 'VIP Salon Credit'
+      : 'Prepaid Salon Gift Voucher';
+
+  const subject = `🎁 Your Vonne X2X Digital Voucher (${formattedBalance}) - ${code}`;
+
+  const content = `
+      <div style="background: #1f1f1f; padding: 40px 32px; text-align: center; color: #ffffff;">
+        <p style="margin: 0 0 8px 0; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #d1d5db; font-weight: 700;">
+          Vonne X2X Digital Voucher
+        </p>
+        <h1 style="margin: 0; font-size: 36px; font-weight: 800; letter-spacing: -0.5px;">
+          ${formattedBalance}
+        </h1>
+        <p style="margin: 10px 0 0 0; font-size: 15px; color: #e5e7eb; font-weight: 500;">
+          ${typeLabel}
+        </p>
+      </div>
+
+      <div style="padding: 36px 32px;">
+        <p style="font-size: 16px; color: #1f1f1f; margin: 0 0 16px 0;">
+          Hello <strong>${safeRecipient}</strong>,
+        </p>
+        <p style="font-size: 15px; color: #4b5563; margin: 0 0 24px 0; line-height: 1.6;">
+          ${
+            safeSender
+              ? `<strong>${safeSender}</strong> sent you a digital voucher for Vonne X2X.`
+              : 'You have received a digital voucher for Vonne X2X.'
+          } Present the code below when booking online or at our front desk.
+        </p>
+
+        ${
+          safeMessage
+            ? `<div style="background: #f9fafb; border-left: 4px solid #1f1f1f; border-radius: 6px; padding: 14px 18px; margin-bottom: 24px; font-style: italic; color: #374151; font-size: 14px;">"${safeMessage}"</div>`
+            : ''
+        }
+
+        <div style="background: #f4f5f6; border: 1px dashed #9ca3af; border-radius: 14px; padding: 24px; text-align: center; margin-bottom: 28px;">
+          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7280; font-weight: 700;">
+            Voucher Code
+          </p>
+          <p style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1f1f1f; font-family: monospace;">
+            ${safeCode}
+          </p>
+          <p style="margin: 12px 0 0 0; font-size: 13px; color: #4b5563;">
+            Balance: <strong>${formattedBalance}</strong> &middot; Valid until: <strong>${escapeHtml(expiryText)}</strong>
+          </p>
+        </div>
+
+        <div style="text-align: center; margin-bottom: 24px;">
+          <a href="${escapeHtml(bookingUrl)}" style="display: inline-block; background: #1f1f1f; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 9999px; font-weight: 700; font-size: 15px;">
+            Book Your Appointment
+          </a>
+        </div>
+
+        <p style="margin: 0; font-size: 13px; color: #6b7280; text-align: center;">
+          Partial balances carry over automatically to your next visit until the voucher reaches ₦0.00.
+        </p>
+      </div>
+  `;
+
+  const text = `Your Vonne X2X Digital Voucher (${formattedBalance})\nCode: ${code}\n${typeLabel}\nValid until: ${expiryText}\nBook at: ${bookingUrl}`;
+  const html = getEmailWrapper(content);
+  return await sendEmail(recipientEmail, subject, text, html);
+};
+
+export const sendVoucherRedemptionEmail = async (recipientEmail, redemptionDetails) => {
+  const {
+    code,
+    amountUsed,
+    balanceAfter,
+    transactionNumber,
+    recipientName
+  } = redemptionDetails;
+
+  const formattedUsed = formatNairaAmount(amountUsed);
+  const formattedAfter = formatNairaAmount(balanceAfter);
+  const safeCode = escapeHtml(code);
+  const safeRecipient = escapeHtml(recipientName || 'Valued Guest');
+  const safeTxn = escapeHtml(transactionNumber || 'N/A');
+
+  const subject = `✅ Voucher Redeemed (${formattedUsed}) - Remaining Balance ${formattedAfter}`;
+
+  const content = `
+      <div style="background: #1f1f1f; padding: 32px; text-align: center; color: #ffffff;">
+        <h1 style="margin: 0; font-size: 26px; font-weight: 800;">Voucher Balance Updated</h1>
+        <p style="margin: 8px 0 0 0; font-size: 15px; color: #d1d5db;">Code: ${safeCode}</p>
+      </div>
+
+      <div style="padding: 36px 32px;">
+        <p style="font-size: 16px; color: #1f1f1f; margin: 0 0 16px 0;">
+          Hello <strong>${safeRecipient}</strong>,
+        </p>
+        <p style="font-size: 15px; color: #4b5563; margin: 0 0 24px 0; line-height: 1.6;">
+          Your Vonne X2X digital voucher was just redeemed at checkout. Here is your updated balance summary:
+        </p>
+
+        <div style="background: #f4f5f6; border: 1px solid #e5e7eb; border-radius: 12px; padding: 20px; margin-bottom: 24px;">
+          <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">
+            <strong>Amount Redeemed:</strong> ${formattedUsed}
+          </p>
+          <p style="margin: 0 0 8px 0; font-size: 14px; color: #374151;">
+            <strong>Remaining Balance:</strong> ${formattedAfter}
+          </p>
+          <p style="margin: 0; font-size: 13px; color: #6b7280;">
+            <strong>Receipt / Transaction:</strong> ${safeTxn}
+          </p>
+        </div>
+
+        <p style="margin: 0; font-size: 13px; color: #6b7280;">
+          Thank you for visiting Vonne X2X!
+        </p>
+      </div>
+  `;
+
+  const text = `Voucher ${code} redeemed: ${formattedUsed}. Remaining balance: ${formattedAfter}. Transaction: ${transactionNumber || 'N/A'}.`;
+  const html = getEmailWrapper(content);
+  return await sendEmail(recipientEmail, subject, text, html);
+};
+

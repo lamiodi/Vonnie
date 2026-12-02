@@ -406,6 +406,14 @@ export const API_ENDPOINTS = {
   COUPON_USE: '/coupons/use',
   COUPON_DEACTIVATE: (id) => `/coupons/${id}/deactivate`,
   COUPON_USAGE_HISTORY: '/coupons/usage-history',
+
+  // Vouchers
+  VOUCHERS: '/vouchers',
+  VOUCHER_DETAIL: (id) => `/vouchers/${id}`,
+  VOUCHER_VALIDATE: '/vouchers/validate',
+  VOUCHER_STATUS: (id) => `/vouchers/${id}/status`,
+  VOUCHER_RESEND_EMAIL: (id) => `/vouchers/${id}/resend-email`,
+  PUBLIC_VOUCHER_VALIDATE: '/public/vouchers/validate',
   
   // Admin
   ADMIN_SIGNUP_STATUS: '/admin/signup-status',

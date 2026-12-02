@@ -1,6 +1,7 @@
 import { query, getClient } from '../config/db.js';
 import { sendEmail } from './email.js';
 import { generateUniqueBookingNumber, generateBookingNumberWithName } from '../utils/bookingUtils.js';
+import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
 
 // Escape customer-supplied values before interpolating into HTML emails
 const escapeHtml = (value) =>
@@ -40,8 +41,26 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     service_ids,
     notes,
     instagram_handle,
+    voucher_code,
     payment_status = 'pending'
   } = bookingData;
+
+  await ensureVoucherSchema();
+
+  let validatedVoucherCode = null;
+  if (voucher_code && String(voucher_code).trim()) {
+    const normalizedVoucher = normalizeVoucherCode(voucher_code);
+    const vRes = await query('SELECT * FROM vouchers WHERE code = $1', [normalizedVoucher]);
+    const check = validateVoucherRecord(vRes.rows[0]);
+    if (!check.valid) {
+      throw {
+        success: false,
+        message: check.reason || 'Invalid voucher code',
+        status: 400
+      };
+    }
+    validatedVoucherCode = vRes.rows[0].code;
+  }
 
   // Sanitize customer phone number (remove spaces, hyphens, parentheses)
   const sanitizedCustomerPhone = customer_phone ? customer_phone.trim().replace(/[\s\-\(\)]/g, '') : customer_phone;
@@ -207,8 +226,8 @@ export const createBooking = async (bookingData, skipNotification = false) => {
       `INSERT INTO bookings (
         booking_number, customer_name, customer_email, customer_phone, 
         customer_type, scheduled_time, worker_id, duration, total_amount, 
-        payment_status, status, notes, instagram_handle, created_at, updated_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+        payment_status, status, notes, instagram_handle, voucher_code, created_at, updated_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
       RETURNING *`,
       [
         bookingNumber,
@@ -223,7 +242,8 @@ export const createBooking = async (bookingData, skipNotification = false) => {
         payment_status,
         worker_id ? 'scheduled' : 'pending_confirmation', // Auto-schedule if worker is assigned during creation
         notes,
-        instagram_handle
+        instagram_handle,
+        validatedVoucherCode
       ]
     );
 

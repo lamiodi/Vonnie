@@ -35,10 +35,26 @@ import {
 const endpoints = {
   services: `${API_BASE_URL}/public/services`,
   availableSlots: `${API_BASE_URL}/public/bookings/available-slots`,
-  createBooking: `${API_BASE_URL}/public/bookings`
+  createBooking: `${API_BASE_URL}/public/bookings`,
+  validateVoucher: `${API_BASE_URL}/public/vouchers/validate`
 };
 
 const AUTOPLAY_KEY = 'vonne-booking-autoplay';
+
+const PUBLIC_CATEGORIES = ['Braids', 'Lashes', 'Nails', 'Pedicure', 'Haircare', 'Barbing'];
+
+const mapToPublicCategory = (service) => {
+  const haystack = `${service?.category || ''} ${service?.name || ''}`.toLowerCase();
+  if (/(barb|haircut|\bfade\b|shave|beard)/.test(haystack)) return 'Barbing';
+  if (/pedicure/.test(haystack)) return 'Pedicure';
+  if (/(nail|acrylic|biab|overlay|stick\s*on|manicure)/.test(haystack)) return 'Nails';
+  if (/(lash|brow)/.test(haystack)) return 'Lashes';
+  if (/(hair\s*care|haircare|wash|steam|masque|treatment|intense\s*care)/.test(haystack)) return 'Haircare';
+  return 'Braids';
+};
+
+const hasServiceMedia = (service) =>
+  Boolean((Array.isArray(service?.images) && service.images.length > 0) || service?.image_url);
 
 // Helper function to safely extract time and label from any slot format
 const parseSlot = (slot) => {
@@ -172,6 +188,7 @@ const PublicBooking = () => {
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
   const [consultationOnly, setConsultationOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedCategory, setSelectedCategory] = useState('All');
 
   // Whether clips in the catalog start on their own
   const [autoplay, setAutoplay] = useState(
@@ -191,10 +208,16 @@ const PublicBooking = () => {
     customer_phone: '',
     customer_email: '',
     instagram_handle: '',
+    voucher_code: '',
     notes: '',
     booking_date: getInitialDate(),
     booking_time: ''
   });
+
+  // Voucher check state
+  const [voucherInfo, setVoucherInfo] = useState(null);
+  const [voucherError, setVoucherError] = useState(null);
+  const [checkingVoucher, setCheckingVoucher] = useState(false);
 
   // Flow state: which panel step is open, and whether optional fields are shown
   const [openStep, setOpenStep] = useState('time');
@@ -239,32 +262,64 @@ const PublicBooking = () => {
     }
   }, [manageMode, canManageCatalog]);
 
-  // Catalog as shown: searchable in manage mode, with hidden styles moved after the shown ones
+  // Counts per public category (for category tabs)
+  const categoryCounts = useMemo(() => {
+    const counts = { All: services.length };
+    PUBLIC_CATEGORIES.forEach((cat) => {
+      counts[cat] = 0;
+    });
+    services.forEach((service) => {
+      const cat = mapToPublicCategory(service);
+      counts[cat] = (counts[cat] || 0) + 1;
+    });
+    return counts;
+  }, [services]);
+
+  // Catalog as shown: searchable & filterable by public category, with media-backed styles first
   const filteredServices = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     const list = services.filter((service) => {
-      if (!manageMode || !q) return true;
+      if (selectedCategory !== 'All' && mapToPublicCategory(service) !== selectedCategory) {
+        return false;
+      }
+      if (!q) return true;
       return (
         service.name?.toLowerCase().includes(q) ||
         service.description?.toLowerCase().includes(q) ||
-        service.category?.toLowerCase().includes(q)
+        service.category?.toLowerCase().includes(q) ||
+        mapToPublicCategory(service).toLowerCase().includes(q)
       );
     });
-    if (!manageMode) return list;
-    return [...list].sort(
-      (a, b) => Number(a.show_on_public === false) - Number(b.show_on_public === false)
-    );
-  }, [services, manageMode, searchQuery]);
+    return [...list].sort((a, b) => {
+      if (manageMode) {
+        const hiddenDiff = Number(a.show_on_public === false) - Number(b.show_on_public === false);
+        if (hiddenDiff !== 0) return hiddenDiff;
+      }
+      const mediaDiff = Number(hasServiceMedia(b)) - Number(hasServiceMedia(a));
+      if (mediaDiff !== 0) return mediaDiff;
+      return String(a.name || '').localeCompare(String(b.name || ''));
+    });
+  }, [services, manageMode, searchQuery, selectedCategory]);
 
   // Ready-to-print labels for the cards
   const displayServices = useMemo(
     () => filteredServices.map((s) => ({
       ...s,
+      publicCategory: mapToPublicCategory(s),
       priceLabel: formatNaira(s.price),
       durationLabel: formatDurationLabel(s.duration, s.max_duration)
     })),
     [filteredServices]
   );
+
+  // Grouped view when browsing "All" without an active search query
+  const groupedDisplayServices = useMemo(() => {
+    if (selectedCategory !== 'All' || searchQuery.trim()) return null;
+    return PUBLIC_CATEGORIES.map((cat) => ({
+      category: cat,
+      items: displayServices.filter((s) => s.publicCategory === cat)
+    })).filter((group) => group.items.length > 0);
+  }, [displayServices, selectedCategory, searchQuery]);
 
   const selectedServices = useMemo(() => {
     return services.filter((s) => selectedServiceIds.includes(s.id));
@@ -518,6 +573,32 @@ const PublicBooking = () => {
     }
   };
 
+  const handleCheckVoucher = async () => {
+    const code = formData.voucher_code.trim();
+    if (!code) {
+      setVoucherInfo(null);
+      setVoucherError('Enter a voucher code to check');
+      return;
+    }
+    setCheckingVoucher(true);
+    setVoucherError(null);
+    try {
+      const response = await axios.post(endpoints.validateVoucher, { code });
+      const data = response.data?.data || response.data;
+      setVoucherInfo(data);
+      setFormData((prev) => ({ ...prev, voucher_code: data.code || code.toUpperCase() }));
+    } catch (error) {
+      setVoucherInfo(null);
+      const msg =
+        error?.response?.data?.error?.message ||
+        error?.response?.data?.message ||
+        'Invalid or expired voucher code';
+      setVoucherError(msg);
+    } finally {
+      setCheckingVoucher(false);
+    }
+  };
+
   const handleSubmit = async (e) => {
     if (e?.preventDefault) e.preventDefault();
 
@@ -549,6 +630,7 @@ const PublicBooking = () => {
         instagram_handle: formData.instagram_handle.trim(),
         scheduled_time: scheduledTime,
         notes: formData.notes.trim(),
+        voucher_code: voucherInfo?.code || formData.voucher_code.trim() || undefined,
         payment_status: 'pending',
         customer_type: 'pre_booked',
         service_ids: selectedServiceIds
@@ -652,6 +734,63 @@ const PublicBooking = () => {
     state === 'done'
       ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
       : 'bg-[#FFFFFF] text-[#4B5563] border-[#D1D5DB]';
+
+  const renderServiceCard = (service) => (
+    <StyleCard
+      key={service.id}
+      service={service}
+      media={buildMediaList(service)}
+      selected={selectedServiceIds.includes(service.id)}
+      dimmed={manageMode && service.show_on_public === false}
+      autoplay={autoplay}
+      onSelect={() => toggleServiceSelection(service.id)}
+      onPreview={() => setQuickLook(service)}
+      adminControls={
+        canManageCatalog && manageMode ? (
+          <div
+            className="absolute inset-x-2 top-2 flex flex-wrap items-center gap-1.5 z-10 pr-9"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <button
+              type="button"
+              onClick={(e) => handleOpenServiceImageEditor(e, service)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#1f1f1f]/90 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors"
+              title="Add a cover photo or videos"
+            >
+              <Camera className="w-3 h-3" strokeWidth={1.75} />
+              Edit photo &amp; video
+            </button>
+            <button
+              type="button"
+              onClick={(e) => handleToggleServiceVisibility(e, service)}
+              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                service.show_on_public !== false
+                  ? 'bg-[#215E3B]/95 text-[#FFFFFF]'
+                  : 'bg-[#FFFFFF]/95 text-[#4B5563] border border-[#D1D5DB]'
+              }`}
+              title={
+                service.show_on_public !== false
+                  ? 'Shown on this page (click to hide)'
+                  : 'Hidden from this page (click to show)'
+              }
+            >
+              {service.show_on_public !== false ? (
+                <>
+                  <Eye className="w-3 h-3" strokeWidth={1.75} />
+                  Shown
+                </>
+              ) : (
+                <>
+                  <EyeOff className="w-3 h-3" strokeWidth={1.75} />
+                  Hidden
+                </>
+              )}
+            </button>
+          </div>
+        ) : null
+      }
+    />
+  );
 
   return (
     <div className="vonne-booking-root min-h-screen bg-[#F4F5F6] text-[#1f1f1f] antialiased selection:bg-[#1f1f1f] selection:text-[#FFFFFF]">
@@ -899,14 +1038,41 @@ const PublicBooking = () => {
               </button>
             </div>
 
-            {canManageCatalog && manageMode && (
-              <div className="relative w-full sm:w-72 mb-5">
+            {/* Category filter tabs (always shows all 6 studio categories) */}
+            <div className="flex flex-wrap items-center gap-2 mb-4" role="tablist" aria-label="Service categories">
+              {['All', ...PUBLIC_CATEGORIES].map((cat) => {
+                const isSelected = selectedCategory === cat;
+                const count = categoryCounts[cat] ?? 0;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    onClick={() => setSelectedCategory(cat)}
+                    className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold border transition-colors ${
+                      isSelected
+                        ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
+                        : 'bg-[#FFFFFF] text-[#4B5563] border-[#D1D5DB] hover:border-[#1f1f1f] hover:text-[#1f1f1f]'
+                    }`}
+                  >
+                    <span>{cat}</span>
+                    <span className={`tabular-nums text-[11px] ${isSelected ? 'text-[#D1D5DB]' : 'text-[#6B7280]'}`}>
+                      {count}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {(services.length > 0 || (canManageCatalog && manageMode)) && (
+              <div className="relative w-full sm:w-80 mb-5">
                 <Search className="w-4 h-4 text-[#6B7280] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" strokeWidth={1.75} />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Find a style to show or hide…"
+                  placeholder={manageMode ? 'Find a style to show or hide…' : 'Search styles, braids, lashes, nails…'}
                   aria-label="Search styles"
                   className="w-full pl-9 pr-8 py-2 bg-[#FFFFFF] border border-[#D1D5DB] rounded-full text-sm text-[#1f1f1f] placeholder-[#9CA3AF] focus:outline-none focus:border-[#1f1f1f] transition-colors"
                 />
@@ -943,7 +1109,7 @@ const PublicBooking = () => {
                   </div>
                 ))}
               </div>
-            ) : filteredServices.length === 0 ? (
+            ) : services.length === 0 ? (
               <div className="rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-8 text-center">
                 <p className="text-base font-medium text-[#1f1f1f]">No styles listed right now</p>
                 <p className="text-sm text-[#4B5563] mt-1 max-w-md mx-auto">
@@ -958,64 +1124,58 @@ const PublicBooking = () => {
                   <ArrowRight className="w-3.5 h-3.5" />
                 </button>
               </div>
+            ) : filteredServices.length === 0 ? (
+              <div className="rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-8 text-center">
+                <p className="text-base font-medium text-[#1f1f1f]">
+                  {selectedCategory !== 'All' && !searchQuery.trim()
+                    ? `No ${selectedCategory.toLowerCase()} services listed yet`
+                    : 'No matching styles found'}
+                </p>
+                <p className="text-sm text-[#4B5563] mt-1 max-w-md mx-auto">
+                  Browse another category or book an in-studio consultation with our team.
+                </p>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedCategory('All');
+                      setSearchQuery('');
+                    }}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full border border-[#D1D5DB] bg-[#FFFFFF] text-[#1f1f1f] text-xs font-semibold hover:border-[#1f1f1f] transition-colors"
+                  >
+                    View all styles
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleSelectConsultationOnly}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-full bg-[#1f1f1f] text-[#FFFFFF] text-xs font-semibold hover:bg-[#000000] transition-colors"
+                  >
+                    Book In-Studio Consultation
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : groupedDisplayServices ? (
+              <div className="space-y-10">
+                {groupedDisplayServices.map((group) => (
+                  <div key={group.category} aria-label={group.category}>
+                    <div className="flex items-baseline justify-between border-b border-[#D1D5DB] pb-2 mb-4">
+                      <h3 className="vonne-font-display text-xl font-semibold text-[#1f1f1f]">
+                        {group.category}
+                      </h3>
+                      <span className="vonne-font-mono text-xs text-[#6B7280] tabular-nums">
+                        {group.items.length}
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
+                      {group.items.map(renderServiceCard)}
+                    </div>
+                  </div>
+                ))}
+              </div>
             ) : (
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-4">
-                {displayServices.map((service) => (
-                  <StyleCard
-                    key={service.id}
-                    service={service}
-                    media={buildMediaList(service)}
-                    selected={selectedServiceIds.includes(service.id)}
-                    dimmed={manageMode && service.show_on_public === false}
-                    autoplay={autoplay}
-                    onSelect={() => toggleServiceSelection(service.id)}
-                    onPreview={() => setQuickLook(service)}
-                    adminControls={
-                      canManageCatalog && manageMode ? (
-                        <div
-                          className="absolute inset-x-2 top-2 flex flex-wrap items-center gap-1.5 z-10 pr-9"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            type="button"
-                            onClick={(e) => handleOpenServiceImageEditor(e, service)}
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-[#1f1f1f]/90 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors"
-                            title="Add a cover photo or videos"
-                          >
-                            <Camera className="w-3 h-3" strokeWidth={1.75} />
-                            Edit photo &amp; video
-                          </button>
-                          <button
-                            type="button"
-                            onClick={(e) => handleToggleServiceVisibility(e, service)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors ${
-                              service.show_on_public !== false
-                                ? 'bg-[#215E3B]/95 text-[#FFFFFF]'
-                                : 'bg-[#FFFFFF]/95 text-[#4B5563] border border-[#D1D5DB]'
-                            }`}
-                            title={
-                              service.show_on_public !== false
-                                ? 'Shown on this page (click to hide)'
-                                : 'Hidden from this page (click to show)'
-                            }
-                          >
-                            {service.show_on_public !== false ? (
-                              <>
-                                <Eye className="w-3 h-3" strokeWidth={1.75} />
-                                Shown
-                              </>
-                            ) : (
-                              <>
-                                <EyeOff className="w-3 h-3" strokeWidth={1.75} />
-                                Hidden
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      ) : null
-                    }
-                  />
-                ))}
+                {displayServices.map(renderServiceCard)}
               </div>
             )}
 
@@ -1381,6 +1541,44 @@ const PublicBooking = () => {
                       />
                       {validationErrors.instagram_handle && (
                         <p className="mt-1 text-xs text-[#B42318] error-message">{validationErrors.instagram_handle}</p>
+                      )}
+                    </div>
+
+                    <div>
+                      <label htmlFor="voucher_code" className="block text-xs font-semibold text-[#1f1f1f] mb-1.5">
+                        Digital Voucher Code <span className="font-normal text-[#6B7280]">(Optional)</span>
+                      </label>
+                      <div className="flex gap-2">
+                        <input
+                          id="voucher_code"
+                          type="text"
+                          name="voucher_code"
+                          value={formData.voucher_code}
+                          onChange={(e) => {
+                            setVoucherInfo(null);
+                            setVoucherError(null);
+                            handleInputChange(e);
+                          }}
+                          placeholder="VONNE-XXXX-XXXX"
+                          className="flex-1 px-4 py-2.5 rounded-xl border border-[#D1D5DB] bg-[#F4F5F6]/40 text-sm uppercase text-[#1f1f1f] placeholder-[#9CA3AF] focus:bg-[#FFFFFF] focus:border-[#1f1f1f] focus:outline-none transition-colors"
+                        />
+                        <button
+                          type="button"
+                          onClick={handleCheckVoucher}
+                          disabled={checkingVoucher}
+                          className="px-4 py-2.5 rounded-xl bg-[#1f1f1f] text-white text-xs font-semibold hover:bg-black transition-colors disabled:opacity-50"
+                        >
+                          {checkingVoucher ? 'Checking…' : 'Check'}
+                        </button>
+                      </div>
+                      {voucherInfo && (
+                        <p className="mt-1.5 text-xs text-[#215E3B] font-medium">
+                          Valid voucher ({voucherInfo.code}) — {formatNaira(voucherInfo.remaining_balance)} available
+                          {voucherInfo.service_name ? ` · ${voucherInfo.service_name}` : ''}
+                        </p>
+                      )}
+                      {voucherError && (
+                        <p className="mt-1.5 text-xs text-[#B42318]">{voucherError}</p>
                       )}
                     </div>
 

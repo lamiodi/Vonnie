@@ -1,7 +1,8 @@
 // Fixed backend pos.js (fixed allowedStatusesForPOS, standardized customer_type, added items handling in /transaction for backward compatibility)
 import express from 'express';
 import { authenticate, authorize } from '../middleware/auth.js';
-import { sendEmail, sendPOSTransactionEmail, sendPaymentConfirmation } from '../services/email.js';
+import { sendEmail, sendPOSTransactionEmail, sendPaymentConfirmation, sendVoucherRedemptionEmail } from '../services/email.js';
+import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
 import { getClient } from '../config/db.js';
 import { query } from '../config/database.js';
 import { successResponse, errorResponse, notFoundResponse, validationErrorResponse } from '../utils/apiResponse.js';
@@ -423,6 +424,7 @@ router.post('/transaction', authenticate, authorize(['staff', 'manager', 'admin'
 // Accepts mixed items (products/services), optional booking_number, coupon_code, and payment details
 router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   console.log('POS Checkout Request Body:', JSON.stringify(req.body, null, 2));
+  await ensureVoucherSchema();
   const client = await getClient();
   try {
     await client.query('BEGIN');
@@ -431,6 +433,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       items = [],
       products = [], // legacy support
       coupon_code,
+      voucher_code,
       customer_info = {},
       staff_id, // Optional: can be overridden by authenticated user
       payment_method = 'cash',
@@ -451,11 +454,11 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     }
 
     // Validate payment method
-    const validPaymentMethods = ['cash', 'card', 'transfer', 'paystack', 'physical_pos', 'bank_transfer_pos'];
+    const validPaymentMethods = ['cash', 'card', 'transfer', 'paystack', 'physical_pos', 'bank_transfer_pos', 'voucher'];
     if (!validPaymentMethods.includes(payment_method)) {
       console.error('Invalid payment method:', payment_method);
       await client.query('ROLLBACK');
-      return res.status(400).json(errorResponse('Invalid payment method. Must be one of: cash, card, transfer, paystack, physical_pos, bank_transfer_pos', 'INVALID_PAYMENT_METHOD', 400));
+      return res.status(400).json(errorResponse('Invalid payment method. Must be one of: cash, card, transfer, paystack, physical_pos, bank_transfer_pos, voucher', 'INVALID_PAYMENT_METHOD', 400));
     }
 
     // Validate payment status if provided
@@ -724,7 +727,50 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       }
     }
     // VAT removed — totals are subtotal minus discount only
-    const computed_total = subtotal_amount - discount_amount;
+    const computed_total = Math.max(0, subtotal_amount - discount_amount);
+
+    // Apply digital voucher if provided (supports partial & split payments)
+    let appliedVoucher = null;
+    let voucher_amount = 0;
+    let new_voucher_balance = null;
+    let net_payable = Number(computed_total.toFixed(2));
+
+    if (voucher_code && String(voucher_code).trim()) {
+      const normalizedVoucher = normalizeVoucherCode(voucher_code);
+      const voucherRes = await client.query(
+        'SELECT * FROM vouchers WHERE code = $1 FOR UPDATE',
+        [normalizedVoucher]
+      );
+      const voucherRecord = voucherRes.rows[0];
+      const vCheck = validateVoucherRecord(voucherRecord);
+      if (!vCheck.valid) {
+        await client.query('ROLLBACK');
+        return res.status(400).json(errorResponse(vCheck.reason, 'INVALID_VOUCHER', 400));
+      }
+
+      appliedVoucher = voucherRecord;
+      voucher_amount = Number(Math.min(Number(voucherRecord.remaining_balance), computed_total).toFixed(2));
+      new_voucher_balance = Number((Number(voucherRecord.remaining_balance) - voucher_amount).toFixed(2));
+      net_payable = Number(Math.max(0, computed_total - voucher_amount).toFixed(2));
+
+      if (payment_method === 'voucher' && net_payable > 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json(errorResponse(
+          `Voucher covers ₦${voucher_amount.toLocaleString()}. Remaining ₦${net_payable.toLocaleString()} must be paid with another method.`,
+          'VOUCHER_INSUFFICIENT_BALANCE',
+          400
+        ));
+      }
+
+      await client.query(
+        `UPDATE vouchers
+         SET remaining_balance = $1,
+             status = CASE WHEN $1 <= 0 THEN 'redeemed' ELSE status END,
+             updated_at = CURRENT_TIMESTAMP
+         WHERE id = $2`,
+        [new_voucher_balance, voucherRecord.id]
+      );
+    }
 
     // Determine payment status and transaction status BEFORE insertion
     let effectivePaymentStatus = payment_status;
@@ -735,7 +781,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       } else if (payment_method === 'paystack') {
         effectivePaymentStatus = 'pending'; // Paystack starts as pending until webhook confirms
       } else {
-        effectivePaymentStatus = 'completed'; // Cash/Card/POS defaults to completed
+        effectivePaymentStatus = 'completed'; // Cash/Card/POS/Voucher defaults to completed
       }
     }
 
@@ -745,8 +791,8 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     const transactionNumber = `TXN-${Date.now()}`;
     const transactionResult = await client.query(
       `INSERT INTO pos_transactions
-       (transaction_number, customer_name, customer_email, customer_phone, subtotal, discount_amount, total_amount, payment_method, payment_status, status, coupon_id, created_by, booking_id, payment_reference)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+       (transaction_number, customer_name, customer_email, customer_phone, subtotal, discount_amount, total_amount, payment_method, payment_status, status, coupon_id, voucher_id, voucher_amount, created_by, booking_id, payment_reference)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
        RETURNING *`,
       [
         transactionNumber,
@@ -755,11 +801,13 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
         booking?.customer_phone || customer_info.phone || null,
         subtotal_amount,
         discount_amount,
-        computed_total,
+        net_payable,
         payment_method,
         effectivePaymentStatus,
         effectiveTransactionStatus,
         coupon_id,
+        appliedVoucher?.id || null,
+        voucher_amount,
         processed_by,
         booking?.id || null,
         payment_reference || null
@@ -767,6 +815,23 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     );
 
     const transaction = transactionResult.rows[0];
+
+    // Log voucher redemption in ledger
+    if (appliedVoucher && voucher_amount > 0) {
+      await client.query(
+        `INSERT INTO voucher_transactions (voucher_id, transaction_id, booking_id, action, amount, balance_after, note, performed_by)
+         VALUES ($1, $2, $3, 'redeemed', $4, $5, $6, $7)`,
+        [
+          appliedVoucher.id,
+          transaction.id,
+          booking?.id || null,
+          voucher_amount,
+          new_voucher_balance,
+          `POS checkout ${transactionNumber}`,
+          processed_by
+        ]
+      );
+    }
 
     // Log coupon usage if coupon was applied
     if (coupon_id && (booking?.customer_email || customer_info.email)) {
@@ -858,6 +923,17 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
 
     await client.query('COMMIT');
 
+    // Fire-and-forget digital voucher balance update email
+    if (voucher_amount > 0 && appliedVoucher?.recipient_email) {
+      sendVoucherRedemptionEmail(appliedVoucher.recipient_email, {
+        code: appliedVoucher.code,
+        amountUsed: voucher_amount,
+        balanceAfter: new_voucher_balance,
+        transactionNumber: transaction.transaction_number,
+        recipientName: appliedVoucher.recipient_name
+      }).catch((err) => console.warn('Could not send voucher redemption email:', err.message));
+    }
+
     // Send receipt email if payment is completed and customer email is available
     if (effectivePaymentStatus === 'completed') {
       const recipientEmail = booking?.customer_email || customer_info?.email || transaction.customer_email;
@@ -884,7 +960,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
               customerName: recipientName,
               transactionId: transaction.id,
               items: receiptItems,
-              totalAmount: computed_total,
+              totalAmount: net_payable,
               paymentMethod: payment_method || 'POS',
               bookingNumber: booking?.booking_number,
               includeReceipt: true
@@ -898,6 +974,9 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
 
     res.status(201).json(successResponse({
       ...transaction,
+      voucher_amount,
+      net_payable,
+      voucher_balance_after: new_voucher_balance,
       booking_updated: !!booking,
       new_booking_status: booking ? (effectivePaymentStatus === 'completed' ? 'completed' : booking.status) : null
     }, 'POS checkout completed successfully', 201));

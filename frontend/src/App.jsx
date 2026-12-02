@@ -13,6 +13,7 @@ import Dashboard from './pages/Dashboard';
 import Bookings from './pages/Bookings';
 import POSPage from './pages/POSPage';
 import Coupons from './pages/Coupons';
+import Vouchers from './pages/Vouchers';
 import ResetPassword from './pages/ResetPassword';
 
 import Inventory from './components/Inventory';
@@ -56,6 +57,7 @@ function App() {
             <Route path="workers" element={<Workers />} />
             <Route path="attendance" element={<Attendance />} />
             <Route path="coupons" element={<Coupons />} />
+            <Route path="vouchers" element={<Vouchers />} />
             <Route path="reports" element={<Reports />} />
             <Route path="transactions" element={<TransactionManagement />} />
             <Route path="expenses" element={<Expenses />} />

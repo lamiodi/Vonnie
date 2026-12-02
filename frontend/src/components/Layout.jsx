@@ -18,7 +18,8 @@ import {
   UserIcon,
   CogIcon,
   ShieldCheckIcon,
-  CurrencyDollarIcon
+  CurrencyDollarIcon,
+  GiftIcon
 } from '@heroicons/react/outline';
 
 const Layout = () => {
@@ -54,6 +55,7 @@ const Layout = () => {
     { name: 'Workers', href: '/workers', icon: UserGroupIcon },
     { name: 'Attendance', href: '/attendance', icon: ClockIcon },
     { name: 'Coupons', href: '/coupons', icon: TicketIcon },
+    { name: 'Vouchers', href: '/vouchers', icon: GiftIcon },
     { name: 'Reports', href: '/reports', icon: DocumentReportIcon },
     { name: 'Transactions', href: '/transactions', icon: DocumentReportIcon },
     { name: 'Expenses', href: '/expenses', icon: CurrencyDollarIcon },

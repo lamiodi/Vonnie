@@ -104,6 +104,8 @@ const POS = () => {
 
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
+  const [voucherCode, setVoucherCode] = useState('');
+  const [appliedVoucher, setAppliedVoucher] = useState(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
@@ -167,6 +169,7 @@ const POS = () => {
 
   // Granular loading states (Suggestion S3)
   const [applyingCoupon, setApplyingCoupon] = useState(false);
+  const [applyingVoucher, setApplyingVoucher] = useState(false);
   const [processingRefund, setProcessingRefund] = useState(false);
 
   // Ref to track mounted state for async effects
@@ -343,6 +346,8 @@ const POS = () => {
     setCart([]);
     setAppliedCoupon(null);
     setCouponCode('');
+    setAppliedVoucher(null);
+    setVoucherCode('');
     setPaymentConfirmed(false);
     setMiscCharges([]);
   }, []);
@@ -351,6 +356,8 @@ const POS = () => {
     setBookingData(null);
     setBookingNumber('');
     setCustomerInfo({ name: '', email: '', phone: '' });
+    setAppliedVoucher(null);
+    setVoucherCode('');
     setPaymentConfirmed(false);
     setMiscCharges([]);
   }, []);
@@ -376,11 +383,21 @@ const POS = () => {
     }
   }, [appliedCoupon, getSubtotal]);
 
-  const getTotal = useCallback(() => {
+  const getTotalBeforeVoucher = useCallback(() => {
     const subtotal = getSubtotal();
     const discount = getDiscount();
-    return subtotal - discount;
+    return Math.max(0, subtotal - discount);
   }, [getSubtotal, getDiscount]);
+
+  const getVoucherApplied = useCallback(() => {
+    if (!appliedVoucher) return 0;
+    const balance = Number(appliedVoucher.remaining_balance || 0);
+    return Math.min(balance, getTotalBeforeVoucher());
+  }, [appliedVoucher, getTotalBeforeVoucher]);
+
+  const getTotal = useCallback(() => {
+    return Math.max(0, getTotalBeforeVoucher() - getVoucherApplied());
+  }, [getTotalBeforeVoucher, getVoucherApplied]);
 
   const addToCart = useCallback((item, type = 'product', size = null) => {
     if (paymentConfirmed) {
@@ -648,6 +665,53 @@ const POS = () => {
     setCouponCode('');
   }, []);
 
+  const applyVoucher = useCallback(async (overrideCode) => {
+    const codeToCheck = (overrideCode ?? voucherCode).trim();
+    if (!codeToCheck) return;
+    setApplyingVoucher(true);
+    try {
+      const response = await apiPost(API_ENDPOINTS.VOUCHER_VALIDATE, {
+        code: codeToCheck,
+        order_amount: getTotalBeforeVoucher()
+      });
+      const payload = response.data || response;
+      const voucher = payload.voucher || payload;
+      setAppliedVoucher(voucher);
+      setVoucherCode(voucher.code || codeToCheck.toUpperCase());
+      handleSuccess(`Voucher applied! Available balance: ₦${Number(voucher.remaining_balance || 0).toLocaleString()}`);
+    } catch (error) {
+      console.error('Error applying voucher:', error);
+      handleError(error, 'Invalid or inactive voucher code');
+    } finally {
+      setApplyingVoucher(false);
+    }
+  }, [voucherCode, getTotalBeforeVoucher]);
+
+  const removeVoucher = useCallback(() => {
+    setAppliedVoucher(null);
+    setVoucherCode('');
+  }, []);
+
+  // Auto-validate voucher attached to a loaded booking
+  useEffect(() => {
+    const attached = bookingData?.voucher_code;
+    if (!attached || appliedVoucher || paymentConfirmed) return;
+    let cancelled = false;
+    setVoucherCode(attached);
+    apiPost(API_ENDPOINTS.VOUCHER_VALIDATE, { code: attached })
+      .then((response) => {
+        if (cancelled) return;
+        const payload = response.data || response;
+        if (payload?.voucher) {
+          setAppliedVoucher(payload.voucher);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingData?.voucher_code, appliedVoucher, paymentConfirmed]);
+
   const getPaymentStatusColor = useCallback((paymentStatus) => {
     switch (paymentStatus) {
       case 'completed': return 'bg-green-100 text-green-800';
@@ -702,9 +766,10 @@ const POS = () => {
       customer_info: customerInfo,
       staff_id: user?.id,
       coupon_code: appliedCoupon?.code || null,
+      voucher_code: appliedVoucher?.code || null,
       misc_charges: miscCharges
     };
-  }, [bookingData, cart, customerInfo, user, appliedCoupon, miscCharges]);
+  }, [bookingData, cart, customerInfo, user, appliedCoupon, appliedVoucher, miscCharges]);
 
   // Shared success handler for non-Paystack payments
   const handlePaymentSuccess = useCallback((responseData, paymentMethodLabel) => {
@@ -722,7 +787,37 @@ const POS = () => {
     setCart([]);
     setAppliedCoupon(null);
     setCouponCode('');
+    setAppliedVoucher(null);
+    setVoucherCode('');
   }, [bookingData, getTotal]);
+
+  const handleVoucherFullPayment = useCallback(async () => {
+    if (!appliedVoucher || getTotal() > 0) return;
+    if (!customerInfo.name || !customerInfo.phone) {
+      toast.error("Please provide customer name and phone number");
+      return;
+    }
+    setProcessing(true);
+    try {
+      const transactionData = {
+        ...buildTransactionData(),
+        payment_method: 'voucher',
+        payment_status: 'completed'
+      };
+      const transactionResponse = await apiPost(API_ENDPOINTS.POS_CHECKOUT, transactionData);
+      const responseData = transactionResponse.data || transactionResponse;
+      if (transactionResponse.success !== false && responseData) {
+        handlePaymentSuccess(responseData, 'Digital Voucher');
+      } else {
+        handleError(null, 'Voucher checkout failed. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error processing voucher payment:', error);
+      handleError(error, 'Error processing voucher payment. Please try again.');
+    } finally {
+      setProcessing(false);
+    }
+  }, [appliedVoucher, getTotal, customerInfo, buildTransactionData, handlePaymentSuccess]);
 
   // Generic payment processor for bank transfer / POS terminal
   const processOfflinePayment = useCallback(async (paymentMethod, paymentReferenceFn, paymentMethodLabel) => {
@@ -1476,6 +1571,41 @@ const POS = () => {
                     <span className="text-green-600 font-medium">Coupon &quot;{appliedCoupon.code}&quot; applied!</span>
                   </div>
                 )}
+
+                {/* Digital Voucher Section */}
+                <div className="flex gap-2 mt-2.5">
+                  <input
+                    type="text"
+                    placeholder="Enter voucher code (VONNE-...)"
+                    value={voucherCode}
+                    onChange={(e) => setVoucherCode(e.target.value)}
+                    className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm uppercase disabled:bg-gray-100"
+                    disabled={!!appliedVoucher || applyingVoucher}
+                  />
+                  {appliedVoucher ? (
+                    <button
+                      type="button"
+                      onClick={removeVoucher}
+                      className="px-3 py-2 bg-red-500 text-white rounded-lg hover:bg-red-600 transition font-medium text-sm"
+                    >
+                      Remove
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => applyVoucher()}
+                      disabled={applyingVoucher}
+                      className="px-3 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition font-medium text-sm disabled:opacity-50"
+                    >
+                      {applyingVoucher ? '...' : 'Apply'}
+                    </button>
+                  )}
+                </div>
+                {appliedVoucher && (
+                  <div className="mt-1.5 text-xs text-emerald-700 font-medium">
+                    Voucher {appliedVoucher.code} &middot; Balance ₦{formatPrice(appliedVoucher.remaining_balance)} (applying ₦{formatPrice(getVoucherApplied())})
+                  </div>
+                )}
               </div>
 
               {/* Total Section */}
@@ -1491,15 +1621,34 @@ const POS = () => {
                       <span className="font-medium">-₦{formatPrice(getDiscount())}</span>
                     </div>
                   )}
+                  {getVoucherApplied() > 0 && (
+                    <div className="flex justify-between text-emerald-700">
+                      <span>Voucher Credit</span>
+                      <span className="font-medium">-₦{formatPrice(getVoucherApplied())}</span>
+                    </div>
+                  )}
                 </div>
 
                 <div className="pt-2 border-t-2 border-gray-200">
                   <div className="flex justify-between items-center mb-3">
-                    <span className="text-base font-bold text-gray-900">Total</span>
+                    <span className="text-base font-bold text-gray-900">
+                      {getVoucherApplied() > 0 ? 'Remaining Due' : 'Total'}
+                    </span>
                     <span className="text-xl font-bold text-[#1f1f1f]">₦{formatPrice(getTotal())}</span>
                   </div>
 
-                  {(bookingData || cart.length > 0) && !paymentConfirmed && (
+                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() === 0 && appliedVoucher && (
+                    <button
+                      type="button"
+                      onClick={handleVoucherFullPayment}
+                      disabled={processing}
+                      className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3 rounded-lg font-semibold text-sm shadow-lg transition-colors disabled:opacity-50 mb-2"
+                    >
+                      {processing ? 'Processing...' : 'Complete with Voucher (₦0 due)'}
+                    </button>
+                  )}
+
+                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() > 0 && (
                     <div className="space-y-3">
                       <div className="flex items-center justify-between">
                         <span className="text-sm font-medium text-gray-700">Online Payment</span>

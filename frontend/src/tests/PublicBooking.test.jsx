@@ -287,4 +287,68 @@ describe('PublicBooking Component', () => {
     await screen.findByText('10:00 AM');
     expect(screen.queryByRole('button', { name: /next open day/i })).toBeNull();
   });
+
+  test('validates and attaches an optional digital voucher code', async () => {
+    mockCatalog();
+    axios.post.mockImplementation((url) => {
+      if (String(url).includes('/public/vouchers/validate')) {
+        return Promise.resolve({
+          data: {
+            success: true,
+            data: { valid: true, code: 'VONNE-AB12-CD34', remaining_balance: 50000 }
+          }
+        });
+      }
+      return Promise.resolve({ data: { data: { id: 101, booking_number: 'B101' } } });
+    });
+
+    renderComponent();
+    fireEvent.click(await screen.findByText('Small Knotless Braids'));
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'Adaeze Obi');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    fireEvent.click(await screen.findByText('10:00 AM'));
+
+    fireEvent.click(screen.getByText(/Add email, Instagram or notes/i));
+    await userEvent.type(screen.getByPlaceholderText('VONNE-XXXX-XXXX'), 'vonne-ab12-cd34');
+    fireEvent.click(screen.getByRole('button', { name: /^Check$/i }));
+
+    expect(await screen.findByText(/Valid voucher \(VONNE-AB12-CD34\)/i)).toBeInTheDocument();
+
+    fireEvent.click(cta('Confirm booking'));
+
+    await waitFor(() => {
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/api/public/bookings'),
+        expect.objectContaining({
+          voucher_code: 'VONNE-AB12-CD34'
+        })
+      );
+    });
+  });
+
+  test('displays all six requested categories and filters services by category', async () => {
+    const multiCategoryServices = [
+      ...mockServices,
+      { id: 'svc-2', name: 'Classic Lashes - Standard', category: 'Lashes', price: 20000, duration: 90 },
+      { id: 'svc-3', name: 'Acrylic Set (Short) - Plain', category: 'Nails - Acrylic', price: 20000, duration: 90 },
+      { id: 'svc-4', name: 'Classic Pedicure', category: 'Pedicure', price: 12000, duration: 45 },
+      { id: 'svc-5', name: 'Regular Wash', category: 'Hair Care', price: 6000, duration: 45 }
+    ];
+    axios.get.mockImplementation((url) => {
+      if (url.includes('/public/services')) return Promise.resolve({ data: multiCategoryServices });
+      return Promise.resolve({ data: mockSlots });
+    });
+
+    renderComponent();
+    await screen.findByText('Small Knotless Braids');
+
+    ['Braids', 'Lashes', 'Nails', 'Pedicure', 'Haircare', 'Barbing'].forEach((cat) => {
+      expect(screen.getByRole('tab', { name: new RegExp(`^${cat}\\b`, 'i') })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('tab', { name: /^Lashes\b/i }));
+    expect(screen.getByText('Classic Lashes - Standard')).toBeInTheDocument();
+    expect(screen.queryByText('Small Knotless Braids')).toBeNull();
+    expect(screen.queryByText('Regular Wash')).toBeNull();
+  });
 });

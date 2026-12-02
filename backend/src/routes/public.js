@@ -6,6 +6,7 @@ import crypto from 'crypto';
 import { createBooking, getBookingByNumber } from '../services/bookingService.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { ensureMediaTypeColumn } from '../utils/serviceMedia.js';
+import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
 import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } from '../services/paymentService.js';
 
 const router = express.Router();
@@ -766,6 +767,50 @@ router.post('/contact', async (req, res) => {
   } catch (error) {
     console.error('Contact form error:', error);
     res.status(500).json(errorResponse('Failed to send message', 'CONTACT_ERROR', 500));
+  }
+});
+
+// Public voucher validation (returns non-PII balance & service info only)
+router.post('/vouchers/validate', async (req, res) => {
+  try {
+    await ensureVoucherSchema();
+    const normalized = normalizeVoucherCode(req.body?.code);
+    if (!normalized) {
+      return res.status(400).json(errorResponse('Please enter a voucher code', 'MISSING_VOUCHER_CODE', 400));
+    }
+
+    const result = await query(
+      `SELECT v.code, v.voucher_type, v.remaining_balance, v.service_id, v.status, v.expires_at,
+              s.name AS service_name
+       FROM vouchers v
+       LEFT JOIN services s ON v.service_id = s.id
+       WHERE v.code = $1`,
+      [normalized]
+    );
+
+    const voucher = result.rows[0];
+    const check = validateVoucherRecord(voucher);
+    if (!check.valid) {
+      return res.status(400).json(errorResponse(check.reason, 'INVALID_VOUCHER', 400));
+    }
+
+    res.json(
+      successResponse(
+        {
+          valid: true,
+          code: voucher.code,
+          voucher_type: voucher.voucher_type,
+          remaining_balance: Number(voucher.remaining_balance),
+          service_id: voucher.service_id || null,
+          service_name: voucher.service_name || null,
+          expires_at: voucher.expires_at || null
+        },
+        'Voucher is valid'
+      )
+    );
+  } catch (error) {
+    console.error('Public voucher validation error:', error);
+    res.status(500).json(errorResponse('Failed to validate voucher', 'VOUCHER_VALIDATE_ERROR', 500));
   }
 });
 
