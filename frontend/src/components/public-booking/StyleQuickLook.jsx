@@ -31,20 +31,20 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-[#0a0a0a]/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
+      className="fixed inset-0 z-50 bg-vb-bg/95 backdrop-blur-sm flex items-center justify-center p-3 sm:p-6"
       onClick={onClose}
       role="dialog"
       aria-modal="true"
       aria-label={`${service.name} gallery`}
     >
       <div
-        className="relative w-full max-w-[520px] max-h-full flex flex-col rounded-2xl overflow-hidden bg-[#141414] text-[#FFFFFF]"
+        className="relative w-full max-w-[520px] max-h-full flex flex-col rounded-2xl overflow-hidden bg-vb-surface text-vb-ink"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between px-4 py-3">
           <div className="min-w-0">
             <h3 className="text-sm font-semibold truncate">{service.name}</h3>
-            <p className="text-xs text-[#D1D5DB] tabular-nums">
+            <p className="text-xs text-vb-soft tabular-nums">
               {items.length > 0 ? `${index + 1} / ${items.length} · ` : ''}
               {service.durationLabel} · {service.priceLabel}
             </p>
@@ -52,7 +52,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
           <button
             type="button"
             onClick={onClose}
-            className="p-2 rounded-full text-[#D1D5DB] hover:text-[#FFFFFF] hover:bg-white/10 transition-colors"
+            className="p-2 rounded-full text-vb-soft hover:text-vb-ink hover:bg-white/10 transition-colors"
             aria-label="Close gallery"
           >
             <X className="w-5 h-5" />
@@ -61,7 +61,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
 
         <div className="relative aspect-[3/4] w-full max-h-[68vh] bg-black">
           {!item && (
-            <div className="flex h-full items-center justify-center vonne-font-display text-5xl font-semibold text-[#4B5563]">
+            <div className="flex h-full items-center justify-center vonne-font-display text-5xl font-semibold text-vb-gold">
               {service.name.trim().slice(0, 2).toUpperCase()}
             </div>
           )}
@@ -89,7 +89,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
               <button
                 type="button"
                 onClick={() => step(-1)}
-                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1f1f1f]/75 text-[#FFFFFF] flex items-center justify-center hover:bg-[#1f1f1f]"
+                className="absolute left-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-vb-bg/75 text-vb-ink flex items-center justify-center hover:bg-vb-bg"
                 aria-label="Previous"
               >
                 <ChevronLeft className="w-5 h-5" />
@@ -97,7 +97,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
               <button
                 type="button"
                 onClick={() => step(1)}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#1f1f1f]/75 text-[#FFFFFF] flex items-center justify-center hover:bg-[#1f1f1f]"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-vb-bg/75 text-vb-ink flex items-center justify-center hover:bg-vb-bg"
                 aria-label="Next"
               >
                 <ChevronRight className="w-5 h-5" />
@@ -114,7 +114,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
               onClose();
             }}
             className={`w-full py-3 rounded-full text-sm font-semibold transition-colors inline-flex items-center justify-center gap-2 ${
-              selected ? 'bg-white/10 text-[#FFFFFF] border border-white/20' : 'bg-[#FFFFFF] text-[#1f1f1f] hover:bg-[#E5E7EB]'
+              selected ? 'bg-white/10 text-vb-ink border border-white/20' : 'bg-vb-accent text-vb-on-accent hover:bg-vb-accent-hover'
             }`}
           >
             {selected ? (

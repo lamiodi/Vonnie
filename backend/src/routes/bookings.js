@@ -357,22 +357,10 @@ router.get('/', authenticate, async (req, res) => {
   }
 });
 
-// Test endpoint to verify API is working
-router.get('/conflicts/test', async (req, res) => {
-  console.log('=== TEST ENDPOINT HIT ===');
-  res.json({ message: 'Conflict endpoint is working', timestamp: new Date().toISOString() });
-});
-
 // Check for booking conflicts with workers
-router.get('/conflicts', async (req, res) => {
+router.get('/conflicts', authenticate, async (req, res) => {
   try {
     const { workerIds, startTime, endTime, excludeBookingId } = req.query;
-    
-    console.log('=== CONFLICT CHECK STARTED ===');
-    console.log('Conflict check request:', { workerIds, startTime, endTime, excludeBookingId });
-    console.log('Request URL:', req.originalUrl);
-    console.log('Request method:', req.method);
-    console.log('Request headers:', req.headers);
     
     if (!workerIds || !startTime || !endTime) {
       return res.status(400).json(errorResponse('Missing required parameters: workerIds, startTime, endTime', 'MISSING_PARAMETERS', 400));
@@ -496,9 +484,9 @@ router.get('/conflicts', async (req, res) => {
   }
 });
 
-// Get booking by booking number (for public access)
+// Get booking by booking number (authenticated staff/admin lookup)
 // IMPORTANT: This must be defined BEFORE /:id to avoid route conflicts
-router.get('/number/:bookingNumber', async (req, res) => {
+router.get('/number/:bookingNumber', authenticate, async (req, res) => {
   try {
     const { bookingNumber } = req.params;
    
@@ -604,7 +592,7 @@ router.get('/:id', authenticate, async (req, res) => {
 });
 
 // Update booking details completely (requires authentication)
-router.put('/:id', authenticate, async (req, res) => {
+router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
     const { id } = req.params;

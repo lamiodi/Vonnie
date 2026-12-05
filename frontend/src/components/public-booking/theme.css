@@ -1,0 +1,63 @@
+/*
+ * Public booking palette: the dark theme of the Braids and Beyond vendor page
+ * (braidsandbeyondgh.com/vendors/braids-and-beyond).
+ *
+ * Every token is an RGB triplet so the `vb` colours in tailwind.config.js can
+ * apply opacity on top of them (bg-vb-accent/90). Change a colour here only.
+ * Declared on :root so the canvas behind the page can use them too.
+ */
+:root {
+  --vb-bg: 10 10 10; /* page */
+  --vb-surface: 20 20 20; /* cards, booking panel */
+  --vb-raise: 30 30 30; /* hover, skeleton, today */
+  --vb-field: 26 22 18; /* inputs, calendar box, quiet fills */
+  --vb-border: 42 36 32;
+  --vb-line: 31 31 31; /* dividers */
+
+  --vb-ink: 245 240 235; /* primary text */
+  --vb-soft: 160 152 144; /* secondary text */
+  /* The source palette's faint grey is ~2.7:1 here; this tone keeps 4.5:1 */
+  --vb-mute: 138 132 125; /* tertiary text */
+  --vb-faint: 90 84 80; /* placeholders, closed days */
+
+  --vb-accent: 140 73 26; /* rust: buttons, selected states */
+  --vb-accent-hover: 156 98 58;
+  --vb-on-accent: 255 255 255;
+  --vb-gold: 201 169 110; /* prices, highlights, focus + selected rings */
+  --vb-on-gold: 10 10 10;
+
+  --vb-success: 76 175 135;
+  --vb-error: 224 112 104;
+}
+
+.vonne-booking-root,
+.vonne-confirm-root {
+  color-scheme: dark;
+  /* Scroll areas inside the page inherit this instead of the app's light scrollbar */
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--vb-border)) transparent;
+}
+
+/* Intro band: the warm brown-to-black wash the source page uses behind its hero */
+.vb-hero {
+  background-image: linear-gradient(135deg, #2a2018, #1a1612 60%, #0d0d0d);
+}
+
+/* What shows behind the page on overscroll, and the viewport scrollbar */
+html:has(.vonne-booking-root),
+html:has(.vonne-confirm-root) {
+  background-color: rgb(var(--vb-bg));
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--vb-border)) transparent;
+}
+
+/* "Print Confirmation" has to stay readable on paper */
+@media print {
+  .vonne-confirm-root,
+  .vonne-confirm-root * {
+    background: transparent !important;
+    color: #000 !important;
+    border-color: #999 !important;
+    box-shadow: none !important;
+  }
+}

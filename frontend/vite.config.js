@@ -86,7 +86,16 @@ export default ({ mode }) => {
     },
     build: {
       outDir: 'dist',
-      sourcemap: true,
+      sourcemap: mode !== 'production',
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            'vendor-react': ['react', 'react-dom', 'react-router-dom'],
+            'vendor-pos': ['socket.io-client', 'react-paystack'],
+            'vendor-offline': ['dexie']
+          }
+        }
+      }
     },
   })
 }

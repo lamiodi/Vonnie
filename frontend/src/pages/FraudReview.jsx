@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiGet, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 
 const FraudReview = () => {
   const { user } = useAuth();
@@ -83,7 +83,6 @@ const FraudReview = () => {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-full">
-      <Toaster position="top-right" />
 
       {/* Header */}
       <div className="mb-6">

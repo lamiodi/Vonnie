@@ -157,18 +157,18 @@ const StyleCard = ({
     >
       {/* Media stage */}
       <div
-        className={`relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-[#E5E7EB] transition-shadow duration-200 ${
+        className={`relative aspect-[3/4] w-full overflow-hidden rounded-2xl bg-vb-raise transition-shadow duration-200 ${
           selected
-            ? 'ring-2 ring-[#1f1f1f] ring-offset-2 ring-offset-[#F4F5F6]'
-            : 'group-hover:shadow-[0_8px_30px_-12px_rgba(0,0,0,0.35)]'
-        } group-focus-visible:ring-2 group-focus-visible:ring-[#1f1f1f] group-focus-visible:ring-offset-2`}
+            ? 'ring-2 ring-vb-gold ring-offset-2 ring-offset-vb-bg'
+            : 'group-hover:shadow-[0_0_0_1.5px_rgb(var(--vb-gold)/0.55),0_10px_30px_-12px_rgb(var(--vb-gold)/0.3)]'
+        } group-focus-visible:ring-2 group-focus-visible:ring-vb-gold group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-vb-bg`}
       >
         {!hasMedia && (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-[#E5E7EB] text-[#1f1f1f] p-4 text-center">
-            <span className="vonne-font-display text-4xl sm:text-5xl font-semibold tracking-tight">
+          <div className="flex h-full w-full flex-col items-center justify-center bg-vb-raise text-vb-ink p-4 text-center">
+            <span className="vonne-font-display text-4xl sm:text-5xl font-semibold tracking-tight text-vb-gold">
               {service.name.trim().slice(0, 2).toUpperCase()}
             </span>
-            <span className="mt-2 text-[11px] font-medium text-[#4B5563] line-clamp-1">
+            <span className="mt-2 text-[11px] font-medium text-vb-soft line-clamp-1">
               {service.category || 'Studio Service'}
             </span>
           </div>
@@ -200,7 +200,7 @@ const StyleCard = ({
             src={getFullImageUrl(active.url)}
             muted
             playsInline
-            preload="auto"
+            preload="metadata"
             aria-label={`${service.name} video`}
             onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
             onPlaying={() => setVideoReady(true)}
@@ -216,8 +216,8 @@ const StyleCard = ({
         <div
           className={`absolute top-3 right-3 w-7 h-7 rounded-full flex items-center justify-center border transition-colors ${
             selected
-              ? 'bg-[#1f1f1f] text-[#FFFFFF] border-[#1f1f1f]'
-              : 'bg-[#FFFFFF]/90 text-[#1f1f1f] border-[#D1D5DB] group-hover:border-[#1f1f1f]'
+              ? 'bg-vb-accent text-vb-on-accent border-vb-accent'
+              : 'bg-vb-bg/75 text-vb-ink border-vb-border group-hover:border-vb-gold'
           }`}
         >
           {selected ? (
@@ -232,7 +232,7 @@ const StyleCard = ({
           <button
             type="button"
             onClick={replay}
-            className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-[#1f1f1f]/80 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors tabular-nums"
+            className="absolute top-3 left-3 inline-flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-vb-bg/75 text-vb-ink hover:bg-vb-bg transition-colors tabular-nums"
             aria-label={`Play ${service.name} video`}
             title="Play video"
           >
@@ -254,7 +254,7 @@ const StyleCard = ({
                 onClick={() => show(i, true)}
                 aria-label={`Show ${item.kind} ${i + 1} of ${media.length}`}
                 className={`h-1.5 rounded-full transition-all ${
-                  i === index ? 'w-5 bg-[#FFFFFF]' : 'w-1.5 bg-[#FFFFFF]/60 hover:bg-[#FFFFFF]/90'
+                  i === index ? 'w-5 bg-white' : 'w-1.5 bg-white/60 hover:bg-white/90'
                 }`}
               />
             ))}
@@ -266,7 +266,7 @@ const StyleCard = ({
           <button
             type="button"
             onClick={toggleSound}
-            className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center bg-[#1f1f1f]/75 text-[#FFFFFF] hover:bg-[#1f1f1f] transition-colors"
+            className="absolute bottom-2 right-2 w-8 h-8 rounded-full flex items-center justify-center bg-vb-bg/75 text-vb-ink hover:bg-vb-bg transition-colors"
             aria-label={muted ? `Unmute ${service.name} video` : `Mute ${service.name} video`}
             title={muted ? 'Unmute' : 'Mute'}
           >
@@ -282,7 +282,7 @@ const StyleCard = ({
               e.stopPropagation();
               onPreview();
             }}
-            className="absolute bottom-2 left-2 w-8 h-8 rounded-full flex items-center justify-center bg-[#FFFFFF]/90 text-[#1f1f1f] hover:bg-[#FFFFFF] transition-colors shadow-sm"
+            className="absolute bottom-2 left-2 w-8 h-8 rounded-full flex items-center justify-center bg-vb-bg/75 text-vb-ink hover:bg-vb-bg transition-colors shadow-sm"
             aria-label={`View ${service.name} in full screen`}
             title="View larger"
           >
@@ -296,12 +296,12 @@ const StyleCard = ({
       {/* Name, duration, price */}
       <div className="pt-3 flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm sm:text-[15px] font-semibold text-[#1f1f1f] leading-snug line-clamp-2">
+          <h3 className="text-sm sm:text-[15px] font-semibold text-vb-ink leading-snug line-clamp-2">
             {service.name}
           </h3>
-          <p className="text-xs text-[#4B5563] mt-0.5 tabular-nums">{service.durationLabel}</p>
+          <p className="text-xs text-vb-soft mt-0.5 tabular-nums">{service.durationLabel}</p>
         </div>
-        <span className="vonne-font-mono font-semibold text-[#1f1f1f] text-xs sm:text-sm tabular-nums flex-shrink-0">
+        <span className="vonne-font-mono font-semibold text-vb-gold text-xs sm:text-sm tabular-nums flex-shrink-0">
           {service.priceLabel}
         </span>
       </div>

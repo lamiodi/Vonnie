@@ -30,6 +30,27 @@ export default {
           700: '#334155',
           800: '#1e293b',
           900: '#0f172a',
+        },
+        // Public booking palette. Channels only, so opacity modifiers work (bg-vb-accent/90).
+        // The values live in src/components/public-booking/theme.css.
+        vb: {
+          bg: 'rgb(var(--vb-bg) / <alpha-value>)',
+          surface: 'rgb(var(--vb-surface) / <alpha-value>)',
+          raise: 'rgb(var(--vb-raise) / <alpha-value>)',
+          field: 'rgb(var(--vb-field) / <alpha-value>)',
+          border: 'rgb(var(--vb-border) / <alpha-value>)',
+          line: 'rgb(var(--vb-line) / <alpha-value>)',
+          ink: 'rgb(var(--vb-ink) / <alpha-value>)',
+          soft: 'rgb(var(--vb-soft) / <alpha-value>)',
+          mute: 'rgb(var(--vb-mute) / <alpha-value>)',
+          faint: 'rgb(var(--vb-faint) / <alpha-value>)',
+          accent: 'rgb(var(--vb-accent) / <alpha-value>)',
+          'accent-hover': 'rgb(var(--vb-accent-hover) / <alpha-value>)',
+          'on-accent': 'rgb(var(--vb-on-accent) / <alpha-value>)',
+          gold: 'rgb(var(--vb-gold) / <alpha-value>)',
+          'on-gold': 'rgb(var(--vb-on-gold) / <alpha-value>)',
+          success: 'rgb(var(--vb-success) / <alpha-value>)',
+          error: 'rgb(var(--vb-error) / <alpha-value>)',
         }
       },
       fontFamily: {

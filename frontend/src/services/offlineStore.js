@@ -59,7 +59,7 @@ export async function queueTransaction(transactionData) {
     ...transactionData,
     transactionNumber: `LOCAL-TXN-${Date.now()}`,
     createdAt: new Date().toISOString(),
-    synced: false,
+    synced: 0,
     syncedAt: null
   });
   await addToSyncQueue('transaction', localId, 'create');
@@ -67,12 +67,12 @@ export async function queueTransaction(transactionData) {
 }
 
 export async function getPendingTransactions() {
-  return await db.pendingTransactions.where('synced').equals(0).toArray();
+  return await db.pendingTransactions.filter((r) => !r.synced).toArray();
 }
 
 export async function markTransactionSynced(localId, serverTransactionNumber) {
   await db.pendingTransactions.update(localId, {
-    synced: true,
+    synced: 1,
     syncedAt: new Date().toISOString(),
     transactionNumber: serverTransactionNumber
   });
@@ -84,7 +84,7 @@ export async function queueExpense(expenseData) {
   const localId = await db.pendingExpenses.add({
     ...expenseData,
     createdAt: new Date().toISOString(),
-    synced: false,
+    synced: 0,
     syncedAt: null
   });
   await addToSyncQueue('expense', localId, 'create');
@@ -92,12 +92,12 @@ export async function queueExpense(expenseData) {
 }
 
 export async function getPendingExpenses() {
-  return await db.pendingExpenses.where('synced').equals(0).toArray();
+  return await db.pendingExpenses.filter((r) => !r.synced).toArray();
 }
 
 export async function markExpenseSynced(localId) {
   await db.pendingExpenses.update(localId, {
-    synced: true,
+    synced: 1,
     syncedAt: new Date().toISOString()
   });
 }
@@ -108,7 +108,7 @@ export async function queueExpenseEdit(expenseId, expenseData) {
     expenseId, // Store the original expense ID for syncing
     isEdit: true,
     createdAt: new Date().toISOString(),
-    synced: false,
+    synced: 0,
     syncedAt: null
   });
   await addToSyncQueue('expense_edit', localId, 'update');
@@ -121,7 +121,7 @@ export async function queueBooking(bookingData) {
   const localId = await db.pendingBookings.add({
     ...bookingData,
     createdAt: new Date().toISOString(),
-    synced: false,
+    synced: 0,
     syncedAt: null
   });
   await addToSyncQueue('booking', localId, 'create');
@@ -129,12 +129,12 @@ export async function queueBooking(bookingData) {
 }
 
 export async function getPendingBookings() {
-  return await db.pendingBookings.where('synced').equals(0).toArray();
+  return await db.pendingBookings.filter((r) => !r.synced).toArray();
 }
 
 export async function markBookingSynced(localId) {
   await db.pendingBookings.update(localId, {
-    synced: true,
+    synced: 1,
     syncedAt: new Date().toISOString()
   });
 }
@@ -145,7 +145,7 @@ export async function queueInventoryAdjustment(adjustmentData) {
   const localId = await db.pendingInventoryAdjustments.add({
     ...adjustmentData,
     createdAt: new Date().toISOString(),
-    synced: false,
+    synced: 0,
     syncedAt: null
   });
   await addToSyncQueue('inventory_adjustment', localId, 'create');
@@ -153,12 +153,12 @@ export async function queueInventoryAdjustment(adjustmentData) {
 }
 
 export async function getPendingInventoryAdjustments() {
-  return await db.pendingInventoryAdjustments.where('synced').equals(0).toArray();
+  return await db.pendingInventoryAdjustments.filter((r) => !r.synced).toArray();
 }
 
 export async function markInventoryAdjustmentSynced(localId) {
   await db.pendingInventoryAdjustments.update(localId, {
-    synced: true,
+    synced: 1,
     syncedAt: new Date().toISOString()
   });
 }

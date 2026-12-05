@@ -1,5 +1,6 @@
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import dotenv from 'dotenv';
 import { createServer } from 'http';
 import { Server } from 'socket.io';
@@ -18,7 +19,6 @@ import serviceRoutes from './routes/services.js';
 import inventoryRoutes from './routes/inventory.js';
 import publicRoutes from './routes/public.js';
 
-import paymentConfirmationRoutes from './routes/payment-confirmation.js';
 import physicalPosPaymentRoutes from './routes/physical-pos-payments.js';
 import adminRoutes from './routes/admin.js';
 import queueRoutes from './routes/queue.js';
@@ -88,6 +88,9 @@ const PORT = process.env.PORT || 5010;
 console.log('Final PORT:', PORT);
 
 // Middleware
+app.use(helmet({
+  crossOriginResourcePolicy: { policy: 'cross-origin' }
+}));
 app.use(cors({
   origin: [
     'http://localhost:5173', 
@@ -134,7 +137,6 @@ app.use('/api/vouchers', voucherRoutes);
 app.use('/api/reports', reportRoutes);
 app.use('/api/services', serviceRoutes);
 app.use('/api/inventory', inventoryRoutes);
-app.use('/api/payment-confirmation', paymentConfirmationRoutes);
 app.use('/api/physical-pos', physicalPosPaymentRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/queue', queueRoutes);
@@ -183,85 +185,6 @@ app.get('/', (req, res) => {
     environment: process.env.NODE_ENV || 'development',
     timestamp: new Date().toISOString()
   });
-});
-
-// Migration endpoint for admin
-app.post('/api/admin/migrate-booking-statuses', async (req, res) => {
-  try {
-    if (req.headers['x-admin-key'] !== 'vonne-admin-2024') {
-      return res.status(401).json({ error: 'Unauthorized' });
-    }
-
-    const { query } = await import('./config/database.js');
-
-    console.log('🔄 Starting booking status migration...');
-
-    const pendingResult = await query(`
-      UPDATE bookings SET status = 'pending_confirmation' 
-      WHERE status = 'pending';
-    `);
-    console.log(`✅ Converted ${pendingResult.rowCount} pending bookings to pending_confirmation`);
-
-    const confirmedResult = await query(`
-      UPDATE bookings SET status = 'scheduled' 
-      WHERE status = 'confirmed';
-    `);
-    console.log(`✅ Converted ${confirmedResult.rowCount} confirmed bookings to scheduled`);
-
-    const inProgressResult = await query(`
-      UPDATE bookings SET status = 'in-progress' 
-      WHERE status = 'in_progress';
-    `);
-    console.log(`✅ Converted ${inProgressResult.rowCount} in_progress bookings to in-progress`);
-
-    const noShowResult = await query(`
-      UPDATE bookings SET status = 'cancelled' 
-      WHERE status = 'no_show';
-    `);
-    console.log(`✅ Converted ${noShowResult.rowCount} no_show bookings to cancelled`);
-
-    const unknownResult = await query(`
-      UPDATE bookings SET status = 'cancelled' 
-      WHERE status NOT IN ('scheduled', 'in-progress', 'completed', 'cancelled', 'pending_confirmation');
-    `);
-    console.log(`✅ Converted ${unknownResult.rowCount} unknown status bookings to cancelled`);
-
-    await query(`
-      ALTER TABLE bookings 
-      DROP CONSTRAINT IF EXISTS bookings_status_check;
-    `);
-
-    await query(`
-      ALTER TABLE bookings 
-      ADD CONSTRAINT bookings_status_check 
-      CHECK (status IN ('scheduled', 'in-progress', 'completed', 'cancelled', 'pending_confirmation'));
-    `);
-
-    await query(`
-      ALTER TABLE bookings 
-      ALTER COLUMN status SET DEFAULT 'pending_confirmation';
-    `);
-
-    await query(`
-      CREATE INDEX IF NOT EXISTS idx_bookings_status_updated ON bookings(status, updated_at);
-    `);
-
-    const statusCounts = await query(`
-      SELECT status, COUNT(*) as count 
-      FROM bookings 
-      GROUP BY status 
-      ORDER BY status;
-    `);
-
-    res.json({ 
-      message: 'Booking status migration completed successfully!',
-      statusCounts: statusCounts.rows
-    });
-
-  } catch (error) {
-    console.error('❌ Migration failed:', error.message);
-    res.status(500).json({ error: 'Migration failed', details: error.message });
-  }
 });
 
 // Error handling middleware

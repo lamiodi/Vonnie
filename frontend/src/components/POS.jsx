@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import io from 'socket.io-client';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { toast } from 'react-hot-toast';
-import { apiGet, apiPost, apiPatch, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
+import { apiGet, apiPost, apiPatch, API_BASE_URL, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { generatePaystackReference } from '../utils/paymentUtils';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -761,6 +761,7 @@ const POS = () => {
         service_id: item.type === 'service' ? item.id : null,
         quantity: item.quantity,
         price: item.price,
+        size: item.size || null,
         type: item.type
       })),
       customer_info: customerInfo,
@@ -789,7 +790,10 @@ const POS = () => {
     setCouponCode('');
     setAppliedVoucher(null);
     setVoucherCode('');
-  }, [bookingData, getTotal]);
+    setMiscCharges([]);
+    clearBooking();
+    fetchProducts();
+  }, [bookingData, getTotal, clearBooking, fetchProducts]);
 
   const handleVoucherFullPayment = useCallback(async () => {
     if (!appliedVoucher || getTotal() > 0) return;
@@ -969,8 +973,7 @@ const POS = () => {
   }, [bookingData]);
 
   useEffect(() => {
-    const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5057/api';
-    const SOCKET_URL = API_URL.replace(/\/api$/, '');
+    const SOCKET_URL = API_BASE_URL.replace(/\/api\/?$/, '');
 
     const socket = io(SOCKET_URL);
 

@@ -24,7 +24,8 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
       FROM pos_transactions t
       LEFT JOIN pos_transaction_items tii ON t.id = tii.transaction_id
       LEFT JOIN products p ON tii.product_id = p.id
-      WHERE 1=1
+      WHERE t.status = 'completed'
+        AND t.payment_status = 'completed'
     `;
     
     const params = [];
@@ -47,7 +48,8 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
     const result = await query(sql, params);
     const data = result.rows;
     
-    // Group by period
+    // Group by period (deduplicate transactions joined against multiple items)
+    const seenTransactions = new Set();
     const groupedData = data.reduce((acc, transaction) => {
       const date = new Date(transaction.created_at);
       let key;
@@ -69,8 +71,11 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
         };
       }
       
-      acc[key].total_sales += parseFloat(transaction.total_amount || 0);
-      acc[key].transaction_count += 1;
+      if (!seenTransactions.has(transaction.id)) {
+        seenTransactions.add(transaction.id);
+        acc[key].total_sales += parseFloat(transaction.total_amount || 0);
+        acc[key].transaction_count += 1;
+      }
       acc[key].items_sold += parseInt(transaction.quantity || 0);
       
       // Optional: Track size breakdown in metadata if needed
@@ -242,7 +247,7 @@ router.get('/coupons', authenticate, authorize(['admin', 'manager']), async (req
     const report = {
       total_coupons: coupons.length,
       active_coupons: coupons.filter(c => c.is_active).length,
-      expired_coupons: coupons.filter(c => new Date(c.expires_at) < new Date()).length,
+      expired_coupons: coupons.filter(c => c.valid_until && new Date(c.valid_until) < new Date()).length,
       total_usage: coupons.reduce((sum, c) => sum + c.used_count, 0),
       total_actual_usage: Object.values(usageData).reduce((sum, data) => sum + parseInt(data.actual_usage_count || 0), 0),
       total_discount_given: Object.values(usageData).reduce((sum, data) => sum + parseFloat(data.total_discount_given || 0), 0),
@@ -256,7 +261,7 @@ router.get('/coupons', authenticate, authorize(['admin', 'manager']), async (req
           total_discount_given: parseFloat(usage.total_discount_given),
           unique_customers: parseInt(usage.unique_customers),
           status: !c.is_active ? 'inactive' :
-                  new Date(c.expires_at) < new Date() ? 'expired' :
+                  (c.valid_until && new Date(c.valid_until) < new Date()) ? 'expired' :
                   c.usage_limit && c.used_count >= c.usage_limit ? 'exhausted' : 'active'
         };
       })
@@ -424,9 +429,17 @@ router.get('/customers', authenticate, authorize(['admin', 'manager']), async (r
           MIN(created_at) as first_seen,
           MAX(created_at) as last_seen
         FROM (
-          SELECT id, customer_name, customer_email, customer_phone, total_amount, created_at FROM bookings WHERE status = 'completed'
+          SELECT b.id, b.customer_name, b.customer_email, b.customer_phone, b.total_amount, b.created_at
+          FROM bookings b
+          WHERE b.status = 'completed'
+            AND NOT EXISTS (
+              SELECT 1 FROM pos_transactions pt
+              WHERE pt.booking_id = b.id AND pt.status = 'completed' AND pt.payment_status = 'completed'
+            )
           UNION ALL
-          SELECT id, customer_name, customer_email, customer_phone, total_amount, created_at FROM pos_transactions WHERE status = 'completed'
+          SELECT id, customer_name, customer_email, customer_phone, total_amount, created_at
+          FROM pos_transactions
+          WHERE status = 'completed' AND payment_status = 'completed'
         ) all_tx
         WHERE 1=1
     `;
@@ -606,23 +619,27 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
     const totalSales = parseFloat(salesResult.rows[0].total_sales);
     const transactionCount = parseInt(salesResult.rows[0].transaction_count);
     
-    // Get total sales from completed bookings
+    // Get total sales from completed bookings not already accounted for in POS
     let bookingSalesSql = `
-      SELECT COALESCE(SUM(total_amount), 0) as total_booking_sales, COUNT(*) as booking_count
-      FROM bookings
-      WHERE status = 'completed'
+      SELECT COALESCE(SUM(b.total_amount), 0) as total_booking_sales, COUNT(*) as booking_count
+      FROM bookings b
+      WHERE b.status = 'completed'
+        AND NOT EXISTS (
+          SELECT 1 FROM pos_transactions pt
+          WHERE pt.booking_id = b.id AND pt.status = 'completed' AND pt.payment_status = 'completed'
+        )
     `;
     const bookingSalesParams = [];
     let bookingParamCount = 0;
     
     if (start_date) {
       bookingParamCount++;
-      bookingSalesSql += ` AND scheduled_time >= $${bookingParamCount}`;
+      bookingSalesSql += ` AND b.scheduled_time >= $${bookingParamCount}`;
       bookingSalesParams.push(start_date);
     }
     if (end_date) {
       bookingParamCount++;
-      bookingSalesSql += ` AND scheduled_time <= $${bookingParamCount}`;
+      bookingSalesSql += ` AND b.scheduled_time <= $${bookingParamCount}`;
       bookingSalesParams.push(end_date);
     }
     
@@ -684,22 +701,36 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
     categorySql += ` GROUP BY category ORDER BY total DESC`;
     const categoryResult = await query(categorySql, categoryParams);
     
-    // Get daily profit trend
-    let dailySql = `
+    // Get daily profit trend (parameterized to prevent SQL injection)
+    const dailyParams = [];
+    let salesDateFilter = '';
+    let expenseDateFilter = '';
+    if (start_date) {
+      dailyParams.push(start_date);
+      const idx = dailyParams.length;
+      salesDateFilter += ` AND created_at >= $${idx}`;
+      expenseDateFilter += ` AND date >= $${idx}`;
+    }
+    if (end_date) {
+      dailyParams.push(end_date);
+      const idx = dailyParams.length;
+      salesDateFilter += ` AND created_at <= $${idx}`;
+      expenseDateFilter += ` AND date <= $${idx}`;
+    }
+
+    const dailySql = `
       WITH daily_sales AS (
         SELECT DATE(created_at) as date, COALESCE(SUM(total_amount), 0) as sales
         FROM pos_transactions
         WHERE status = 'completed' AND payment_status = 'completed'
-        ${start_date ? `AND created_at >= '${start_date}'` : ''}
-        ${end_date ? `AND created_at <= '${end_date}'` : ''}
+        ${salesDateFilter}
         GROUP BY DATE(created_at)
       ),
       daily_expenses AS (
         SELECT date, COALESCE(SUM(amount), 0) as expenses
         FROM expenses
         WHERE 1=1
-        ${start_date ? `AND date >= '${start_date}'` : ''}
-        ${end_date ? `AND date <= '${end_date}'` : ''}
+        ${expenseDateFilter}
         GROUP BY date
       )
       SELECT 
@@ -712,7 +743,7 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       ORDER BY date DESC
       LIMIT 30
     `;
-    const dailyResult = await query(dailySql);
+    const dailyResult = await query(dailySql, dailyParams);
     
     res.json(successResponse({
       summary: {

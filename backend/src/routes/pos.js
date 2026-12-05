@@ -1,4 +1,4 @@
-// Fixed backend pos.js (fixed allowedStatusesForPOS, standardized customer_type, added items handling in /transaction for backward compatibility)
+﻿// Fixed backend pos.js (fixed allowedStatusesForPOS, standardized customer_type, added items handling in /transaction for backward compatibility)
 import express from 'express';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { sendEmail, sendPOSTransactionEmail, sendPaymentConfirmation, sendVoucherRedemptionEmail } from '../services/email.js';
@@ -10,416 +10,6 @@ import { validateRequiredFields } from '../utils/validation.js';
 import axios from 'axios';
 const router = express.Router();
 // Create POS transaction
-router.post('/transaction', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
-  const client = await getClient();
-
-  try {
-    await client.query('BEGIN');
-
-    const {
-      booking_number,
-      products = [],
-      items = [],
-      coupon_code,
-      staff_id,
-      payment_method = 'cash',
-      payment_status = 'completed',
-      payment_reference
-    } = req.body;
-
-    // Validate required fields
-    if (staff_id) {
-      const staffValidation = validateRequiredFields({ staff_id }, ['staff_id']);
-      if (!staffValidation.isValid) {
-        console.error('Invalid staff_id format');
-        await client.query('ROLLBACK');
-        return res.status(400).json(validationErrorResponse(staffValidation.missingFields, 'Missing required fields'));
-      }
-    }
-
-    // Validate items format if provided
-    if (items && items.length > 0) {
-      for (const item of items) {
-        if (!item.type || !['product', 'service'].includes(item.type)) {
-          console.error('Invalid item type in transaction:', item);
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Invalid item type. Must be "product" or "service"', 'INVALID_ITEM_TYPE', 400));
-        }
-        if (!item.quantity || item.quantity <= 0) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Item quantity must be greater than 0', 'INVALID_ITEM_QUANTITY', 400));
-        }
-        if (item.type === 'product' && !item.product_id) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Product items must have product_id', 'MISSING_PRODUCT_ID', 400));
-        }
-        if (item.type === 'service' && !item.service_id) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Service items must have service_id', 'MISSING_SERVICE_ID', 400));
-        }
-      }
-    }
-
-    // Validate legacy products format if provided
-    if (products && products.length > 0) {
-      for (const product of products) {
-        if (!product.product_id) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Product must have product_id', 'MISSING_PRODUCT_ID', 400));
-        }
-        if (!product.quantity || product.quantity <= 0) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse('Product quantity must be greater than 0', 'INVALID_PRODUCT_QUANTITY', 400));
-        }
-      }
-    }
-
-    let booking = null;
-    let service_amount = 0;
-
-    // Get booking if provided
-    if (booking_number) {
-      const bookingResult = await client.query(
-        `SELECT b.*, s.name as service_name, s.price as service_price
-         FROM bookings b
-         LEFT JOIN services s ON b.service_id = s.id
-         WHERE b.booking_number = $1`,
-        [booking_number]
-      );
-
-      if (bookingResult.rows.length === 0) {
-        await client.query('ROLLBACK');
-        return res.status(404).json(notFoundResponse('Booking', booking_number));
-      }
-
-      booking = bookingResult.rows[0];
-
-      // Validate booking status for POS transactions
-      const allowedStatusesForPOS = ['scheduled', 'in-progress', 'completed'];
-      if (!allowedStatusesForPOS.includes(booking.status)) {
-        console.error(`Invalid booking status for POS transaction: ${booking.status}`);
-        await client.query('ROLLBACK');
-        return res.status(400).json(errorResponse(
-          `Booking cannot be processed. Current status: ${booking.status}. Only bookings with status 'scheduled', 'in-progress', or 'completed' can be processed through POS.`,
-          'INVALID_BOOKING_STATUS',
-          400
-        ));
-      }
-
-      service_amount = Number(booking.service_price || 0) + Number(booking.misc_charges_amount || 0);
-    }
-
-    // Calculate product total and update stock
-    let product_amount = 0;
-
-    // Handle new items array format (products and services)
-    if (items && items.length > 0) {
-      for (const item of items) {
-        if (item.type === 'product' && item.product_id) {
-          const productResult = await client.query(
-            'SELECT price, stock_level, stock_by_size FROM products WHERE id = $1 FOR UPDATE',
-            [item.product_id]
-          );
-
-          if (productResult.rows.length === 0) {
-            await client.query('ROLLBACK');
-            return res.status(404).json(notFoundResponse('Product', item.product_id));
-          }
-
-          const product = productResult.rows[0];
-
-          if (item.size) {
-            const stockBySize = product.stock_by_size || {};
-            const sizeStock = Number(stockBySize[item.size]) || 0;
-
-            if (sizeStock < item.quantity) {
-              await client.query('ROLLBACK');
-              return res.status(400).json(errorResponse(
-                `Insufficient stock for product ${item.product_id} size ${item.size}`,
-                'INSUFFICIENT_STOCK',
-                400
-              ));
-            }
-
-            // Deduct from size stock
-            stockBySize[item.size] = sizeStock - item.quantity;
-
-            // Update product with new size stock and total stock
-            await client.query(
-              'UPDATE products SET stock_by_size = $1, stock_level = stock_level - $2 WHERE id = $3',
-              [stockBySize, item.quantity, item.product_id]
-            );
-          } else {
-            // Fallback to general stock level if no size specified (legacy behavior or non-sized products)
-            if (product.stock_level < item.quantity) {
-              await client.query('ROLLBACK');
-              return res.status(400).json(errorResponse(
-                `Insufficient stock for product ${item.product_id}`,
-                'INSUFFICIENT_STOCK',
-                400
-              ));
-            }
-
-            // Update stock
-            await client.query(
-              'UPDATE products SET stock_level = stock_level - $1 WHERE id = $2',
-              [item.quantity, item.product_id]
-            );
-          }
-
-          product_amount += product.price * item.quantity;
-        } else if (item.type === 'service' && item.service_id) {
-          const serviceResult = await client.query(
-            'SELECT name, price, duration FROM services WHERE id = $1',
-            [item.service_id]
-          );
-
-          if (serviceResult.rows.length === 0) {
-            await client.query('ROLLBACK');
-            return res.status(404).json(notFoundResponse('Service', item.service_id));
-          }
-
-          const service = serviceResult.rows[0];
-          // Use item.price if provided (manual override), otherwise use service price
-          const unitPrice = item.price !== undefined ? Number(item.price) : Number(service.price);
-
-          if (unitPrice < 0) {
-            await client.query('ROLLBACK');
-            return res.status(400).json(errorResponse('Price cannot be negative', 'INVALID_PRICE', 400));
-          }
-
-          service_amount += unitPrice * item.quantity;
-        }
-      }
-    } else {
-      // Handle legacy products array format for backward compatibility
-      for (const item of products) {
-        const productResult = await client.query(
-          'SELECT price, stock_level FROM products WHERE id = $1 FOR UPDATE',
-          [item.product_id]
-        );
-
-        if (productResult.rows.length === 0) {
-          await client.query('ROLLBACK');
-          return res.status(404).json(notFoundResponse('Product', item.product_id));
-        }
-
-        const product = productResult.rows[0];
-
-        if (product.stock_level < item.quantity) {
-          await client.query('ROLLBACK');
-          return res.status(400).json(errorResponse(
-            `Insufficient stock for product ${item.product_id}`,
-            'INSUFFICIENT_STOCK',
-            400
-          ));
-        }
-
-        product_amount += product.price * item.quantity;
-
-        // Update stock
-        await client.query(
-          'UPDATE products SET stock_level = stock_level - $1 WHERE id = $2',
-          [item.quantity, item.product_id]
-        );
-      }
-    }
-
-    let total_amount = service_amount + product_amount;
-    let discount_amount = 0;
-    let coupon_id = null;
-
-    // Apply coupon if provided
-    if (coupon_code) {
-      const couponResult = await client.query(
-        'SELECT * FROM coupons WHERE code = $1 AND is_active = true FOR UPDATE',
-        [coupon_code]
-      );
-
-      if (couponResult.rows.length > 0) {
-        const coupon = couponResult.rows[0];
-        coupon_id = coupon.id;
-
-        if (coupon.expiry_date > new Date() && coupon.used_count < coupon.usage_limit) {
-          if (coupon.discount_percentage) {
-            discount_amount = total_amount * (coupon.discount_percentage / 100);
-          } else if (coupon.fixed_amount) {
-            discount_amount = coupon.fixed_amount;
-          }
-
-          total_amount -= discount_amount;
-
-          // Atomic coupon usage update to prevent race conditions
-          const updateResult = await client.query(
-            'UPDATE coupons SET used_count = used_count + 1 WHERE id = $1 AND used_count < usage_limit RETURNING *',
-            [coupon.id]
-          );
-          if (updateResult.rows.length === 0) {
-            discount_amount = 0;
-            coupon_id = null;
-          }
-        }
-      }
-    }
-
-    // Create transaction
-    const transactionNumber = `TXN-${Date.now()}`;
-    const transactionResult = await client.query(
-      `INSERT INTO pos_transactions
-       (transaction_number, customer_name, customer_email, customer_phone, subtotal, discount_amount, total_amount, payment_method, payment_status, payment_reference, coupon_id, created_by, booking_id)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
-       RETURNING *`,
-      [
-        transactionNumber,
-        booking?.customer_name,
-        booking?.customer_email,
-        booking?.customer_phone,
-        total_amount,
-        discount_amount,
-        total_amount,
-        payment_method,
-        payment_status,
-        payment_reference || null,
-        coupon_id,
-        staff_id,
-        booking?.id || null
-      ]
-    );
-
-    const transaction = transactionResult.rows[0];
-
-    // Log coupon usage if coupon was applied
-    if (coupon_id && booking?.customer_email) {
-      await client.query(
-        'INSERT INTO coupon_usage (coupon_id, customer_email, used_at, transaction_id, discount_amount) VALUES ($1, $2, CURRENT_TIMESTAMP, $3, $4)',
-        [coupon_id, booking.customer_email, transaction.id, discount_amount]
-      );
-    }
-
-    // Insert transaction items (products and services)
-    if (items && items.length > 0) {
-      for (const item of items) {
-        if (item.type === 'product' && item.product_id) {
-          // Get product details
-          const productResult = await client.query(
-            'SELECT name, price FROM products WHERE id = $1',
-            [item.product_id]
-          );
-          const product = productResult.rows[0];
-
-          await client.query(
-            'INSERT INTO pos_transaction_items (transaction_id, product_id, product_name, quantity, unit_price, total_price, size) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-            [transaction.id, item.product_id, product.name, item.quantity, product.price, item.quantity * product.price, item.size || null]
-          );
-        } else if (item.type === 'service' && item.service_id) {
-          // Get service details
-          const serviceResult = await client.query(
-            'SELECT name, price, duration FROM services WHERE id = $1',
-            [item.service_id]
-          );
-          const service = serviceResult.rows[0];
-
-          await client.query(
-            'INSERT INTO pos_transaction_items (transaction_id, service_id, service_name, quantity, unit_price, total_price, service_duration) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-            [transaction.id, item.service_id, service.name, item.quantity, service.price, item.quantity * service.price, service.duration]
-          );
-        }
-      }
-    } else if (products.length > 0) {
-      // Handle legacy products array format for backward compatibility
-      for (const item of products) {
-        // Get product details for name
-        const productResult = await client.query(
-          'SELECT name, price FROM products WHERE id = $1',
-          [item.product_id]
-        );
-        const product = productResult.rows[0];
-
-        await client.query(
-          'INSERT INTO pos_transaction_items (transaction_id, product_id, product_name, quantity, unit_price, total_price) VALUES ($1, $2, $3, $4, $5, $6)',
-          [transaction.id, item.product_id, product.name, item.quantity, product.price, item.quantity * product.price]
-        );
-      }
-    }
-
-    await client.query('COMMIT');
-
-    // Convert total_amount to number for formatting
-    const formattedTotalAmount = Number(transaction.total_amount);
-
-    // Update booking status to completed if this was a booking transaction
-    if (booking) {
-      await client.query(
-        'UPDATE bookings SET status = $1, payment_status = $2, total_amount = $3, updated_at = CURRENT_TIMESTAMP WHERE id = $4',
-        ['completed', 'completed', total_amount, booking.id]
-      );
-
-      // Send completion notification using unified payment confirmation
-      if (booking) {
-        await sendPaymentConfirmation(
-          booking.customer_email,
-          {
-            bookingNumber: booking.booking_number,
-            customerName: booking.customer_name,
-            amount: formattedTotalAmount,
-            paymentMethod: 'POS transaction',
-            source: 'pos'
-          }
-        );
-      }
-    }
-
-    // Build receipt items list (supports both items and products formats)
-    let receiptItems = [];
-    if (items && items.length > 0) {
-      receiptItems = items.map(i => ({
-        name: i.name || i.product_name || i.service_name || (i.type === 'service' ? 'Salon Service' : 'Product'),
-        amount: Number(i.price || i.unit_price || 0) * Number(i.quantity || 1)
-      }));
-    } else if (products && products.length > 0) {
-      receiptItems = products.map(p => ({
-        name: p.name || 'Product',
-        amount: Number(p.price || 0) * Number(p.quantity || 1)
-      }));
-    }
-
-    const receiptEmail = booking?.customer_email || transaction.customer_email;
-    const recipientName = booking?.customer_name || transaction.customer_name || 'Valued Customer';
-
-    // Send receipt email using unified POS transaction function
-    if (receiptEmail) {
-      try {
-        await sendPOSTransactionEmail(
-          receiptEmail,
-          {
-            customerName: recipientName,
-            transactionId: transaction.id,
-            items: receiptItems,
-            totalAmount: formattedTotalAmount,
-            paymentMethod: payment_method || 'POS',
-            bookingNumber: booking?.booking_number,
-            includeReceipt: true
-          }
-        );
-      } catch (emailErr) {
-        console.warn('Could not send POS receipt email:', emailErr.message);
-      }
-    }
-
-    res.status(201).json(successResponse({
-      ...transaction,
-      booking_updated: !!booking,
-      new_booking_status: booking ? 'completed' : null
-    }, 'POS transaction created successfully', 201));
-
-  } catch (error) {
-    await client.query('ROLLBACK');
-    console.error('POS transaction error:', error);
-    res.status(400).json(errorResponse(error.message, 'POS_TRANSACTION_ERROR', 400));
-  } finally {
-    client.release();
-  }
-});
 // Unified POS checkout endpoint to match frontend API_ENDPOINTS.POS_CHECKOUT
 // Accepts mixed items (products/services), optional booking_number, coupon_code, and payment details
 router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
@@ -696,27 +286,34 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     let discount_amount = 0;
     let coupon_id = null;
     // Apply coupon if provided
-    if (coupon_code) {
+    if (coupon_code && String(coupon_code).trim()) {
       const couponResult = await client.query(
         'SELECT * FROM coupons WHERE code = $1 AND is_active = true FOR UPDATE',
-        [coupon_code]
+        [String(coupon_code).trim().toUpperCase()]
       );
 
       if (couponResult.rows.length > 0) {
         const coupon = couponResult.rows[0];
-        coupon_id = coupon.id;
-
         const now = new Date();
-        if (coupon.expiry_date > now && coupon.used_count < coupon.usage_limit) {
-          if (coupon.discount_percentage) {
-            discount_amount = subtotal_amount * (coupon.discount_percentage / 100);
-          } else if (coupon.fixed_amount) {
-            discount_amount = Number(coupon.fixed_amount);
+        const withinFrom = !coupon.valid_from || new Date(coupon.valid_from) <= now;
+        const withinUntil = !coupon.valid_until || new Date(coupon.valid_until) >= now;
+        const underLimit = !coupon.usage_limit || Number(coupon.used_count || 0) < Number(coupon.usage_limit);
+        const meetsMinOrder = !coupon.min_order_amount || subtotal_amount >= Number(coupon.min_order_amount);
+
+        if (withinFrom && withinUntil && underLimit && meetsMinOrder) {
+          coupon_id = coupon.id;
+          if (coupon.discount_type === 'percentage') {
+            discount_amount = subtotal_amount * (Number(coupon.discount_value || 0) / 100);
+            if (coupon.max_discount_amount && discount_amount > Number(coupon.max_discount_amount)) {
+              discount_amount = Number(coupon.max_discount_amount);
+            }
+          } else {
+            discount_amount = Math.min(Number(coupon.discount_value || 0), subtotal_amount);
           }
 
           // Atomic coupon usage update to prevent race conditions
           const updateResult = await client.query(
-            'UPDATE coupons SET used_count = used_count + 1 WHERE id = $1 AND used_count < usage_limit RETURNING *',
+            'UPDATE coupons SET used_count = used_count + 1 WHERE id = $1 AND (usage_limit IS NULL OR used_count < usage_limit) RETURNING *',
             [coupon.id]
           );
           if (updateResult.rows.length === 0) {
@@ -726,7 +323,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
         }
       }
     }
-    // VAT removed — totals are subtotal minus discount only
+    // VAT removed â€” totals are subtotal minus discount only
     const computed_total = Math.max(0, subtotal_amount - discount_amount);
 
     // Apply digital voucher if provided (supports partial & split payments)
@@ -756,7 +353,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       if (payment_method === 'voucher' && net_payable > 0) {
         await client.query('ROLLBACK');
         return res.status(400).json(errorResponse(
-          `Voucher covers ₦${voucher_amount.toLocaleString()}. Remaining ₦${net_payable.toLocaleString()} must be paid with another method.`,
+          `Voucher covers â‚¦${voucher_amount.toLocaleString()}. Remaining â‚¦${net_payable.toLocaleString()} must be paid with another method.`,
           'VOUCHER_INSUFFICIENT_BALANCE',
           400
         ));
@@ -953,22 +550,20 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       }
 
       if (recipientEmail) {
-        try {
-          await sendPOSTransactionEmail(
-            recipientEmail,
-            {
-              customerName: recipientName,
-              transactionId: transaction.id,
-              items: receiptItems,
-              totalAmount: net_payable,
-              paymentMethod: payment_method || 'POS',
-              bookingNumber: booking?.booking_number,
-              includeReceipt: true
-            }
-          );
-        } catch (emailErr) {
+        sendPOSTransactionEmail(
+          recipientEmail,
+          {
+            customerName: recipientName,
+            transactionId: transaction.id,
+            items: receiptItems,
+            totalAmount: net_payable,
+            paymentMethod: payment_method || 'POS',
+            bookingNumber: booking?.booking_number,
+            includeReceipt: true
+          }
+        ).catch((emailErr) => {
           console.warn('Could not send POS checkout receipt email:', emailErr.message);
-        }
+        });
       }
     }
 
@@ -1335,22 +930,22 @@ router.post('/transactions/:id/verify-payment', authenticate, authorize(['manage
 
 // Process refund for a POS transaction
 router.post('/transactions/:id/refund', authenticate, authorize(['manager', 'admin']), async (req, res) => {
+  const { id } = req.params;
+  const { reason, refund_type = 'full' } = req.body;
+  const processed_by = req.user.id;
+
+  // Validate UUID before starting a transaction
+  if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {
+    return res.status(400).json({ error: 'Invalid transaction id format' });
+  }
+
   const client = await getClient();
   try {
     await client.query('BEGIN');
 
-    const { id } = req.params;
-    const { reason, refund_type = 'full' } = req.body;
-    const processed_by = req.user.id;
-
-    // Validate UUID
-    if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {
-      return res.status(400).json({ error: 'Invalid transaction id format' });
-    }
-
-    // Get the original transaction
+    // Get and lock the original transaction
     const txnResult = await client.query(
-      'SELECT * FROM pos_transactions WHERE id = $1',
+      'SELECT * FROM pos_transactions WHERE id = $1 FOR UPDATE',
       [id]
     );
 

@@ -642,49 +642,6 @@ router.get('/bookings/by-number/:booking_number', async (req, res) => {
   }
 });
 
-// Paystack webhook endpoint for payment notifications
-router.post('/payment/webhook', async (req, res) => {
-  try {
-    const webhookData = req.body;
-
-    // Verify webhook signature (optional but recommended)
-    const signature = req.headers['x-paystack-signature'];
-    if (signature && process.env.PAYSTACK_SECRET_KEY) {
-      const hash = crypto
-        .createHmac('sha512', process.env.PAYSTACK_SECRET_KEY)
-        .update(JSON.stringify(webhookData))
-        .digest('hex');
-
-      if (hash !== signature) {
-        return res.status(401).json({ success: false, error: 'Invalid signature' });
-      }
-    }
-
-    // Store webhook data for fallback verification
-    await storeWebhookData(webhookData);
-
-    // Process successful payments
-    if (webhookData.event === 'charge.success') {
-      const { reference, data } = webhookData;
-
-      // Auto-verify the payment
-      try {
-        const verificationResult = await verifyPaymentWithFallbacks(reference);
-        await logPaymentVerification(reference, verificationResult, null);
-
-        console.log(`Webhook payment verification completed for reference: ${reference}`);
-      } catch (verifyError) {
-        console.error('Error during webhook payment verification:', verifyError);
-      }
-    }
-
-    res.status(200).json({ success: true, message: 'Webhook processed' });
-  } catch (error) {
-    console.error('Webhook processing error:', error);
-    res.status(500).json({ success: false, error: 'Webhook processing failed' });
-  }
-});
-
 // Health check endpoint for UptimeRobot monitoring
 router.get('/health', async (req, res) => {
   try {

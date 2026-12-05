@@ -28,7 +28,7 @@ const MAX_DELAY = 60000;
 export async function checkServerStatus() {
   try {
     const response = await apiGet('/health');
-    return !!(response && response.data && response.data.status);
+    return Boolean(response && (response.status || response.data?.status));
   } catch {
     return false;
   }

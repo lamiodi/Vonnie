@@ -1,9 +1,10 @@
 import { useEffect, useState, useMemo } from 'react';
 import { API_BASE_URL } from '../utils/api';
+import '../components/public-booking/theme.css';
 import { useLocation, Link, useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { useAuth } from '../contexts/AuthContext';
-import { toast, Toaster } from 'react-hot-toast';
+import { toast } from 'react-hot-toast';
 import {
   CheckCircle2,
   Copy,
@@ -178,25 +179,25 @@ const BookingConfirmation = () => {
 
   if (Object.keys(bookingData).length === 0) {
     return (
-      <div className="vonne-confirm-root min-h-screen bg-[#F4F5F6] text-[#1f1f1f] flex items-center justify-center p-6">
+      <div className="vonne-confirm-root min-h-screen bg-vb-bg text-vb-ink flex items-center justify-center p-6">
         <style>{`
           @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,600&family=Figtree:wght@400;500;600;700&display=swap');
           .vonne-confirm-root { font-family: 'Figtree', sans-serif; }
           .vonne-font-display { font-family: 'Bodoni Moda', Georgia, serif; }
         `}</style>
-        <div className="max-w-md w-full rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] p-8 text-center">
-          <div className="w-12 h-12 rounded-full bg-[#E5E7EB] text-[#1f1f1f] flex items-center justify-center mx-auto mb-4">
+        <div className="max-w-md w-full rounded-2xl border border-vb-border bg-vb-surface p-8 text-center">
+          <div className="w-12 h-12 rounded-full bg-vb-raise text-vb-gold flex items-center justify-center mx-auto mb-4">
             <AlertCircle className="w-6 h-6" strokeWidth={1.75} />
           </div>
-          <h1 className="vonne-font-display text-2xl font-semibold text-[#1f1f1f]">
+          <h1 className="vonne-font-display text-2xl font-semibold text-vb-ink">
             No Active Booking Found
           </h1>
-          <p className="text-sm text-[#4B5563] mt-2 mb-6">
+          <p className="text-sm text-vb-soft mt-2 mb-6">
             It looks like you haven&apos;t completed a studio reservation yet.
           </p>
           <Link
             to="/public-booking"
-            className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-[#1f1f1f] text-[#FFFFFF] text-sm font-semibold hover:bg-[#000000] transition-colors"
+            className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-vb-accent text-vb-on-accent text-sm font-semibold hover:bg-vb-accent-hover transition-colors"
           >
             Book an Appointment
           </Link>
@@ -206,8 +207,7 @@ const BookingConfirmation = () => {
   }
 
   return (
-    <div className="vonne-confirm-root min-h-screen bg-[#F4F5F6] text-[#1f1f1f] py-10 px-4 sm:px-6 lg:px-8">
-      <Toaster position="top-right" />
+    <div className="vonne-confirm-root min-h-screen bg-vb-bg text-vb-ink py-10 px-4 sm:px-6 lg:px-8">
       <style>{`
         @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500;6..96,600;6..96,700&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap');
         .vonne-confirm-root { font-family: 'Figtree', sans-serif; }
@@ -221,7 +221,7 @@ const BookingConfirmation = () => {
             <button
               type="button"
               onClick={() => navigate('/bookings')}
-              className="inline-flex items-center gap-1.5 text-sm font-medium text-[#4B5563] hover:text-[#1f1f1f] transition-colors"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-vb-soft hover:text-vb-ink transition-colors"
             >
               <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
               Back to Bookings
@@ -230,22 +230,22 @@ const BookingConfirmation = () => {
         )}
 
         {/* Confirmation Card */}
-        <div className="rounded-2xl border border-[#D1D5DB] bg-[#FFFFFF] overflow-hidden">
-          <div className="p-6 sm:p-8 border-b border-[#E5E7EB] text-center">
-            <div className="w-14 h-14 rounded-full bg-[#E6F2EB] text-[#215E3B] flex items-center justify-center mx-auto mb-4">
+        <div className="rounded-2xl border border-vb-border bg-vb-surface overflow-hidden">
+          <div className="p-6 sm:p-8 border-b border-vb-line text-center">
+            <div className="w-14 h-14 rounded-full bg-vb-success/15 text-vb-success flex items-center justify-center mx-auto mb-4">
               <CheckCircle2 className="w-8 h-8" strokeWidth={1.75} />
             </div>
-            <h1 className="vonne-font-display text-3xl sm:text-4xl font-semibold text-[#1f1f1f]">
+            <h1 className="vonne-font-display text-3xl sm:text-4xl font-semibold text-vb-ink">
               Appointment Reserved
             </h1>
-            <p className="text-sm sm:text-base text-[#4B5563] mt-2 max-w-md mx-auto">
+            <p className="text-sm sm:text-base text-vb-soft mt-2 max-w-md mx-auto">
               Thank you, {displayData.customer_name}. Your session at Vonne X2X Studio is scheduled. Please save your booking reference below.
             </p>
 
             {/* Booking Reference Box */}
-            <div className="mt-6 rounded-xl bg-[#1f1f1f] text-[#FFFFFF] p-5 max-w-md mx-auto flex items-center justify-between gap-4">
+            <div className="mt-6 rounded-xl bg-vb-gold text-vb-bg p-5 max-w-md mx-auto flex items-center justify-between gap-4">
               <div className="text-left">
-                <span className="text-[11px] text-[#9CA3AF] block">Booking Reference</span>
+                <span className="text-[11px] text-vb-bg/70 block">Booking Reference</span>
                 <span className="vonne-font-mono text-xl sm:text-2xl font-semibold tracking-wider block mt-0.5 tabular-nums">
                   {displayData.booking_number}
                 </span>
@@ -254,11 +254,11 @@ const BookingConfirmation = () => {
                 <button
                   type="button"
                   onClick={handleCopyBookingNumber}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#FFFFFF] text-[#1f1f1f] text-xs font-semibold hover:bg-[#E5E7EB] transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-vb-bg text-vb-gold text-xs font-semibold hover:bg-vb-surface transition-colors"
                 >
                   {copied ? (
                     <>
-                      <Check className="w-3.5 h-3.5 text-[#215E3B]" />
+                      <Check className="w-3.5 h-3.5 text-vb-success" />
                       Copied
                     </>
                   ) : (
@@ -274,107 +274,107 @@ const BookingConfirmation = () => {
 
           {/* Reservation Breakdown */}
           <div className="p-6 sm:p-8 space-y-4 text-sm">
-            <h2 className="vonne-font-display text-xl font-semibold text-[#1f1f1f] pb-2 border-b border-[#E5E7EB]">
+            <h2 className="vonne-font-display text-xl font-semibold text-vb-ink pb-2 border-b border-vb-line">
               Reservation Details
             </h2>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
-              <div className="p-3.5 rounded-xl bg-[#F4F5F6]/70 border border-[#D1D5DB]">
-                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
-                  <Sparkles className="w-3.5 h-3.5 text-[#1f1f1f]" />
+              <div className="p-3.5 rounded-xl bg-vb-field border border-vb-border">
+                <span className="text-xs text-vb-soft inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-vb-gold" />
                   Selected Treatment(s)
                 </span>
-                <p className="font-semibold text-[#1f1f1f] mt-1">
+                <p className="font-semibold text-vb-ink mt-1">
                   {displayData.service_name}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F4F5F6]/70 border border-[#D1D5DB]">
-                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" />
+              <div className="p-3.5 rounded-xl bg-vb-field border border-vb-border">
+                <span className="text-xs text-vb-soft inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-vb-gold" />
                   Estimated Duration
                 </span>
-                <p className="font-semibold text-[#1f1f1f] mt-1 tabular-nums">
+                <p className="font-semibold text-vb-ink mt-1 tabular-nums">
                   {formatDuration(displayData.duration)}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F4F5F6]/70 border border-[#D1D5DB]">
-                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
-                  <Calendar className="w-3.5 h-3.5 text-[#1f1f1f]" />
+              <div className="p-3.5 rounded-xl bg-vb-field border border-vb-border">
+                <span className="text-xs text-vb-soft inline-flex items-center gap-1.5">
+                  <Calendar className="w-3.5 h-3.5 text-vb-gold" />
                   Date
                 </span>
-                <p className="font-semibold text-[#1f1f1f] mt-1 tabular-nums">
+                <p className="font-semibold text-vb-ink mt-1 tabular-nums">
                   {formatDate(displayData.booking_date)}
                 </p>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-[#F4F5F6]/70 border border-[#D1D5DB]">
-                <span className="text-xs text-[#4B5563] inline-flex items-center gap-1.5">
-                  <Clock className="w-3.5 h-3.5 text-[#1f1f1f]" />
+              <div className="p-3.5 rounded-xl bg-vb-field border border-vb-border">
+                <span className="text-xs text-vb-soft inline-flex items-center gap-1.5">
+                  <Clock className="w-3.5 h-3.5 text-vb-gold" />
                   Time (Lagos)
                 </span>
-                <p className="font-semibold text-[#1f1f1f] mt-1 tabular-nums">
+                <p className="font-semibold text-vb-ink mt-1 tabular-nums">
                   {formatTime(displayData.booking_time, displayData.booking_date)}
                 </p>
               </div>
             </div>
 
-            <div className="pt-3 border-t border-[#E5E7EB] space-y-2.5">
+            <div className="pt-3 border-t border-vb-line space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[#4B5563] inline-flex items-center gap-1.5">
-                  <User className="w-3.5 h-3.5 text-[#1f1f1f]" />
+                <span className="text-vb-soft inline-flex items-center gap-1.5">
+                  <User className="w-3.5 h-3.5 text-vb-gold" />
                   Guest Name
                 </span>
-                <span className="font-semibold text-[#1f1f1f]">{displayData.customer_name}</span>
+                <span className="font-semibold text-vb-ink">{displayData.customer_name}</span>
               </div>
 
               <div className="flex items-center justify-between">
-                <span className="text-[#4B5563] inline-flex items-center gap-1.5">
-                  <Phone className="w-3.5 h-3.5 text-[#1f1f1f]" />
+                <span className="text-vb-soft inline-flex items-center gap-1.5">
+                  <Phone className="w-3.5 h-3.5 text-vb-gold" />
                   Phone
                 </span>
-                <span className="font-semibold text-[#1f1f1f] tabular-nums">{displayData.customer_phone}</span>
+                <span className="font-semibold text-vb-ink tabular-nums">{displayData.customer_phone}</span>
               </div>
 
               {displayData.customer_email && displayData.customer_email !== 'Email not provided' && (
                 <div className="flex items-center justify-between">
-                  <span className="text-[#4B5563] inline-flex items-center gap-1.5">
-                    <Mail className="w-3.5 h-3.5 text-[#1f1f1f]" />
+                  <span className="text-vb-soft inline-flex items-center gap-1.5">
+                    <Mail className="w-3.5 h-3.5 text-vb-gold" />
                     Email
                   </span>
-                  <span className="font-semibold text-[#1f1f1f] break-all">{displayData.customer_email}</span>
+                  <span className="font-semibold text-vb-ink break-all">{displayData.customer_email}</span>
                 </div>
               )}
 
               {displayData.notes && (
                 <div className="flex items-start justify-between gap-4">
-                  <span className="text-[#4B5563]">Styling Notes</span>
-                  <span className="font-medium text-[#1f1f1f] text-right">{displayData.notes}</span>
+                  <span className="text-vb-soft">Styling Notes</span>
+                  <span className="font-medium text-vb-ink text-right">{displayData.notes}</span>
                 </div>
               )}
             </div>
 
-            <div className="pt-4 border-t border-[#E5E7EB] flex items-baseline justify-between">
-              <span className="text-base font-semibold text-[#1f1f1f]">Estimated Total</span>
-              <span className="vonne-font-mono text-2xl font-semibold text-[#1f1f1f] tabular-nums">
+            <div className="pt-4 border-t border-vb-line flex items-baseline justify-between">
+              <span className="text-base font-semibold text-vb-ink">Estimated Total</span>
+              <span className="vonne-font-mono text-2xl font-semibold text-vb-gold tabular-nums">
                 {formatCurrency(displayData.total_amount)}
               </span>
             </div>
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-5 bg-[#F4F5F6]/70 border-t border-[#E5E7EB] flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="px-6 py-5 bg-vb-field border-t border-vb-line flex flex-col sm:flex-row items-center justify-between gap-3">
             <Link
               to="/public-booking"
-              className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-[#1f1f1f] text-[#FFFFFF] text-xs font-semibold text-center hover:bg-[#000000] transition-colors"
+              className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-vb-accent text-vb-on-accent text-xs font-semibold text-center hover:bg-vb-accent-hover transition-colors"
             >
               Book Another Appointment
             </Link>
             <button
               type="button"
               onClick={() => window.print()}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full border border-[#D1D5DB] bg-[#FFFFFF] text-[#1f1f1f] text-xs font-semibold hover:bg-[#E5E7EB] transition-colors"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full border border-vb-border bg-vb-surface text-vb-ink text-xs font-semibold hover:bg-vb-raise transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
               Print Confirmation

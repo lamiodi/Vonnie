@@ -38,12 +38,12 @@ router.get('/status', authenticate, async (req, res) => {
 router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
-    await client.query('BEGIN');
     const { transactions } = req.body;
 
     if (!transactions || transactions.length === 0) {
       return res.status(400).json(errorResponse('No transactions provided', 'NO_DATA', 400));
     }
+    await client.query('BEGIN');
 
     const results = [];
     const conflicts = [];
@@ -223,12 +223,12 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
 router.post('/batch-expenses', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
-    await client.query('BEGIN');
     const { expenses } = req.body;
 
     if (!expenses || expenses.length === 0) {
       return res.status(400).json(errorResponse('No expenses provided', 'NO_DATA', 400));
     }
+    await client.query('BEGIN');
 
     const results = [];
 
@@ -280,12 +280,12 @@ router.post('/batch-expenses', authenticate, authorize(['staff', 'manager', 'adm
 router.post('/batch-bookings', authenticate, authorize(['manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
-    await client.query('BEGIN');
     const { bookings } = req.body;
 
     if (!bookings || bookings.length === 0) {
       return res.status(400).json(errorResponse('No bookings provided', 'NO_DATA', 400));
     }
+    await client.query('BEGIN');
 
     const results = [];
 
@@ -359,12 +359,12 @@ router.post('/batch-bookings', authenticate, authorize(['manager', 'admin']), as
 router.post('/batch-inventory', authenticate, authorize(['manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
-    await client.query('BEGIN');
     const { adjustments } = req.body;
 
     if (!adjustments || adjustments.length === 0) {
       return res.status(400).json(errorResponse('No adjustments provided', 'NO_DATA', 400));
     }
+    await client.query('BEGIN');
 
     const results = [];
 

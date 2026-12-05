@@ -624,13 +624,14 @@ async function validateBookingTimeConflictWithLocking(scheduledTime, estimatedDu
     // 🔒 LOCK CONFLICTING BOOKING ROWS TO PREVENT CONCURRENT ASSIGNMENTS
     conflictQuery += ` ORDER BY b.scheduled_time FOR UPDATE OF b`;
 
-    const conflicts = await queryFunction(conflictQuery, queryParams);
+    const conflictsResult = await queryFunction(conflictQuery, queryParams);
+    const conflictRows = conflictsResult?.rows || [];
 
-    if (conflicts.length > 0) {
+    if (conflictRows.length > 0) {
       return {
         isValid: false,
-        message: `Time conflicts detected with ${conflicts.length} existing booking(s)`,
-        conflicts: conflicts.map(conflict => ({
+        message: `Time conflicts detected with ${conflictRows.length} existing booking(s)`,
+        conflicts: conflictRows.map(conflict => ({
           bookingId: conflict.id,
           bookingNumber: conflict.booking_number,
           scheduledTime: conflict.scheduled_time,

@@ -54,10 +54,12 @@ export const AuthProvider = ({ children }) => {
             api.defaults.headers.common['Authorization'] = `Bearer ${storedToken}`;
           }
           const response = await api.get('/auth/verify');
+          const verifiedUser = response?.data?.user || response?.user;
           
-          if (response.status === 200 && response.data?.user) {
+          if (verifiedUser) {
             setToken(storedToken);
-            setUser(JSON.parse(storedUser));
+            setUser(verifiedUser);
+            localStorage.setItem('user', JSON.stringify(verifiedUser));
           } else {
             // Token is invalid, clear storage
             localStorage.removeItem('token');
@@ -70,14 +72,21 @@ export const AuthProvider = ({ children }) => {
             }
           }
         } catch (error) {
-          console.error('Token verification failed:', error);
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-          if (axios.defaults && axios.defaults.headers && axios.defaults.headers.common) {
-            delete axios.defaults.headers.common['Authorization'];
-          }
-          if (api && api.defaults && api.defaults.headers && api.defaults.headers.common) {
-            delete api.defaults.headers.common['Authorization'];
+          const status = error?.status || error?.response?.status;
+          // Only log out on explicit auth rejection; keep cached session if offline / cold-start timeout
+          if (status === 401 || status === 403) {
+            localStorage.removeItem('token');
+            localStorage.removeItem('user');
+            if (axios.defaults && axios.defaults.headers && axios.defaults.headers.common) {
+              delete axios.defaults.headers.common['Authorization'];
+            }
+            if (api && api.defaults && api.defaults.headers && api.defaults.headers.common) {
+              delete api.defaults.headers.common['Authorization'];
+            }
+          } else {
+            console.warn('Token verification unreachable; using cached session:', error?.error?.message || error?.message);
+            setToken(storedToken);
+            setUser(JSON.parse(storedUser));
           }
         }
       }
@@ -140,7 +149,11 @@ export const AuthProvider = ({ children }) => {
       }
     } catch (error) {
       // Handle HTTP errors (400, 401, etc.)
-      const message = error.response?.data?.error || 'Login failed. Please try again.';
+      const message =
+        error?.error?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        'Login failed. Please try again.';
       toast.error(message);
       return { success: false, message };
     } finally {
@@ -163,7 +176,11 @@ export const AuthProvider = ({ children }) => {
         return { success: false, message };
       }
     } catch (error) {
-      const message = error.response?.data?.message || 'Registration failed. Please try again.';
+      const message =
+        error?.error?.message ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'Registration failed. Please try again.';
       toast.error(message);
       return { success: false, message };
     } finally {

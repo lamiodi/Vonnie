@@ -37,14 +37,13 @@ const fileFilter = (req, file, cb) => {
     'image/png',
     'image/webp',
     'image/gif',
-    'image/svg+xml',
     'image/avif'
   ];
 
   if (allowedMimes.includes(file.mimetype.toLowerCase())) {
     cb(null, true);
   } else {
-    cb(new Error('Only image files (JPEG, PNG, WEBP, GIF, SVG, AVIF) are allowed'));
+    cb(new Error('Only image files (JPEG, PNG, WEBP, GIF, AVIF) are allowed'));
   }
 };
 

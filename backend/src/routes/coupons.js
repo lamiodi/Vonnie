@@ -206,16 +206,19 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
 
 // Validate coupon
 router.post('/validate', authenticate, async (req, res) => {
-  const { code, order_amount } = req.body;
+  const { code, order_amount = 0 } = req.body;
+  if (!code || typeof code !== 'string' || !code.trim()) {
+    return res.status(400).json(errorResponse('Coupon code is required', 'MISSING_COUPON_CODE', 400));
+  }
   
   try {
     const result = await query(
       `SELECT * FROM coupons 
        WHERE code = $1 
        AND is_active = true 
-       AND valid_from <= CURRENT_TIMESTAMP 
-       AND valid_until >= CURRENT_TIMESTAMP`,
-      [code.toUpperCase()]
+       AND (valid_from IS NULL OR valid_from <= CURRENT_TIMESTAMP)
+       AND (valid_until IS NULL OR valid_until >= CURRENT_TIMESTAMP)`,
+      [code.trim().toUpperCase()]
     );
     
     if (result.rows.length === 0) {
@@ -263,6 +266,9 @@ router.post('/validate', authenticate, async (req, res) => {
 // Use coupon (increment usage count and log usage)
 router.post('/use', authenticate, async (req, res) => {
   const { code, customer_email, discount_amount = 0 } = req.body;
+  if (!code || typeof code !== 'string' || !code.trim()) {
+    return res.status(400).json(errorResponse('Coupon code is required', 'MISSING_COUPON_CODE', 400));
+  }
   const client = await getClient();
   
   try {
@@ -273,10 +279,10 @@ router.post('/use', authenticate, async (req, res) => {
       `SELECT * FROM coupons 
        WHERE code = $1 
        AND is_active = true 
-       AND valid_from <= CURRENT_TIMESTAMP 
-       AND valid_until >= CURRENT_TIMESTAMP
+       AND (valid_from IS NULL OR valid_from <= CURRENT_TIMESTAMP)
+       AND (valid_until IS NULL OR valid_until >= CURRENT_TIMESTAMP)
        FOR UPDATE`,
-      [code.toUpperCase()]
+      [code.trim().toUpperCase()]
     );
     
     if (couponResult.rows.length === 0) {

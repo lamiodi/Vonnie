@@ -198,20 +198,20 @@ router.patch('/:id/status', authenticate, authorize(['admin', 'manager', 'staff'
 
     const updatedBooking = result.rows[0];
 
-    // Send status update notification if important status change
-    if (status === 'in-progress' || status === 'completed') {
-      await sendEmail(
+    // Send status update notification asynchronously (non-blocking)
+    if ((status === 'in-progress' || status === 'completed') && booking.customer_email) {
+      sendEmail(
         booking.customer_email,
         `Booking ${status === 'in-progress' ? 'Started' : 'Completed'}`,
         `Dear ${booking.customer_name},
 
 Your booking ${booking.booking_number} is now ${status}.
 
-Service: ${updatedBooking.service_name}
+Service: ${updatedBooking.service_name || 'Salon Service'}
 Scheduled Time: ${new Date(booking.scheduled_time).toLocaleString()}
 
 ${status === 'completed' ? 'Thank you for choosing Vonne X2X!' : 'Your service is now in progress.'}`
-      );
+      ).catch((emailErr) => console.warn('Could not send queue status email:', emailErr.message));
     }
 
     // Emit real-time update to queue room

@@ -1,13 +1,11 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { Link } from 'react-router-dom';
 import AuthContext from '../contexts/AuthContext';
-import Analytics from '../components/Analytics';
-import AdminSettings from '../components/AdminSettings';
 import SyncStatus from '../components/SyncStatus';
 import { apiGet, apiPut, API_ENDPOINTS } from '../utils/api';
 import { handleError } from '../utils/errorHandler';
 import { createNigeriaISOString } from '../utils/formatters';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useOfflineSync } from '../hooks/useOfflineSync';
 import { cacheDashboardSnapshot, getCachedDashboardSnapshot } from '../services/offlineStore';
@@ -432,7 +430,6 @@ const Dashboard = () => {
     return (
       <div className="p-6">
         {/* Loading Toast */}
-        <Toaster position="top-right" />
         
         {/* Welcome Header Skeleton */}
         <div className="mb-8 bg-gradient-to-r from-gray-100 to-gray-200 rounded-xl p-6 border border-gray-200 animate-pulse">
@@ -773,7 +770,18 @@ const Dashboard = () => {
 
         {/* Admin Settings Panel (Admin Only) */}
         {user?.role === 'admin' && (
-          <AdminSettings />
+          <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-5 flex items-center justify-between gap-4">
+            <div>
+              <h3 className="text-base font-semibold text-gray-900">Admin Settings</h3>
+              <p className="text-sm text-gray-500">Manage signups, online booking, email alerts, and maintenance mode.</p>
+            </div>
+            <Link
+              to="/admin-settings"
+              className="px-4 py-2 rounded-lg bg-[#1f1f1f] text-white text-sm font-medium hover:bg-black transition-colors flex-shrink-0"
+            >
+              Open Settings
+            </Link>
+          </div>
         )}
 
         {/* Mobile Optimized Quick Actions */}
@@ -1041,20 +1049,6 @@ const Dashboard = () => {
                 </div>
               </div>
             </div>
-          </div>
-        </section>
-
-        {/* Analytics Section */}
-        <section className="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden" role="region" aria-labelledby="analytics-title">
-          <div className="flex items-center justify-between p-6 border-b border-gray-200">
-            <h3 id="analytics-title" className="text-lg font-semibold text-gray-900">Analytics Overview</h3>
-            <div className="flex items-center space-x-2">
-              <span className="text-sm text-gray-500">Last 30 days</span>
-              <div className="w-2 h-2 bg-green-500 rounded-full"></div>
-            </div>
-          </div>
-          <div className="p-6">
-            <Analytics />
           </div>
         </section>
       </div>

@@ -33,14 +33,13 @@ async function logLoginEvent({ userId, email, success, reason, req }) {
 }
 
 // Register
-router.post('/register', async (req, res) => {
+router.post('/register', loginLimiter, async (req, res) => {
   try {
     const { name, email: inputEmail, password, role = 'staff', phone, specialty } = req.body;
     const email = inputEmail ? inputEmail.toLowerCase() : inputEmail;
     
-    // Check if this is an admin registration attempt
+    // Check if this is an admin registration attempt (bootstrap only when 0 admins exist)
     if (role === 'admin') {
-      // Check if ANY admin already exists
       const adminCheck = await query('SELECT 1 FROM users WHERE role = $1', ['admin']);
       if (adminCheck.rows.length > 0) {
         return res.status(403).json(errorResponse(
@@ -49,23 +48,8 @@ router.post('/register', async (req, res) => {
           403
         ));
       }
-      // If no admin exists, proceed to create the FIRST and ONLY admin
-    } else if (role === 'manager') {
-      // Check if manager limit reached (max 2)
-      const managerCheck = await query('SELECT count(*) as count FROM users WHERE role = $1', ['manager']);
-      const managerCount = parseInt(managerCheck.rows[0].count);
-      
-      if (managerCount >= 2) {
-        return res.status(403).json(errorResponse(
-          'System already has the maximum number of managers (2).',
-          'MANAGER_LIMIT_REACHED',
-          403
-        ));
-      }
     } else {
-      // For non-admin/manager roles (staff), proceed with normal checks
-      
-      // Check if signups are enabled
+      // Check if signups are enabled for ALL non-bootstrap roles (including manager)
       try {
         const statusResult = await query('SELECT is_enabled FROM signup_status ORDER BY id DESC LIMIT 1');
         if (statusResult.rows.length > 0 && !statusResult.rows[0].is_enabled) {
@@ -78,8 +62,7 @@ router.post('/register', async (req, res) => {
       } catch (error) {
         console.log('Signup status check failed, proceeding with registration:', error.message);
       }
-      
-      // Validate role - only allow staff and manager roles for registration (unless it was the admin case above)
+
       const allowedRoles = ['staff', 'manager'];
       if (!allowedRoles.includes(role)) {
         return res.status(400).json(errorResponse(
@@ -87,6 +70,18 @@ router.post('/register', async (req, res) => {
           'INVALID_ROLE',
           400
         ));
+      }
+
+      if (role === 'manager') {
+        const managerCheck = await query('SELECT count(*) as count FROM users WHERE role = $1', ['manager']);
+        const managerCount = parseInt(managerCheck.rows[0].count, 10);
+        if (managerCount >= 2) {
+          return res.status(403).json(errorResponse(
+            'System already has the maximum number of managers (2).',
+            'MANAGER_LIMIT_REACHED',
+            403
+          ));
+        }
       }
     }
     

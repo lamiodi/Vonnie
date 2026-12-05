@@ -23,31 +23,29 @@ const verifyPaystackSignature = (req, secret) => {
     body = JSON.stringify(body);
   }
 
+  const signature = req.headers['x-paystack-signature'];
+  if (!signature || !secret) return false;
   const hash = crypto
     .createHmac('sha512', secret)
     .update(body)
     .digest('hex');
-  return hash === req.headers['x-paystack-signature'];
+  const hashBuf = Buffer.from(hash, 'utf8');
+  const sigBuf = Buffer.from(String(signature), 'utf8');
+  return hashBuf.length === sigBuf.length && crypto.timingSafeEqual(hashBuf, sigBuf);
 };
 
 // Use a specific middleware stack for this route to avoid global body parsers interfering
 router.post('/paystack-webhook', express.raw({ type: 'application/json' }), async (req, res) => {
+  let event = null;
   try {
     const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
     
     // Verify the webhook signature
     if (!verifyPaystackSignature(req, PAYSTACK_SECRET_KEY)) {
       console.error('Invalid Paystack signature');
-      // Add webhook alert for signature failure
-      await sendWebhookAlert('Webhook Signature Verification Failed', {
-        error: 'Invalid Paystack signature',
-        headers: req.headers,
-        body: req.body
-      });
       return res.status(401).json(errorResponse('Invalid signature', 'INVALID_SIGNATURE', 401));
     }
 
-    let event;
     if (Buffer.isBuffer(req.body)) {
       event = JSON.parse(req.body.toString('utf8'));
     } else if (typeof req.body === 'string') {
@@ -58,14 +56,6 @@ router.post('/paystack-webhook', express.raw({ type: 'application/json' }), asyn
     }
 
     console.log('Paystack webhook received:', event.event, event.data?.reference);
-    console.log('Webhook data:', JSON.stringify(event.data, null, 2));
-    
-    // Log metadata for debugging
-    if (event.data?.metadata) {
-      console.log('Metadata found:', JSON.stringify(event.data.metadata, null, 2));
-    } else {
-      console.log('No metadata found in webhook data');
-    }
 
     // Persist webhook to database for audit and fallback verification
     try {
@@ -73,20 +63,20 @@ router.post('/paystack-webhook', express.raw({ type: 'application/json' }), asyn
         'INSERT INTO payment_webhooks (event, reference, data) VALUES ($1, $2, $3)',
         [event.event, event.data?.reference, event.data]
       );
-      console.log('Webhook logged to database');
     } catch (dbError) {
       console.error('Failed to log webhook to database:', dbError);
-      // Continue processing even if logging fails
     }
+
+    const io = req.app.get('io');
 
     // Handle different event types
     switch (event.event) {
       case 'charge.success':
-        await handleSuccessfulCharge(event.data);
+        await handleSuccessfulCharge(event.data, io);
         break;
       
       case 'charge.failed':
-        await handleFailedCharge(event.data);
+        await handleFailedCharge(event.data, io);
         break;
       
       case 'transfer.success':

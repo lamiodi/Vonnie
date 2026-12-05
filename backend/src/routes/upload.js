@@ -1,12 +1,12 @@
 import express from 'express';
 import { uploadImage, uploadVideo, MAX_VIDEO_SIZE_MB } from '../middleware/upload.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 
 const router = express.Router();
 
 // Single image upload
-router.post('/image', authenticate, (req, res) => {
+router.post('/image', authenticate, authorize(['admin', 'manager']), (req, res) => {
   uploadImage.single('image')(req, res, (err) => {
     if (err) {
       console.error('Upload error:', err);
@@ -28,7 +28,7 @@ router.post('/image', authenticate, (req, res) => {
 });
 
 // Single video upload (style clips shown on the public booking cards)
-router.post('/video', authenticate, (req, res) => {
+router.post('/video', authenticate, authorize(['admin', 'manager']), (req, res) => {
   uploadVideo.single('video')(req, res, (err) => {
     if (err) {
       console.error('Video upload error:', err);
@@ -53,7 +53,7 @@ router.post('/video', authenticate, (req, res) => {
 });
 
 // Multiple images upload (up to 10)
-router.post('/images', authenticate, (req, res) => {
+router.post('/images', authenticate, authorize(['admin', 'manager']), (req, res) => {
   uploadImage.array('images', 10)(req, res, (err) => {
     if (err) {
       console.error('Multi-upload error:', err);

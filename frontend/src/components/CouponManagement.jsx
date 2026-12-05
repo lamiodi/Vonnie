@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { apiGet, apiPost, apiPut, apiPatch, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 
 const CouponManagement = () => {
   const { hasRole } = useAuth();
@@ -262,7 +262,6 @@ const CouponManagement = () => {
 
   return (
     <div className="p-6">
-      <Toaster position="top-right" />
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-gray-800">Coupon Management</h1>
       

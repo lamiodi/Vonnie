@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { apiGet, apiPost, apiPut, apiPatch, apiDelete, apiUpload, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueInventoryAdjustment, getCachedProducts, updateCachedProductStock, getPendingInventoryAdjustments } from '../services/offlineStore';
 import ImageManagerModal from './ImageManagerModal';
@@ -533,7 +533,6 @@ const Inventory = () => {
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-full">
-      <Toaster position="top-right" />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-6 gap-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-900">Inventory & Services</h1>

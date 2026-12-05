@@ -4,6 +4,7 @@
  */
 
 import axios from 'axios';
+import { withRetry } from './retryHandler';
 
 const getApiUrl = () => {
   // 1. Check process.env (for Node/Jest environments)
@@ -57,7 +58,7 @@ if (api && api.interceptors) {
       }
       
       // Handle legacy responses (convert to standardized format)
-      if (Array.isArray(response.data) || (typeof response.data === 'object' && !response.data.success)) {
+      if (response.data !== null && (Array.isArray(response.data) || (typeof response.data === 'object' && !response.data.success))) {
         return {
           success: true,
           data: response.data,
@@ -116,26 +117,25 @@ async function apiRequest(endpoint, options = {}, retryConfig = {}) {
       cleanedEndpoint = endpoint.replace(/^\/api/, ''); // remove leading /api to avoid duplication
     }
     
-    // Import retry handler dynamically to avoid circular dependencies
-    const { withRetry } = await import('./retryHandler');
-    
-    // Execute API call with exponential backoff retry logic
-    const response = await withRetry(
-      async () => {
-        const response = await api(cleanedEndpoint, options);
-        return response;
-      },
-      {
-        maxRetries: retryConfig.maxRetries || 3,
-        initialDelay: retryConfig.initialDelay || 1000,
-        maxDelay: retryConfig.maxDelay || 30000,
-        backoffMultiplier: retryConfig.backoffMultiplier || 2,
-        retryableStatusCodes: [408, 429, 500, 502, 503, 504],
-        networkErrorMessages: ['network error', 'failed to fetch', 'timeout', 'econnrefused', 'ENOTFOUND'],
-        ...retryConfig
-      },
-      `API request to ${endpoint}`
-    );
+    const method = String(options.method || 'GET').toUpperCase();
+    const isIdempotent = method === 'GET' || method === 'HEAD' || method === 'OPTIONS';
+
+    // Only auto-retry idempotent requests; never duplicate POST/PUT/PATCH/DELETE mutations
+    const response = isIdempotent
+      ? await withRetry(
+          async () => api(cleanedEndpoint, options),
+          {
+            maxRetries: retryConfig.maxRetries || 3,
+            initialDelay: retryConfig.initialDelay || 1000,
+            maxDelay: retryConfig.maxDelay || 30000,
+            backoffMultiplier: retryConfig.backoffMultiplier || 2,
+            retryableStatusCodes: [408, 429, 500, 502, 503, 504],
+            networkErrorMessages: ['network error', 'failed to fetch', 'timeout', 'econnrefused', 'ENOTFOUND'],
+            ...retryConfig
+          },
+          `API request to ${endpoint}`
+        )
+      : await api(cleanedEndpoint, options);
     
     return response.data;
   } catch (error) {
@@ -227,7 +227,6 @@ export const getFullImageUrl = (url) => {
 export async function apiUpload(endpoint, file, additionalData = {}) {
   const formData = new FormData();
   formData.append('image', file);
-  formData.append('file', file);
   
   Object.keys(additionalData).forEach(key => {
     formData.append(key, additionalData[key]);

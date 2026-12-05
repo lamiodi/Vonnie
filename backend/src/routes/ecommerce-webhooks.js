@@ -9,7 +9,7 @@ const router = express.Router();
 // POST /api/webhooks/ecommerce/paystack
 // Receive Paystack payment confirmation for ecommerce orders
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/ecommerce/paystack', express.raw({ type: 'application/json' }), async (req, res) => {
+router.post('/paystack', express.raw({ type: 'application/json' }), async (req, res) => {
   try {
     const PAYSTACK_SECRET_KEY = process.env.PAYSTACK_SECRET_KEY;
 
@@ -17,12 +17,17 @@ router.post('/ecommerce/paystack', express.raw({ type: 'application/json' }), as
     // STEP 1: Verify webhook signature
     // ─────────────────────────────────────────────────────────────
     const signature = req.headers['x-paystack-signature'];
+    if (!signature || !PAYSTACK_SECRET_KEY) {
+      return res.status(401).json(errorResponse('Invalid signature', 'INVALID_SIGNATURE', 401));
+    }
     const expectedSignature = crypto
       .createHmac('sha512', PAYSTACK_SECRET_KEY)
       .update(req.body)
       .digest('hex');
 
-    if (signature !== expectedSignature) {
+    const sigBuf = Buffer.from(String(signature), 'utf8');
+    const expBuf = Buffer.from(expectedSignature, 'utf8');
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
       console.error('Invalid Paystack signature for ecommerce webhook');
       return res.status(401).json(errorResponse('Invalid signature', 'INVALID_SIGNATURE', 401));
     }
@@ -95,7 +100,7 @@ async function handleEcommerceSuccess(data) {
     await query(
       `UPDATE ecommerce_orders 
        SET status = 'completed', 
-           payment_reference = $1, 
+           paystack_reference = $1, 
            paid_at = NOW(),
            updated_at = NOW()
        WHERE id = $2`,

@@ -2,7 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import AuthContext from '../contexts/AuthContext';
 import { apiGet, apiPost, apiPut, apiDelete, API_ENDPOINTS } from '../utils/api';
 import { handleError } from '../utils/errorHandler';
-import toast, { Toaster } from 'react-hot-toast';
+import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueExpense, queueExpenseEdit, getPendingExpenses } from '../services/offlineStore';
 const CATEGORIES = [
@@ -241,7 +241,6 @@ const Expenses = () => {
 
   return (
     <div className="p-4 md:p-6">
-      <Toaster position="top-right" />
       
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center md:justify-between mb-6 gap-4">

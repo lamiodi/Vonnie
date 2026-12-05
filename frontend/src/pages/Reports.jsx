@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { apiGet, API_ENDPOINTS } from '../utils/api';
+import { apiGet, API_BASE_URL, API_ENDPOINTS } from '../utils/api';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 
 const Reports = () => {
@@ -851,7 +851,7 @@ const Reports = () => {
     try {
       // Use direct fetch/axios to handle blob response properly since apiGet wrapper might expect JSON
       const token = localStorage.getItem('token'); // Assuming token is stored in localStorage
-      const response = await fetch(`${import.meta.env.VITE_API_URL || 'http://localhost:5057/api'}/admin/export-customers`, {
+      const response = await fetch(`${API_BASE_URL}/admin/export-customers`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }
