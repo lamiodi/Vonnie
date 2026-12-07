@@ -4,6 +4,7 @@
  */
 
 import { query } from '../config/db.js';
+import { normalizeOptionPicks, resolveBookingLines } from '../utils/serviceOptions.js';
 
 /**
  * Check if a booking time slot conflicts with existing bookings
@@ -238,10 +239,23 @@ export async function validateServicePricing(serviceIds, pricingData = {}) {
     }
 
     // Calculate expected total
-    const expectedTotal = pricingResult.rows.reduce((total, service) => {
+    let expectedTotal = pricingResult.rows.reduce((total, service) => {
       const quantity = pricingData.quantities?.[service.id] || 1;
       return total + (service.price * quantity);
     }, 0);
+
+    // A chosen option has its own price, which is higher than the style's lowest one
+    if (normalizeOptionPicks(pricingData.serviceOptions).size > 0) {
+      try {
+        const { lines } = await resolveBookingLines({ query }, serviceIds, pricingData.serviceOptions);
+        expectedTotal = lines.reduce(
+          (total, line) => total + (line.price * (pricingData.quantities?.[line.serviceId] || 1)),
+          0
+        );
+      } catch (error) {
+        return { isValid: false, message: error.message || 'Error validating service pricing' };
+      }
+    }
 
     // Validate provided total against calculated total
     if (pricingData.totalAmount && Math.abs(pricingData.totalAmount - expectedTotal) > 0.01) {
@@ -363,7 +377,8 @@ export async function validateBookingData(bookingData, excludeBookingId = null) 
         bookingData.services.map(s => s.id || s),
         {
           totalAmount: bookingData.total_amount,
-          quantities: bookingData.service_quantities
+          quantities: bookingData.service_quantities,
+          serviceOptions: bookingData.service_options
         }
       );
 

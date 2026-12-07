@@ -2,6 +2,7 @@ import cron from 'node-cron';
 import { query } from '../config/db.js';
 import { sendDailyAttendanceReport } from '../services/email.js';
 import { getLagosDateStr, formatLagosTime, lagosDayBoundsUTC, isShopClosedDay } from '../utils/lagosTime.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 
 export const scheduleDailyAttendanceReport = () => {
   // Run every day at 10:00 AM Lagos Time
@@ -107,9 +108,10 @@ export const scheduleDailyAttendanceReport = () => {
          LEFT JOIN booking_workers bw ON bw.booking_id = b.id AND bw.status = 'active'
          LEFT JOIN users u ON u.id = bw.worker_id
          LEFT JOIN LATERAL (
-           SELECT array_agg(s.name ORDER BY s.name) AS service_names
+           SELECT array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names
            FROM booking_services bs
            JOIN services s ON s.id = bs.service_id
+           ${BOOKING_OPTION_JOIN}
            WHERE bs.booking_id = b.id
          ) svc ON TRUE
          WHERE b.scheduled_time >= $1 AND b.scheduled_time < $2

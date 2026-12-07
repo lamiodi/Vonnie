@@ -351,4 +351,108 @@ describe('PublicBooking Component', () => {
     expect(screen.queryByText('Small Knotless Braids')).toBeNull();
     expect(screen.queryByText('Regular Wash')).toBeNull();
   });
+
+  // A style whose versions each have their own price and time
+  const knotlessWithOptions = {
+    id: 'svc-knotless',
+    name: 'Knotless Braids',
+    category: 'Knotless Braids',
+    price: 30000,
+    duration: 180,
+    max_duration: 420,
+    image_url: '/uploads/knotless.jpg',
+    show_on_public: true,
+    images: [{ id: 'img-k', image_url: '/uploads/knotless.jpg', ranking: 1, media_type: 'image' }],
+    options: [
+      { id: 'opt-big', name: 'Short – Big', price: 30000, duration: 180, max_duration: 240, ranking: 1 },
+      { id: 'opt-small', name: 'Long – Small', price: 60000, duration: 360, max_duration: 420, ranking: 2 }
+    ]
+  };
+
+  const mockCatalogWithOptions = () => {
+    axios.get.mockImplementation((url) => {
+      if (url.includes('/public/services')) return Promise.resolve({ data: [knotlessWithOptions] });
+      return Promise.resolve({ data: mockSlots });
+    });
+  };
+
+  test('a style with options reads "N options · from ₦X" and is chosen by picking one', async () => {
+    mockCatalogWithOptions();
+    renderComponent();
+
+    const card = await screen.findByRole('button', { name: /knotless braids, knotless braids/i });
+    expect(screen.getByText('from ₦30,000')).toBeInTheDocument();
+    expect(screen.getByText('2 options · 3 hrs–7 hrs')).toBeInTheDocument();
+
+    // Tapping the card does not select the style: it opens its options
+    fireEvent.click(card);
+    expect(screen.getByRole('dialog', { name: /knotless braids/i })).toBeInTheDocument();
+    expect(card).toHaveAttribute('aria-pressed', 'false');
+    expect(cta('Choose a style')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Long – Small/ }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(card).toHaveAttribute('aria-pressed', 'true');
+
+    // The list shows the option at its own price and time, and the total follows it
+    expect(screen.getByText('Long – Small')).toBeInTheDocument();
+    expect(screen.getByText('6 hrs–7 hrs · ₦60,000')).toBeInTheDocument();
+    expect(cta('Pick a time')).toBeInTheDocument();
+  });
+
+  test('asks for times and books with the option chosen', async () => {
+    mockCatalogWithOptions();
+    axios.post.mockResolvedValue({ data: { data: { id: 7, booking_number: 'B7' } } });
+    renderComponent();
+
+    fireEvent.click(await screen.findByRole('button', { name: /knotless braids, knotless braids/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Short – Big/ }));
+
+    // The schedule is asked for the time of the chosen option
+    await waitFor(() => {
+      const asked = axios.get.mock.calls.some(([url]) => String(url).includes('service_options'));
+      expect(asked).toBe(true);
+    });
+    const slotsCall = axios.get.mock.calls.find(([url]) => String(url).includes('service_options'));
+    const query = new URL(slotsCall[0]).searchParams;
+    expect(query.get('service_ids')).toBe('svc-knotless');
+    expect(JSON.parse(query.get('service_options'))).toEqual({ 'svc-knotless': 'opt-big' });
+
+    await userEvent.type(screen.getByPlaceholderText(/Jane Doe/i), 'Adaeze Obi');
+    await userEvent.type(screen.getByPlaceholderText(/08012345678/i), '08012345678');
+    fireEvent.click(await screen.findByText('10:00 AM'));
+    fireEvent.click(cta('Confirm booking'));
+
+    await waitFor(() => {
+      expect(axios.post).toHaveBeenCalledWith(
+        expect.stringContaining('/api/public/bookings'),
+        expect.objectContaining({
+          service_ids: ['svc-knotless'],
+          service_options: { 'svc-knotless': 'opt-big' }
+        })
+      );
+    });
+
+    // The confirmation reads "Style – Option"
+    const state = mockNavigate.mock.calls[0][1].state;
+    expect(state.bookingData.service_name).toBe('Knotless Braids – Short – Big');
+  });
+
+  test('the option can be changed, and the style removed again', async () => {
+    mockCatalogWithOptions();
+    renderComponent();
+
+    fireEvent.click(await screen.findByRole('button', { name: /knotless braids, knotless braids/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Short – Big/ }));
+    expect(screen.getByText('3 hrs–4 hrs · ₦30,000')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Change option for Knotless Braids/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Long – Small/ }));
+    expect(screen.getByText('6 hrs–7 hrs · ₦60,000')).toBeInTheDocument();
+    expect(screen.queryByText('3 hrs–4 hrs · ₦30,000')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Remove Knotless Braids$/i }));
+    expect(screen.queryByText('Long – Small')).toBeNull();
+    expect(cta('Choose a style')).toBeInTheDocument();
+  });
 });

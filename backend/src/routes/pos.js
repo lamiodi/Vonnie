@@ -8,6 +8,7 @@ import { query } from '../config/database.js';
 import { successResponse, errorResponse, notFoundResponse, validationErrorResponse } from '../utils/apiResponse.js';
 import { validateRequiredFields } from '../utils/validation.js';
 import axios from 'axios';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL, ensureServiceOptionsSchema, resolveServiceWithOption } from '../utils/serviceOptions.js';
 const router = express.Router();
 // Create POS transaction
 // Unified POS checkout endpoint to match frontend API_ENDPOINTS.POS_CHECKOUT
@@ -15,6 +16,7 @@ const router = express.Router();
 router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   console.log('POS Checkout Request Body:', JSON.stringify(req.body, null, 2));
   await ensureVoucherSchema();
+  await ensureServiceOptionsSchema();
   const client = await getClient();
   try {
     await client.query('BEGIN');
@@ -115,7 +117,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     if (booking_number) {
       const bookingResult = await client.query(
         `SELECT b.*, 
-                (SELECT string_agg(s.name, ', ') FROM booking_services bs JOIN services s ON bs.service_id = s.id WHERE bs.booking_id = b.id) as service_name,
+                (SELECT string_agg(${BOOKING_SERVICE_LABEL}, ', ') FROM booking_services bs JOIN services s ON bs.service_id = s.id ${BOOKING_OPTION_JOIN} WHERE bs.booking_id = b.id) as service_name,
                 (SELECT SUM(bs.total_price) FROM booking_services bs WHERE bs.booking_id = b.id) as service_price
          FROM bookings b
          WHERE b.booking_number = $1`,
@@ -227,19 +229,24 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
 
           product_amount += Number(product.price) * Number(item.quantity);
         } else if (item.type === 'service' && item.service_id) {
-          const serviceResult = await client.query(
-            'SELECT name, price, duration FROM services WHERE id = $1',
-            [item.service_id]
-          );
+          let resolved;
+          try {
+            resolved = await resolveServiceWithOption(client, item.service_id, item.option_id);
+          } catch (error) {
+            await client.query('ROLLBACK');
+            return res.status(error.status || 400).json(errorResponse(error.message, error.code || 'INVALID_SERVICE_OPTION', error.status || 400));
+          }
 
-          if (serviceResult.rows.length === 0) {
+          if (!resolved) {
             await client.query('ROLLBACK');
             return res.status(404).json(notFoundResponse('Service', item.service_id));
           }
 
-          const service = serviceResult.rows[0];
-          // Use item.price if provided (manual override), otherwise use service price
-          const unitPrice = item.price !== undefined ? Number(item.price) : Number(service.price);
+          // Use item.price if provided (manual override), otherwise the price of
+          // the option chosen, or of the service when it has no options
+          const unitPrice = item.price !== undefined
+            ? Number(item.price)
+            : Number(resolved.option ? resolved.option.price : resolved.service.price);
 
           if (unitPrice < 0) {
             await client.query('ROLLBACK');
@@ -466,18 +473,25 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
             [transaction.id, item.product_id, product.name, item.quantity, product.price, Number(item.quantity) * Number(product.price), item.size || null]
           );
         } else if (item.type === 'service' && item.service_id) {
-          const serviceResult = await client.query(
-            'SELECT name, price, duration FROM services WHERE id = $1',
-            [item.service_id]
-          );
-          const service = serviceResult.rows[0];
+          // Already checked and priced above
+          const { service, option } = await resolveServiceWithOption(client, item.service_id, item.option_id);
 
-          // Use item.price if provided (manual override), otherwise use service price
-          const unitPrice = item.price !== undefined ? Number(item.price) : Number(service.price);
+          // Use item.price if provided (manual override), otherwise the price of
+          // the option chosen, or of the service when it has no options
+          const unitPrice = item.price !== undefined
+            ? Number(item.price)
+            : Number(option ? option.price : service.price);
 
           await client.query(
-            'INSERT INTO pos_transaction_items (transaction_id, service_id, service_name, quantity, unit_price, total_price, service_duration) VALUES ($1, $2, $3, $4, $5, $6, $7)',
-            [transaction.id, item.service_id, service.name, item.quantity, unitPrice, Number(item.quantity) * unitPrice, service.duration]
+            `INSERT INTO pos_transaction_items (transaction_id, service_id, service_name, quantity, unit_price, total_price, service_duration, service_option_id, service_option_name)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+            [
+              transaction.id, item.service_id, service.name, item.quantity, unitPrice,
+              Number(item.quantity) * unitPrice,
+              option ? option.duration : service.duration,
+              option ? option.id : null,
+              option ? option.name : null
+            ]
           );
         }
       }
@@ -809,13 +823,15 @@ router.get('/transactions/:id', authenticate, authorize(['staff', 'manager', 'ad
         pti.service_id,
         pti.product_name,
         COALESCE(pti.service_name, s.name) as service_name,
+        pti.service_option_id,
+        pti.service_option_name,
         pti.quantity,
         pti.unit_price,
         pti.total_price,
         pti.created_at,
         p.sku, 
         p.category, 
-        s.duration as service_duration
+        COALESCE(pti.service_duration, s.duration) as service_duration
       FROM pos_transaction_items pti
       LEFT JOIN products p ON pti.product_id = p.id
       LEFT JOIN services s ON pti.service_id = s.id

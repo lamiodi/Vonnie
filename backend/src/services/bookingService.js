@@ -2,6 +2,15 @@ import { query, getClient } from '../config/db.js';
 import { sendEmail } from './email.js';
 import { generateUniqueBookingNumber, generateBookingNumberWithName } from '../utils/bookingUtils.js';
 import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
+import {
+  ensureServiceOptionsSchema,
+  resolveBookingLines,
+  bookingLineLabel,
+  BOOKING_OPTION_JOIN,
+  BOOKING_SERVICE_LABEL,
+  BOOKING_SERVICE_PRICE,
+  BOOKING_SERVICE_DURATION
+} from '../utils/serviceOptions.js';
 
 // Escape customer-supplied values before interpolating into HTML emails
 const escapeHtml = (value) =>
@@ -39,6 +48,7 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     scheduled_time,
     worker_id,
     service_ids,
+    service_options,
     notes,
     instagram_handle,
     voucher_code,
@@ -115,55 +125,23 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     };
   }
 
-  let services = [];
+  let services = []; // One priced, timed line per chosen service, with its option if it has one
   let totalPrice = 0;
   let totalDuration = 60; // Default duration 60 mins for no services
   const productUpdates = {}; // productId -> { name, required, current }
 
   if (service_ids && Array.isArray(service_ids) && service_ids.length > 0) {
-    // Validate services exist and calculate pricing
-    const servicesResult = await query(
-      'SELECT id, name, price, duration, max_duration FROM services WHERE id = ANY($1) AND is_active = true',
-      [service_ids]
-    );
+    await ensureServiceOptionsSchema();
 
-    if (servicesResult.rows.length !== service_ids.length) {
-      throw {
-        success: false,
-        message: 'One or more services not found or inactive',
-        status: 400
-      };
-    }
+    // Checks the services and the chosen options, and takes every price and
+    // time from the database
+    const resolved = await resolveBookingLines({ query }, service_ids, service_options);
+    services = resolved.lines;
+    totalPrice = resolved.totalPrice;
 
-    services = servicesResult.rows;
-    totalPrice = services.reduce((sum, service) => sum + parseFloat(service.price), 0);
-
-    // Calculate total duration using max_duration if available to ensure sufficient time allocation
-    totalDuration = services.reduce((sum, service) => {
-      const duration = service.max_duration ? parseInt(service.max_duration) : parseInt(service.duration || 0);
-      return sum + duration;
-    }, 0);
-
-    // Check product availability for selected services
-    const productRequirementsResult = await query(
-      `SELECT sp.service_id, sp.product_id, sp.quantity_required, p.name as product_name, p.stock_level
-       FROM service_products sp
-       JOIN products p ON sp.product_id = p.id
-       WHERE sp.service_id = ANY($1)`,
-      [service_ids]
-    );
-
-    for (const req of productRequirementsResult.rows) {
-      if (!productUpdates[req.product_id]) {
-        productUpdates[req.product_id] = {
-          name: req.product_name,
-          required: 0,
-          current: req.stock_level
-        };
-      }
-      // Assume service_ids are unique as per validation above
-      productUpdates[req.product_id].required += parseFloat(req.quantity_required);
-    }
+    // The longest time is used, to make sure enough time is allocated
+    totalDuration = resolved.totalDuration;
+    Object.assign(productUpdates, resolved.productUpdates);
 
     // Verify stock levels
     for (const [productId, data] of Object.entries(productUpdates)) {
@@ -249,12 +227,12 @@ export const createBooking = async (bookingData, skipNotification = false) => {
 
     const booking = bookingResult.rows[0];
 
-    // Create booking services
+    // Create booking services, each with the option that was chosen for it
     for (const service of services) {
       await client.query(
-        `INSERT INTO booking_services (booking_id, service_id, quantity, unit_price, total_price)
-         VALUES ($1, $2, $3, $4, $5)`,
-        [booking.id, service.id, 1, service.price, service.price]
+        `INSERT INTO booking_services (booking_id, service_id, quantity, unit_price, total_price, service_option_id, service_option_name)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [booking.id, service.serviceId, 1, service.price, service.price, service.optionId, service.optionName]
       );
     }
 
@@ -325,7 +303,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
 </div>
 <div class="detail-row">
 <span class="label">Services:</span>
-<span class="value">${services.map(s => s.name).join(', ')}</span>
+<span class="value">${services.map(bookingLineLabel).join(', ')}</span>
 </div>
 <div class="detail-row">
 <span class="label">Total Amount:</span>
@@ -388,7 +366,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
                     <div style="display: flex; flex-wrap: wrap; gap: 6px;">
                       ${services.length > 0 ? services.map(service => `
                         <span style="background: #9333ea; color: white; padding: 4px 10px; border-radius: 15px; font-size: 12px; font-family: 'Patrick Hand', cursive;">
-                          ${service.name}
+                          ${escapeHtml(bookingLineLabel(service))}
                         </span>
                       `).join('') : '<span style="color: #666; font-style: italic; font-family: \'Patrick Hand\', cursive;">To be discussed in-shop</span>'}
                     </div>
@@ -441,8 +419,10 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
     const bookingWithServices = {
       ...booking,
       services: services.map(service => ({
-        id: service.id,
+        id: service.serviceId,
         name: service.name,
+        option_id: service.optionId,
+        option_name: service.optionName,
         price: service.price,
         duration: service.duration
       }))
@@ -475,10 +455,11 @@ export const getBookingById = async (bookingId) => {
     LEFT JOIN users u ON b.worker_id = u.id
     LEFT JOIN LATERAL (
       SELECT 
-        array_agg(s.name ORDER BY s.name) AS service_names,
-        SUM(s.duration * COALESCE(bs.quantity, 1)) AS service_duration
+        array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+        SUM(${BOOKING_SERVICE_DURATION} * COALESCE(bs.quantity, 1)) AS service_duration
       FROM booking_services bs
       LEFT JOIN services s ON bs.service_id = s.id
+      ${BOOKING_OPTION_JOIN}
       WHERE bs.booking_id = b.id
     ) svc ON TRUE
     WHERE b.id = $1
@@ -505,10 +486,11 @@ export const getBookingByNumber = async (bookingNumber) => {
     LEFT JOIN users u ON b.worker_id = u.id
     LEFT JOIN LATERAL (
       SELECT 
-        array_agg(s.name ORDER BY s.name) AS service_names,
-        SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+        array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+        SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
       FROM booking_services bs
       LEFT JOIN services s ON bs.service_id = s.id
+      ${BOOKING_OPTION_JOIN}
       WHERE bs.booking_id = b.id
     ) svc ON TRUE
     WHERE b.booking_number = $1
@@ -519,36 +501,43 @@ export const getBookingByNumber = async (bookingNumber) => {
 };
 
 /**
- * Restore stock levels for products linked to a booking's services
+ * Restore stock levels for the products a booking's services used: those
+ * linked to the services themselves, and those linked to the options chosen
  * @param {string} bookingId - Booking UUID
  */
 export const restoreStockForBooking = async (bookingId) => {
   try {
-    // Get service_ids for this booking
-    const servicesResult = await query(
-      'SELECT service_id FROM booking_services WHERE booking_id = $1',
-      [bookingId]
-    );
-    
-    if (servicesResult.rows.length === 0) return;
-    
-    const serviceIds = servicesResult.rows.map(r => r.service_id);
-    
-    // Get product requirements for these services
+    // Products linked to the booking's services
     const productRequirementsResult = await query(
       `SELECT sp.product_id, sp.quantity_required
        FROM service_products sp
-       WHERE sp.service_id = ANY($1)`,
-      [serviceIds]
+       WHERE sp.service_id IN (SELECT service_id FROM booking_services WHERE booking_id = $1)`,
+      [bookingId]
     );
-    
-    if (productRequirementsResult.rows.length === 0) return;
-    
+
+    const toRestore = productRequirementsResult.rows.map((r) => ({
+      product_id: r.product_id, quantity: r.quantity_required
+    }));
+
+    // Products linked to the options that were chosen
+    const optionProductsResult = await query(
+      `SELECT so.product_id, so.product_quantity
+       FROM booking_services bs
+       JOIN service_options so ON so.id = bs.service_option_id
+       WHERE bs.booking_id = $1 AND so.product_id IS NOT NULL`,
+      [bookingId]
+    );
+    for (const row of optionProductsResult.rows) {
+      toRestore.push({ product_id: row.product_id, quantity: row.product_quantity });
+    }
+
+    if (toRestore.length === 0) return;
+
     // Restore stock
-    for (const req of productRequirementsResult.rows) {
+    for (const req of toRestore) {
       await query(
         'UPDATE products SET stock_level = stock_level + $1 WHERE id = $2',
-        [req.quantity_required, req.product_id]
+        [req.quantity, req.product_id]
       );
     }
     
@@ -773,10 +762,11 @@ export const getBookings = async (filters = {}) => {
     LEFT JOIN users u ON b.worker_id = u.id
     LEFT JOIN LATERAL (
       SELECT 
-        array_agg(s.name ORDER BY s.name) AS service_names,
-        SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+        array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+        SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
       FROM booking_services bs
       LEFT JOIN services s ON bs.service_id = s.id
+      ${BOOKING_OPTION_JOIN}
       WHERE bs.booking_id = b.id
     ) svc ON TRUE
     WHERE 1=1

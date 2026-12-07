@@ -12,6 +12,7 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { getClient } from '../config/db.js';
 import { query } from '../config/database.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
+import { ensureServiceOptionsSchema, resolveServiceWithOption } from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -36,6 +37,7 @@ router.get('/status', authenticate, async (req, res) => {
  * Handles deduplication by temp receipt number and stock validation
  */
 router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
+  await ensureServiceOptionsSchema();
   const client = await getClient();
   try {
     const { transactions } = req.body;
@@ -108,12 +110,11 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
               }
               productAmount += Number(product.price) * Number(item.quantity);
             } else if (item.type === 'service' && item.service_id) {
-              const serviceResult = await client.query(
-                'SELECT price FROM services WHERE id = $1',
-                [item.service_id]
-              );
-              if (serviceResult.rows.length > 0) {
-                const unitPrice = item.price !== undefined ? Number(item.price) : Number(serviceResult.rows[0].price);
+              const choice = await resolveServiceWithOption(client, item.service_id, item.option_id, { required: false });
+              if (choice) {
+                const unitPrice = item.price !== undefined
+                  ? Number(item.price)
+                  : Number(choice.option ? choice.option.price : choice.service.price);
                 productAmount += unitPrice * Number(item.quantity);
               }
             }
@@ -171,12 +172,19 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
                 [transactionId, item.product_id, product.name, item.quantity, product.price, Number(item.quantity) * Number(product.price), item.size || null]
               );
             } else if (item.type === 'service' && item.service_id) {
-              const svcResult = await client.query('SELECT name, price FROM services WHERE id = $1', [item.service_id]);
-              const service = svcResult.rows[0];
-              const unitPrice = item.price !== undefined ? Number(item.price) : Number(service.price);
+              // A sale already made is recorded as it was made: the price comes
+              // from the till, and the option is the one chosen there
+              const { service, option } = await resolveServiceWithOption(client, item.service_id, item.option_id, { required: false });
+              const unitPrice = item.price !== undefined ? Number(item.price) : Number(option ? option.price : service.price);
               await client.query(
-                'INSERT INTO pos_transaction_items (transaction_id, service_id, service_name, quantity, unit_price, total_price) VALUES ($1, $2, $3, $4, $5, $6)',
-                [transactionId, item.service_id, service.name, item.quantity, unitPrice, Number(item.quantity) * unitPrice]
+                'INSERT INTO pos_transaction_items (transaction_id, service_id, service_name, quantity, unit_price, total_price, service_duration, service_option_id, service_option_name) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)',
+                [
+                  transactionId, item.service_id, service.name, item.quantity, unitPrice,
+                  Number(item.quantity) * unitPrice,
+                  option ? option.duration : service.duration,
+                  option ? option.id : null,
+                  option ? option.name : null
+                ]
               );
             }
           }

@@ -9,6 +9,7 @@ import {
   validateVoucherRecord
 } from '../utils/voucherSchema.js';
 import { sendVoucherEmail } from '../services/email.js';
+import { ensureServiceOptionsSchema, resolveServiceWithOption, bookingLineLabel } from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -47,10 +48,11 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
 
     const listResult = await query(
       `SELECT v.*,
-              s.name AS service_name,
+              s.name || COALESCE(' – ' || so.name, '') AS service_name,
               u.name AS issued_by_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
+       LEFT JOIN service_options so ON so.id = v.service_option_id
        LEFT JOIN users u ON v.issued_by = u.id
        ${whereClause}
        ORDER BY v.created_at DESC`,
@@ -90,10 +92,11 @@ router.get('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
 
     const voucherResult = await query(
       `SELECT v.*,
-              s.name AS service_name,
+              s.name || COALESCE(' – ' || so.name, '') AS service_name,
               u.name AS issued_by_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
+       LEFT JOIN service_options so ON so.id = v.service_option_id
        LEFT JOIN users u ON v.issued_by = u.id
        WHERE v.id = $1`,
       [req.params.id]
@@ -137,11 +140,13 @@ router.get('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
  */
 router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res) => {
   await ensureVoucherSchema();
+  await ensureServiceOptionsSchema();
 
   const {
     voucher_type = 'value',
     initial_balance,
     service_id = null,
+    option_id = null,
     purchase_amount,
     payment_method,
     payment_reference = null,
@@ -178,6 +183,7 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
   const client = await getClient();
   let createdVoucher = null;
   let serviceName = null;
+  let serviceOptionId = null;
 
   try {
     await client.query('BEGIN');
@@ -194,14 +200,25 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
           .status(400)
           .json(errorResponse('service_id is required for service vouchers', 'MISSING_SERVICE_ID', 400));
       }
-      const svcRes = await client.query('SELECT id, name, price FROM services WHERE id = $1', [service_id]);
-      if (svcRes.rows.length === 0) {
+      // A voucher for a style with options is for one of its options
+      let choice;
+      try {
+        choice = await resolveServiceWithOption(client, service_id, option_id);
+      } catch (error) {
+        await client.query('ROLLBACK');
+        return res
+          .status(error.status || 400)
+          .json(errorResponse(error.message, error.code || 'INVALID_SERVICE_OPTION', error.status || 400));
+      }
+      if (!choice) {
         await client.query('ROLLBACK');
         return res.status(404).json(notFoundResponse('Service', service_id));
       }
-      serviceName = svcRes.rows[0].name;
+      const { service, option } = choice;
+      serviceName = bookingLineLabel({ name: service.name, optionName: option ? option.name : null });
+      serviceOptionId = option ? option.id : null;
       if (resolvedBalance === null) {
-        resolvedBalance = Number(svcRes.rows[0].price || 0);
+        resolvedBalance = Number((option ? option.price : service.price) || 0);
       }
     } else if (service_id) {
       const svcRes = await client.query('SELECT name FROM services WHERE id = $1', [service_id]);
@@ -243,8 +260,8 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
              code, voucher_type, service_id, initial_balance, remaining_balance,
              purchase_amount, payment_method, payment_reference, status,
              recipient_name, recipient_email, recipient_phone, sender_name,
-             personal_message, expires_at, issued_by
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11, $12, $13, $14, $15)
+             personal_message, expires_at, issued_by, service_option_id
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11, $12, $13, $14, $15, $16)
            RETURNING *`,
           [
             candidateCode,
@@ -261,7 +278,8 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
             sender_name ? String(sender_name).trim() : null,
             personal_message ? String(personal_message).trim() : null,
             parsedExpiry,
-            req.user.id
+            req.user.id,
+            serviceOptionId
           ]
         );
         createdVoucher = insertRes.rows[0];
@@ -351,9 +369,10 @@ router.post('/validate', authenticate, authorize(['staff', 'manager', 'admin']),
     }
 
     const result = await query(
-      `SELECT v.*, s.name AS service_name
+      `SELECT v.*, s.name || COALESCE(' – ' || so.name, '') AS service_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
+       LEFT JOIN service_options so ON so.id = v.service_option_id
        WHERE v.code = $1`,
       [normalized]
     );
@@ -396,9 +415,10 @@ router.post('/:id/resend-email', authenticate, authorize(['manager', 'admin']), 
     await ensureVoucherSchema();
 
     const result = await query(
-      `SELECT v.*, s.name AS service_name
+      `SELECT v.*, s.name || COALESCE(' – ' || so.name, '') AS service_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
+       LEFT JOIN service_options so ON so.id = v.service_option_id
        WHERE v.id = $1`,
       [req.params.id]
     );

@@ -6,6 +6,7 @@ import { handleError, handleSuccess } from '../utils/errorHandler';
 import { toast } from 'react-hot-toast';
 import { apiGet, apiPost, apiPatch, API_BASE_URL, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { generatePaystackReference } from '../utils/paymentUtils';
+import { activeOptions, timeRangeLabel } from '../utils/serviceOptions';
 import { useAuth } from '../contexts/AuthContext';
 
 // ==========================================
@@ -101,6 +102,10 @@ const POS = () => {
   // Size Selection Modal State
   const [showSizeModal, setShowSizeModal] = useState(false);
   const [selectedProductForSize, setSelectedProductForSize] = useState(null);
+
+  // Option Selection Modal State: a style with options is sold at one of them
+  const [showOptionModal, setShowOptionModal] = useState(false);
+  const [selectedServiceForOption, setSelectedServiceForOption] = useState(null);
 
   const [couponCode, setCouponCode] = useState('');
   const [appliedCoupon, setAppliedCoupon] = useState(null);
@@ -399,7 +404,7 @@ const POS = () => {
     return Math.max(0, getTotalBeforeVoucher() - getVoucherApplied());
   }, [getTotalBeforeVoucher, getVoucherApplied]);
 
-  const addToCart = useCallback((item, type = 'product', size = null) => {
+  const addToCart = useCallback((item, type = 'product', size = null, option = null) => {
     if (paymentConfirmed) {
       setPaymentConfirmed(false);
     }
@@ -410,7 +415,14 @@ const POS = () => {
       return;
     }
 
-    const cartItemId = size ? `${item.id}-${size}` : item.id;
+    // A style with options asks which one first
+    if (type === 'service' && !option && activeOptions(item).length > 0) {
+      setSelectedServiceForOption(item);
+      setShowOptionModal(true);
+      return;
+    }
+
+    const cartItemId = size ? `${item.id}-${size}` : (option ? `${item.id}-${option.id}` : item.id);
     const existingItem = cart.find(cartItem => cartItem.cartItemId === cartItemId && cartItem.type === type);
 
     if (type === 'service') {
@@ -421,7 +433,11 @@ const POS = () => {
             : cartItem
         ));
       } else {
-        setCart([...cart, { ...item, quantity: 1, type: 'service', cartItemId: item.id }]);
+        // An option has its own price and time
+        const line = option
+          ? { ...item, price: Number(option.price) || 0, duration: option.duration, option_id: option.id, option_name: option.name }
+          : item;
+        setCart([...cart, { ...line, quantity: 1, type: 'service', cartItemId }]);
       }
     } else {
       let availableStock = item.stock_level;
@@ -744,7 +760,7 @@ const POS = () => {
         { display_name: "Customer Phone", variable_name: "customer_phone", value: customerInfo.phone },
         { display_name: "Booking Number", variable_name: "booking_number", value: bookingData?.booking_number || "Walk-in" },
         { display_name: "Transaction Type", variable_name: "transaction_type", value: bookingData ? "Booking + Products" : "Products Only" },
-        { display_name: "Cart Items", variable_name: "cart_items", value: cart.map(item => `${item.name} x${item.quantity}`).join(", ") },
+        { display_name: "Cart Items", variable_name: "cart_items", value: cart.map(item => `${item.name}${item.option_name ? ` – ${item.option_name}` : ''} x${item.quantity}`).join(", ") },
         { display_name: "Processed By", variable_name: "processed_by", value: user?.name || user?.email || "Manager" }
       ]
     }
@@ -759,6 +775,8 @@ const POS = () => {
       items: cart.map(item => ({
         product_id: item.type === 'product' ? item.id : null,
         service_id: item.type === 'service' ? item.id : null,
+        // The option of the style that is being sold
+        option_id: item.type === 'service' ? (item.option_id || null) : null,
         quantity: item.quantity,
         price: item.price,
         size: item.size || null,
@@ -1261,7 +1279,9 @@ const POS = () => {
 
                 {/* Services Grid */}
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                  {filteredServices.map(service => (
+                  {filteredServices.map(service => {
+                    const optionCount = activeOptions(service).length;
+                    return (
                     <div
                       key={service.id}
                       onClick={() => addToCart(service, 'service')}
@@ -1280,13 +1300,18 @@ const POS = () => {
                           )}
                         </div>
                         <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full">
-                          {service.duration} min
+                          {service.duration}{service.max_duration && service.max_duration !== service.duration ? `–${service.max_duration}` : ''} min
                         </span>
                       </div>
                       <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{service.name}</h3>
-                      <p className="text-xs text-gray-500 mb-3">{service.category}</p>
+                      <p className="text-xs text-gray-500 mb-3">
+                        {service.category}
+                        {optionCount > 0 && ` · ${optionCount} option${optionCount === 1 ? '' : 's'}`}
+                      </p>
                       <div className="flex items-center justify-between">
-                        <span className="text-lg font-bold text-[#1f1f1f]">₦{formatPrice(service.price)}</span>
+                        <span className="text-lg font-bold text-[#1f1f1f]">
+                          {optionCount > 0 ? 'from ' : ''}₦{formatPrice(service.price)}
+                        </span>
                         <button className="w-8 h-8 bg-[#1f1f1f] text-white rounded-lg flex items-center justify-center hover:bg-black transition">
                           <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
@@ -1297,7 +1322,8 @@ const POS = () => {
                         <p className="text-xs text-gray-400 mt-2 line-clamp-2">{service.description}</p>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
             )}
@@ -1467,13 +1493,13 @@ const POS = () => {
                   )}
 
                   {cart.map(item => (
-                    <div key={`${item.type}-${item.id}`} className="p-2 bg-gray-50 border border-gray-200 rounded-lg hover:border-gray-300 transition">
+                    <div key={`${item.type}-${item.cartItemId || item.id}`} className="p-2 bg-gray-50 border border-gray-200 rounded-lg hover:border-gray-300 transition">
                       <div className="flex items-start justify-between mb-1">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center mb-1">
                             <span className="text-sm mr-2">{item.type === 'service' ? '🔧' : '📦'}</span>
                             <h4 className="font-semibold text-sm text-gray-900 truncate">
-                              {item.name} {item.size ? `(Size: ${item.size})` : ''}
+                              {item.name}{item.option_name ? ` – ${item.option_name}` : ''}{item.size ? ` (Size: ${item.size})` : ''}
                             </h4>
                           </div>
                           <div className="flex items-center space-x-1">
@@ -1800,6 +1826,56 @@ const POS = () => {
             <div className="flex justify-end">
               <button
                 onClick={() => { setShowSizeModal(false); setSelectedProductForSize(null); }}
+                className="px-4 py-2 text-gray-600 hover:text-gray-800"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Option Selection Modal: a style with options is sold at one of them */}
+      {showOptionModal && selectedServiceForOption && (
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
+            <div className="flex justify-between items-center mb-4">
+              <div className="min-w-0">
+                <h3 className="text-lg font-bold text-gray-900">Select Option</h3>
+                <p className="text-sm text-gray-500 truncate">{selectedServiceForOption.name}</p>
+              </div>
+              <button
+                onClick={() => { setShowOptionModal(false); setSelectedServiceForOption(null); }}
+                className="text-gray-400 hover:text-gray-600 transition"
+                aria-label="Close"
+              >
+                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
+                </svg>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2 mb-6 max-h-[50vh] overflow-y-auto">
+              {activeOptions(selectedServiceForOption).map(option => (
+                <button
+                  key={option.id}
+                  onClick={() => {
+                    addToCart(selectedServiceForOption, 'service', null, option);
+                    setShowOptionModal(false);
+                    setSelectedServiceForOption(null);
+                  }}
+                  className="flex items-center justify-between gap-3 p-3 border rounded-lg hover:bg-gray-50 hover:border-[#1f1f1f] transition text-left"
+                >
+                  <span className="min-w-0">
+                    <span className="block font-semibold text-gray-800">{option.name}</span>
+                    <span className="block text-xs text-gray-500">{timeRangeLabel(option.duration, option.max_duration)}</span>
+                  </span>
+                  <span className="text-sm font-bold text-[#1f1f1f] flex-shrink-0">₦{formatPrice(option.price)}</span>
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                onClick={() => { setShowOptionModal(false); setSelectedServiceForOption(null); }}
                 className="px-4 py-2 text-gray-600 hover:text-gray-800"
               >
                 Cancel

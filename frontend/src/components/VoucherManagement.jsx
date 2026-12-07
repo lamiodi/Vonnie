@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiPost, apiPatch, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
+import { activeOptions, hasOptions } from '../utils/serviceOptions';
 import toast from 'react-hot-toast';
 import {
   Gift,
@@ -39,6 +40,8 @@ const EMPTY_FORM = {
   voucher_type: 'value',
   initial_balance: '',
   service_id: '',
+  // The option a voucher for a style with options is for
+  option_id: '',
   purchase_amount: '',
   payment_method: 'cash',
   payment_reference: '',
@@ -117,6 +120,7 @@ const VoucherManagement = () => {
     setFormData((prev) => ({
       ...prev,
       service_id: serviceId,
+      option_id: '',
       initial_balance: selected ? String(selected.price) : prev.initial_balance,
       purchase_amount:
         prev.voucher_type === 'comp'
@@ -124,6 +128,19 @@ const VoucherManagement = () => {
           : selected
           ? String(selected.price)
           : prev.purchase_amount
+    }));
+  };
+
+  // A voucher for a style with options is for one of its options, at that option's price
+  const handleOptionSelect = (optionId) => {
+    const selected = services.find((s) => String(s.id) === String(formData.service_id));
+    const option = activeOptions(selected).find((o) => String(o.id) === String(optionId));
+    setFormData((prev) => ({
+      ...prev,
+      option_id: optionId,
+      initial_balance: option ? String(option.price) : prev.initial_balance,
+      purchase_amount:
+        prev.voucher_type === 'comp' ? '0' : option ? String(option.price) : prev.purchase_amount
     }));
   };
 
@@ -138,6 +155,11 @@ const VoucherManagement = () => {
       toast.error('Please select a service for this service voucher');
       return;
     }
+    const voucherService = services.find((s) => String(s.id) === String(formData.service_id));
+    if (formData.voucher_type === 'service' && hasOptions(voucherService) && !formData.option_id) {
+      toast.error(`"${voucherService.name}" comes in options. Please choose one.`);
+      return;
+    }
     if (formData.send_email && !formData.recipient_email.trim()) {
       toast.error('Recipient email is required to send a digital voucher');
       return;
@@ -149,6 +171,7 @@ const VoucherManagement = () => {
         voucher_type: formData.voucher_type,
         initial_balance: balanceNum,
         service_id: formData.voucher_type === 'service' ? formData.service_id : null,
+        option_id: formData.voucher_type === 'service' ? formData.option_id || null : null,
         purchase_amount:
           formData.voucher_type === 'comp'
             ? 0
@@ -494,8 +517,9 @@ const VoucherManagement = () => {
 
               {formData.voucher_type === 'service' && (
                 <div>
-                  <label className="block text-xs font-semibold text-gray-700 mb-1">Prepaid Service</label>
+                  <label htmlFor="voucher-service" className="block text-xs font-semibold text-gray-700 mb-1">Prepaid Service</label>
                   <select
+                    id="voucher-service"
                     value={formData.service_id}
                     onChange={(e) => handleServiceSelect(e.target.value)}
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
@@ -504,7 +528,29 @@ const VoucherManagement = () => {
                     <option value="">Select a service...</option>
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.name} ({formatNaira(s.price)})
+                        {s.name} ({hasOptions(s) ? 'from ' : ''}{formatNaira(s.price)})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              {/* A style with options: the voucher is for one of them */}
+              {formData.voucher_type === 'service' &&
+                hasOptions(services.find((s) => String(s.id) === String(formData.service_id))) && (
+                <div>
+                  <label htmlFor="voucher-option" className="block text-xs font-semibold text-gray-700 mb-1">Option</label>
+                  <select
+                    id="voucher-option"
+                    value={formData.option_id}
+                    onChange={(e) => handleOptionSelect(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm"
+                    required
+                  >
+                    <option value="">Select an option...</option>
+                    {activeOptions(services.find((s) => String(s.id) === String(formData.service_id))).map((o) => (
+                      <option key={o.id} value={o.id}>
+                        {o.name} ({formatNaira(o.price)})
                       </option>
                     ))}
                   </select>

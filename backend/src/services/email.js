@@ -46,18 +46,20 @@ const FONT_IMPORTS = `
   </style>
 `;
 
-const getEmailWrapper = (content) => `
-  <div class="email-container" style="background-color: #f3f4f6; padding: 40px 20px; font-family: 'Manrope', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; line-height: 1.6; color: #374151; -webkit-font-smoothing: antialiased;">
-    <div style="max-width: 600px; margin: 0 auto; background: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);">
+// The frame around every email: a page, one card, and the studio's footer. `dark` is
+// the look of the public booking page, which the voucher uses.
+const getEmailWrapper = (content, { dark = false, tagline = 'Professional Service Management System' } = {}) => `
+  <div class="email-container" style="background-color: ${dark ? '#0a0a0a' : '#f3f4f6'}; padding: 40px 20px; font-family: 'Manrope', 'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif; line-height: 1.6; color: ${dark ? '#a09890' : '#374151'}; -webkit-font-smoothing: antialiased;">
+    <div style="max-width: 600px; margin: 0 auto; background: ${dark ? '#141414' : '#ffffff'};${dark ? ' border: 1px solid #2a2420;' : ''} border-radius: 16px; overflow: hidden;${dark ? '' : ' box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1), 0 4px 6px -2px rgba(0, 0, 0, 0.05);'}">
       ${content}
     </div>
-    <div style="text-align: center; margin-top: 32px; color: #6b7280; font-size: 13px;">
+    <div style="text-align: center; margin-top: 32px; color: ${dark ? '#8a847d' : '#6b7280'}; font-size: 13px;">
       <p style="margin: 0 0 8px 0; font-weight: 500;">&copy; ${new Date().getFullYear()} Vonne X2X. All rights reserved.</p>
-      <p style="margin: 0;">Professional Service Management System</p>
+      <p style="margin: 0;">${tagline}</p>
       <div style="margin-top: 16px;">
-        <a href="https://vonneex2x.store" style="color: #6b7280; text-decoration: none; margin: 0 8px;">Website</a>
-        <span style="color: #d1d5db;">|</span>
-        <a href="mailto:support@vonneex2x.store" style="color: #6b7280; text-decoration: none; margin: 0 8px;">Contact Support</a>
+        <a href="https://vonneex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Website</a>
+        <span style="color: ${dark ? '#2a2420' : '#d1d5db'};">|</span>
+        <a href="mailto:support@vonneex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Contact Support</a>
       </div>
     </div>
   </div>
@@ -837,6 +839,89 @@ const formatNairaAmount = (value) =>
     maximumFractionDigits: 2
   })}`;
 
+// Vouchers are in whole naira, and the booking page shows prices without kobo
+const formatNairaWhole = (value) => {
+  const amount = Number(value || 0);
+  return `₦${amount.toLocaleString('en-NG', Number.isInteger(amount) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+};
+
+// The voucher wears the public booking page's palette (frontend/src/components/
+// public-booking/theme.css). An email cannot read those variables, so their values
+// are written out here: change the two together.
+const VOUCHER_COLORS = {
+  wash: 'linear-gradient(135deg, #2a2018, #1a1612 60%, #0d0d0d)', /* the band behind the title */
+  field: '#1a1612', /* behind the code */
+  border: '#2a2420', /* dividers */
+  ink: '#f5f0eb', /* primary text */
+  soft: '#a09890', /* secondary text */
+  mute: '#8a847d', /* labels and notes */
+  gold: '#c9a96e', /* the small label, and the code */
+  accent: '#8c491a' /* the button */
+};
+
+// Only what cannot be left to inline styles: the page's typefaces (the shared frame
+// forces its own onto text elements), sizes for small screens, and paper
+const VOUCHER_STYLES = `
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;1,6..96,500&family=Figtree:wght@400;500;600;700&family=Great+Vibes&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+    .email-container .vonne-voucher p,
+    .email-container .vonne-voucher div,
+    .email-container .vonne-voucher span,
+    .email-container .vonne-voucher a,
+    .email-container .vonne-voucher td {
+      font-family: 'Figtree', -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif !important;
+    }
+    .email-container .vonne-voucher .vx-display {
+      font-family: 'Bodoni Moda', Georgia, 'Times New Roman', serif !important;
+    }
+    .email-container .vonne-voucher .vx-mono {
+      font-family: 'IBM Plex Mono', 'SFMono-Regular', Consolas, Menlo, monospace !important;
+    }
+    /* The one handwritten line: the greeting. Mail apps that cannot load the
+       typeface use a handwriting face from the device instead, never the
+       generic "cursive" (Comic Sans on Windows). Its space is too tight, so
+       the gap between the two words is widened. */
+    .email-container .vonne-voucher .vx-script {
+      font-family: 'Great Vibes', 'Snell Roundhand', 'Apple Chancery', 'Segoe Script', 'Lucida Handwriting', Georgia, serif !important;
+      word-spacing: 0.16em !important;
+    }
+    @media screen and (max-width: 480px) {
+      .email-container .vonne-voucher .vx-pad { padding-left: 26px !important; padding-right: 26px !important; }
+      .email-container .vonne-voucher .vx-band { padding: 8px 8px 8px 8px !important; }
+      .email-container .vonne-voucher .vx-rail { width: 30px !important; padding-top: 14px !important; padding-bottom: 14px !important; }
+      .email-container .vonne-voucher .vx-face { padding: 22px 16px 24px 18px !important; }
+      .email-container .vonne-voucher .vx-title { font-size: 44px !important; }
+      .email-container .vonne-voucher .vx-title-long { font-size: 24px !important; }
+      .email-container .vonne-voucher .vx-pill { font-size: 9px !important; letter-spacing: 0.1em !important; padding-left: 12px !important; padding-right: 12px !important; }
+      .email-container .vonne-voucher .vx-ticket { padding-left: 14px !important; padding-right: 14px !important; }
+      .email-container .vonne-voucher .vx-step { display: block !important; width: auto !important; padding: 0 0 14px 0 !important; }
+    }
+    @media screen and (min-width: 481px) {
+      .email-container .vonne-voucher .vx-code { font-size: 26px !important; }
+    }
+    /* On paper: espresso on white, no button, and the booking address spelled out */
+    @media print {
+      .email-container { background-color: #ffffff !important; padding: 0 !important; }
+      .email-container > div { background-color: #ffffff !important; border-color: #999999 !important; box-shadow: none !important; }
+      .vonne-voucher td, .vonne-voucher div, .vonne-voucher span { background: transparent !important; }
+      .vonne-voucher p, .vonne-voucher strong, .vonne-voucher td, .vonne-voucher span { color: #2a2018 !important; }
+      .vonne-voucher .vx-soft { color: #4a4340 !important; }
+      .vonne-voucher .vx-mute { color: #6b625c !important; }
+      .vonne-voucher .vx-hero { border-bottom-color: #999999 !important; }
+      .vonne-voucher .vx-frame, .vonne-voucher .vx-ticket, .vonne-voucher .vx-emblem { border-color: #2a2018 !important; }
+      .vonne-voucher .vx-rail, .vonne-voucher .vx-pill { border-color: #999999 !important; }
+      .vonne-voucher .vx-quote { border-left-color: #2a2018 !important; }
+      .vonne-voucher .vx-rule { background-color: #bbbbbb !important; border-color: #bbbbbb !important; }
+      .vonne-voucher .vx-facts, .vonne-voucher .vx-facts td { border-color: #bbbbbb !important; }
+      .vonne-voucher .vx-button { display: none !important; }
+      .vonne-voucher .vx-for-paper { display: block !important; }
+      /* The footer's links are gold on screen, which is too faint on paper */
+      .email-container > div:nth-of-type(2) a { color: #555555 !important; }
+      .email-container > div:nth-of-type(2) span { color: #bbbbbb !important; }
+    }
+  </style>
+`;
+
 export const sendVoucherEmail = async (recipientEmail, voucherDetails) => {
   const {
     code,
@@ -857,75 +942,131 @@ export const sendVoucherEmail = async (recipientEmail, voucherDetails) => {
   const safeSender = senderName ? escapeHtml(senderName) : null;
   const safeMessage = personalMessage ? escapeHtml(personalMessage) : null;
   const safeService = serviceName ? escapeHtml(serviceName) : null;
-  const bookingUrl = `${process.env.FRONTEND_URL || 'https://www.vonneex2x.store'}/public-booking`;
+  const frontendUrl = process.env.FRONTEND_URL || 'https://www.vonneex2x.store';
+  const bookingUrl = `${frontendUrl}/public-booking`;
   const expiryText = expiresAt ? formatLagosDate(expiresAt) : 'No expiry';
 
+  // The face of the voucher: what it is, what it is worth, and for whom
+  const kind = voucherType === 'service' && safeService ? 'service' : voucherType === 'comp' ? 'comp' : 'value';
+  const eyebrow = kind === 'service' ? `Prepaid service &middot; ${formatNairaWhole(balanceValue)}` : kind === 'comp' ? 'Salon credit' : 'Gift voucher';
+  // A style with options is named "Style – Option": a line breaks after such a dash, never before it
+  const title = kind === 'service' ? safeService.replace(/ ([-\u2013\u2014]) /g, '&nbsp;$1 ') : formatNairaWhole(balanceValue);
+  const pillText = expiresAt ? `Valid until ${escapeHtml(expiryText)}` : 'No expiry';
   const typeLabel =
-    voucherType === 'service' && safeService
+    kind === 'service'
       ? `Prepaid Service: ${safeService}`
-      : voucherType === 'comp'
+      : kind === 'comp'
       ? 'VIP Salon Credit'
       : 'Prepaid Salon Gift Voucher';
+  const { wash, field, border, ink, soft, mute, gold, accent } = VOUCHER_COLORS;
+  const labelStyle = `margin: 0; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: ${mute};`;
 
   const subject = `🎁 Your Vonne X2X Digital Voucher (${formattedBalance}) - ${code}`;
 
   const content = `
-      <div style="background: #1f1f1f; padding: 40px 32px; text-align: center; color: #ffffff;">
-        <p style="margin: 0 0 8px 0; font-size: 12px; letter-spacing: 2px; text-transform: uppercase; color: #d1d5db; font-weight: 700;">
-          Vonne X2X Digital Voucher
-        </p>
-        <h1 style="margin: 0; font-size: 36px; font-weight: 800; letter-spacing: -0.5px;">
-          ${formattedBalance}
-        </h1>
-        <p style="margin: 10px 0 0 0; font-size: 15px; color: #e5e7eb; font-weight: 500;">
-          ${typeLabel}
-        </p>
-      </div>
+      <div class="vonne-voucher" style="color: ${soft};">
+        <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="width: 100%;">
+          <tr>
+            <td class="vx-hero vx-band" align="left" bgcolor="#1a1612" style="padding: 12px 12px 12px 12px; background-color: #1a1612; background-image: ${wash}; border-bottom: 1px solid ${border};">
+              <table role="presentation" class="vx-frame" cellspacing="0" cellpadding="0" border="0" width="100%" style="width: 100%; border: 1px solid ${gold}; border-radius: 14px;">
+                <tr>
+                  <td class="vx-rail vx-mono" width="40" align="center" valign="middle" style="width: 40px; padding: 20px 0 20px 0; border-right: 1px solid ${gold}; font-size: 10px; line-height: 2.1; text-transform: uppercase; color: ${soft};">V<br>O<br>U<br>C<br>H<br>E<br>R</td>
+                  <td class="vx-face" align="left" valign="top" style="padding: 28px 30px 30px 30px;">
+                    <table role="presentation" cellspacing="0" cellpadding="0" border="0">
+                      <tr>
+                        <td class="vx-emblem" width="44" height="44" align="center" valign="middle" bgcolor="${accent}" style="width: 44px; height: 44px; background-color: ${accent}; border: 1px solid ${gold}; border-radius: 50%;"><span class="vx-display" style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: ${gold};">X2X</span></td>
+                        <td valign="middle" style="padding-left: 12px;">
+                          <p class="vx-mono" style="margin: 0; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: ${soft};">Vonne X2X Studio</p>
+                        </td>
+                      </tr>
+                    </table>
+                    <p class="vx-display" style="margin: 34px 0 0 0; font-size: 15px; font-weight: 500; letter-spacing: 0.4em; text-transform: uppercase; color: ${ink};">${eyebrow}</p>
+                    <p class="vx-display ${kind === 'service' ? 'vx-title-long' : 'vx-title'}" style="margin: 8px 0 0 0; font-size: ${kind === 'service' ? 32 : 64}px; font-weight: 500; line-height: 1.05; color: ${gold}; overflow-wrap: anywhere;">${title}</p>
+                    <p class="vx-mono" style="margin: 18px 0 0 0; font-size: 11px; letter-spacing: 0.28em; text-transform: uppercase; color: ${soft};">For ${safeRecipient}</p>
+                    <span class="vx-mono vx-pill" style="display: inline-block; margin-top: 14px; padding: 8px 16px 8px 16px; background-color: #141414; border: 1px solid ${border}; border-radius: 9999px; font-size: 10px; letter-spacing: 0.16em; text-transform: uppercase; color: ${soft};">${pillText}</span>
+                    <div class="vx-rule" style="margin-top: 20px; height: 1px; line-height: 1px; font-size: 0; background-color: ${gold};">&nbsp;</div>
+                    <p class="vx-mono vx-mute" style="margin: 14px 0 0 0; font-size: 10px; letter-spacing: 0.28em; text-transform: uppercase; color: ${mute};">Braids &middot; Lashes &middot; Nails</p>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+          <tr>
+            <td class="vx-pad" align="left" style="padding: 36px 40px 40px 40px;">
+              <p class="vx-script" style="margin: 0; font-size: 40px; line-height: 1.15; color: ${ink};">Hello ${safeRecipient},</p>
+              <p class="vx-soft" style="margin: 12px 0 0 0; font-size: 15px; line-height: 1.65; color: ${soft};">
+                ${
+                  safeSender
+                    ? `<strong style="font-weight: 600; color: ${ink};">${safeSender}</strong> sent you a digital voucher for Vonne X2X.`
+                    : 'You have received a digital voucher for Vonne X2X.'
+                }
+              </p>
 
-      <div style="padding: 36px 32px;">
-        <p style="font-size: 16px; color: #1f1f1f; margin: 0 0 16px 0;">
-          Hello <strong>${safeRecipient}</strong>,
-        </p>
-        <p style="font-size: 15px; color: #4b5563; margin: 0 0 24px 0; line-height: 1.6;">
-          ${
-            safeSender
-              ? `<strong>${safeSender}</strong> sent you a digital voucher for Vonne X2X.`
-              : 'You have received a digital voucher for Vonne X2X.'
-          } Present the code below when booking online or at our front desk.
-        </p>
+              ${
+                safeMessage
+                  ? `<table role="presentation" cellspacing="0" cellpadding="0" border="0" style="width: 100%; margin-top: 22px;">
+                      <tr>
+                        <td class="vx-quote" align="left" style="border-left: 2px solid ${gold}; padding: 2px 0 2px 16px;">
+                          <p class="vx-display" style="margin: 0; font-size: 17px; font-style: italic; font-weight: 500; line-height: 1.5; color: ${soft};">&ldquo;${safeMessage}&rdquo;</p>
+                        </td>
+                      </tr>
+                    </table>`
+                  : ''
+              }
 
-        ${
-          safeMessage
-            ? `<div style="background: #f9fafb; border-left: 4px solid #1f1f1f; border-radius: 6px; padding: 14px 18px; margin-bottom: 24px; font-style: italic; color: #374151; font-size: 14px;">"${safeMessage}"</div>`
-            : ''
-        }
+              <div class="vx-ticket" style="margin-top: 28px; padding: 24px 24px 20px 24px; background-color: ${field}; border: 1px solid ${gold}; border-radius: 12px; text-align: center;">
+                <p class="vx-mono vx-mute" style="margin: 0; font-size: 10px; font-weight: 500; letter-spacing: 0.2em; text-transform: uppercase; color: ${mute};">Voucher code</p>
+                <p class="vx-mono vx-code" style="margin: 10px 0 0 0; font-size: 22px; font-weight: 600; letter-spacing: 0.08em; white-space: nowrap; color: ${ink};">${safeCode}</p>
+                <table role="presentation" class="vx-facts" cellspacing="0" cellpadding="0" border="0" style="width: 100%; margin-top: 20px; border-top: 1px solid ${border};">
+                  <tr>
+                    <td align="center" valign="top" style="padding: 16px 8px 0 8px;">
+                      <p class="vx-mono vx-mute" style="${labelStyle}">Balance</p>
+                      <p class="vx-mono" style="margin: 5px 0 0 0; font-size: 14px; font-weight: 500; color: ${ink};">${formatNairaWhole(balanceValue)}</p>
+                    </td>
+                    <td width="1" valign="top" style="width: 1px; border-left: 1px solid ${border}; font-size: 0; line-height: 0;">&nbsp;</td>
+                    <td align="center" valign="top" style="padding: 16px 8px 0 8px;">
+                      <p class="vx-mono vx-mute" style="${labelStyle}">Valid until</p>
+                      <p class="vx-mono" style="margin: 5px 0 0 0; font-size: 14px; font-weight: 500; color: ${ink};">${escapeHtml(expiryText)}</p>
+                    </td>
+                  </tr>
+                </table>
+              </div>
 
-        <div style="background: #f4f5f6; border: 1px dashed #9ca3af; border-radius: 14px; padding: 24px; text-align: center; margin-bottom: 28px;">
-          <p style="margin: 0 0 8px 0; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px; color: #6b7280; font-weight: 700;">
-            Voucher Code
-          </p>
-          <p style="margin: 0; font-size: 24px; font-weight: 800; letter-spacing: 2px; color: #1f1f1f; font-family: monospace;">
-            ${safeCode}
-          </p>
-          <p style="margin: 12px 0 0 0; font-size: 13px; color: #4b5563;">
-            Balance: <strong>${formattedBalance}</strong> &middot; Valid until: <strong>${escapeHtml(expiryText)}</strong>
-          </p>
-        </div>
+              <table role="presentation" class="vx-button" cellspacing="0" cellpadding="0" border="0" align="center" style="margin: 30px auto 0 auto;">
+                <tr>
+                  <td align="center" bgcolor="${accent}" style="background-color: ${accent}; border-radius: 9999px;">
+                    <a href="${escapeHtml(bookingUrl)}" style="display: inline-block; padding: 14px 36px; font-size: 15px; font-weight: 600; color: #ffffff; text-decoration: none; border-radius: 9999px;">Book your appointment</a>
+                  </td>
+                </tr>
+              </table>
 
-        <div style="text-align: center; margin-bottom: 24px;">
-          <a href="${escapeHtml(bookingUrl)}" style="display: inline-block; background: #1f1f1f; color: #ffffff; text-decoration: none; padding: 14px 32px; border-radius: 9999px; font-weight: 700; font-size: 15px;">
-            Book Your Appointment
-          </a>
-        </div>
-
-        <p style="margin: 0; font-size: 13px; color: #6b7280; text-align: center;">
-          Partial balances carry over automatically to your next visit until the voucher reaches ₦0.00.
-        </p>
+              <div class="vx-rule" style="margin-top: 34px; height: 1px; line-height: 1px; font-size: 0; background-color: ${border};">&nbsp;</div>
+              <p class="vx-mono vx-mute" style="margin: 22px 0 0 0; font-size: 10px; letter-spacing: 0.26em; text-transform: uppercase; color: ${mute};">Good to know</p>
+              <table role="presentation" cellspacing="0" cellpadding="0" border="0" width="100%" style="width: 100%; margin-top: 14px;">
+                <tr>
+                  <td class="vx-step" valign="top" width="33%" style="width: 33%; padding: 0 16px 0 0;">
+                    <p class="vx-mono" style="margin: 0; font-size: 11px; font-weight: 500; color: ${gold};">01</p>
+                    <p class="vx-soft" style="margin: 4px 0 0 0; font-size: 12px; line-height: 1.55; color: ${soft};">Show this code when you book online or at our front desk.</p>
+                  </td>
+                  <td class="vx-step" valign="top" width="34%" style="width: 34%; padding: 0 16px 0 16px;">
+                    <p class="vx-mono" style="margin: 0; font-size: 11px; font-weight: 500; color: ${gold};">02</p>
+                    <p class="vx-soft" style="margin: 4px 0 0 0; font-size: 12px; line-height: 1.55; color: ${soft};">Use part of your voucher and the rest carries over to your next visit.</p>
+                  </td>
+                  <td class="vx-step" valign="top" width="33%" style="width: 33%; padding: 0 0 0 16px;">
+                    <p class="vx-mono" style="margin: 0; font-size: 11px; font-weight: 500; color: ${gold};">03</p>
+                    <p class="vx-soft" style="margin: 4px 0 0 0; font-size: 12px; line-height: 1.55; color: ${soft};">${expiresAt ? `It is valid until ${escapeHtml(expiryText)}.` : 'It never expires: use it whenever you like.'}</p>
+                  </td>
+                </tr>
+              </table>
+              <p class="vx-for-paper vx-mute" style="display: none; margin: 22px 0 0 0; font-size: 12px; text-align: center; color: ${mute};">Book online at ${escapeHtml(bookingUrl.replace(/^https?:\/\//, ''))}</p>
+            </td>
+          </tr>
+        </table>
       </div>
   `;
 
   const text = `Your Vonne X2X Digital Voucher (${formattedBalance})\nCode: ${code}\n${typeLabel}\nValid until: ${expiryText}\nBook at: ${bookingUrl}`;
-  const html = getEmailWrapper(content);
+  const html = VOUCHER_STYLES + getEmailWrapper(content, { dark: true, tagline: 'Appointment &amp; Style Reservations' });
   return await sendEmail(recipientEmail, subject, text, html);
 };
 

@@ -5,7 +5,15 @@ import { getFullImageUrl } from '../../utils/api';
 /**
  * Full-screen look at one style: photo and videos large, with a one-tap select.
  */
-const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, onSelect }) => {
+const StyleQuickLook = ({
+  service,
+  media,
+  initialIndex = 0,
+  selected,
+  selectLabel = 'Select this style',
+  onClose,
+  onSelect
+}) => {
   const [index, setIndex] = useState(
     Math.max(0, Math.min(initialIndex, Math.max(media.length - 1, 0)))
   );
@@ -122,7 +130,7 @@ const StyleQuickLook = ({ service, media, initialIndex = 0, selected, onClose, o
                 <Check className="w-4 h-4" strokeWidth={2.25} /> Selected
               </>
             ) : (
-              'Select this style'
+              selectLabel
             )}
           </button>
         </div>

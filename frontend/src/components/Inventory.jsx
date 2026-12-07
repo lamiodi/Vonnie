@@ -4,6 +4,7 @@ import { useAuth } from '../contexts/AuthContext';
 import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueInventoryAdjustment, getCachedProducts, updateCachedProductStock, getPendingInventoryAdjustments } from '../services/offlineStore';
+import { servicePriceLabel, summarizeOptions } from '../utils/serviceOptions';
 import ImageManagerModal from './ImageManagerModal';
 import { Upload, ArrowUp, ArrowDown, Star, Trash2, Image as ImageIcon, Plus, Link as LinkIcon, Loader2, Globe, Eye, EyeOff, ExternalLink } from 'lucide-react';
 
@@ -32,9 +33,14 @@ const Inventory = () => {
     max_duration: '',
     images: [],
     image_url: '',
-    show_on_public: true
+    show_on_public: true,
+    // The named versions of a style, each with its own price and time
+    options: []
   });
   const [useSizeStock, setUseSizeStock] = useState(false);
+  // Whether options were added, moved or removed in this form. The options are
+  // only sent then, so an untouched form can never clear a style's options.
+  const [optionsDirty, setOptionsDirty] = useState(false);
   const [formErrors, setFormErrors] = useState({});
 
   // Image management modal state
@@ -142,11 +148,65 @@ const Inventory = () => {
     s.description?.toLowerCase().includes(searchTerm.toLowerCase())
   );
 
+  // ── Options: the named versions of a style, each with its own price and time ──
+  const formOptions = Array.isArray(formData.options) ? formData.options : [];
+  const hasFormOptions = formOptions.length > 0;
+  // While a style has options, its own price and time describe them
+  const optionSummary = summarizeOptions(formOptions);
+
+  const addOption = () => {
+    setOptionsDirty(true);
+    setFormData(prev => ({
+      ...prev,
+      options: [
+        ...prev.options,
+        {
+          key: `new-${Date.now()}-${prev.options.length}`,
+          id: null,
+          name: '',
+          price: '',
+          duration: '',
+          max_duration: '',
+          product_id: null,
+          product_name: null,
+          product_quantity: 1
+        }
+      ]
+    }));
+  };
+
+  const updateOption = (index, field, value) => {
+    // Clear the error when the user starts fixing an option
+    if (formErrors.options) {
+      setFormErrors(prev => ({ ...prev, options: '' }));
+    }
+    setFormData(prev => ({
+      ...prev,
+      options: prev.options.map((option, i) => (i === index ? { ...option, [field]: value } : option))
+    }));
+  };
+
+  const moveOption = (index, step) => {
+    const target = index + step;
+    if (target < 0 || target >= formOptions.length) return;
+    setOptionsDirty(true);
+    setFormData(prev => {
+      const list = [...prev.options];
+      [list[index], list[target]] = [list[target], list[index]];
+      return { ...prev, options: list };
+    });
+  };
+
+  const removeOption = (index) => {
+    setOptionsDirty(true);
+    setFormData(prev => ({ ...prev, options: prev.options.filter((_, i) => i !== index) }));
+  };
+
   const validateForm = () => {
     const errors = {};
 
-    // Common Price validation
-    if (!formData.price || parseFloat(formData.price) <= 0) {
+    // Common Price validation. A style with options is priced by them instead.
+    if (!hasFormOptions && (!formData.price || parseFloat(formData.price) <= 0)) {
       errors.price = 'Price must be greater than 0';
     }
 
@@ -170,11 +230,40 @@ const Inventory = () => {
       if (!formData.category.trim()) errors.category = 'Category is required';
     } else {
       // Service validation
-      if (!formData.duration || parseInt(formData.duration) <= 0) {
+      if (!hasFormOptions && (!formData.duration || parseInt(formData.duration) <= 0)) {
         errors.duration = 'Duration is required';
       }
       if (!formData.name.trim()) errors.name = 'Service name is required';
       if (!formData.category.trim()) errors.category = 'Category is required';
+
+      if (hasFormOptions) {
+        const names = new Set();
+        formOptions.forEach((option, index) => {
+          const label = `Option ${index + 1}`;
+          const name = (option.name || '').trim();
+          if (!name) {
+            errors.options = `${label}: name is required`;
+            return;
+          }
+          if (names.has(name.toLowerCase())) {
+            errors.options = `Two options are named "${name}". Give each option a different name.`;
+            return;
+          }
+          names.add(name.toLowerCase());
+
+          if (!(parseFloat(option.price) > 0)) {
+            errors.options = `${label} (${name}): price must be greater than 0`;
+            return;
+          }
+          const shortest = parseInt(option.duration, 10);
+          const longest = option.max_duration ? parseInt(option.max_duration, 10) : shortest;
+          if (!(shortest > 0)) {
+            errors.options = `${label} (${name}): time is required`;
+          } else if (longest < shortest) {
+            errors.options = `${label} (${name}): the longest time can't be shorter than the shortest`;
+          }
+        });
+      }
     }
 
     setFormErrors(errors);
@@ -356,13 +445,29 @@ const Inventory = () => {
         }
         fetchProducts();
       } else {
+        // With options, the style's own price and time describe them: the
+        // lowest price, and the shortest to the longest time
         const serviceData = {
           name: formData.name,
           description: formData.description,
-          price: parseFloat(formData.price),
-          duration: parseInt(formData.duration),
-          max_duration: formData.max_duration ? parseInt(formData.max_duration) : null,
+          price: hasFormOptions ? optionSummary.price : parseFloat(formData.price),
+          duration: hasFormOptions ? optionSummary.duration : parseInt(formData.duration),
+          max_duration: hasFormOptions
+            ? (optionSummary.maxDuration > optionSummary.duration ? optionSummary.maxDuration : null)
+            : (formData.max_duration ? parseInt(formData.max_duration) : null),
           category: formData.category,
+          // Only sent once the options were changed in this form
+          options: (hasFormOptions || optionsDirty)
+            ? formOptions.map((option) => ({
+                id: option.id,
+                name: option.name,
+                price: parseFloat(option.price),
+                duration: parseInt(option.duration, 10),
+                max_duration: option.max_duration ? parseInt(option.max_duration, 10) : null,
+                product_id: option.product_id,
+                product_quantity: option.product_quantity
+              }))
+            : undefined,
           images: formData.images || [],
           image_url: formData.images?.[0]?.image_url || formData.image_url || null,
           show_on_public: formData.show_on_public !== false
@@ -408,6 +513,7 @@ const Inventory = () => {
         image_url: item.image_url || itemImages[0]?.image_url || ''
       });
     } else {
+      setOptionsDirty(false);
       setFormData({
         ...formData,
         name: item.name,
@@ -418,7 +524,19 @@ const Inventory = () => {
         max_duration: item.max_duration || '',
         images: itemImages,
         image_url: item.image_url || itemImages[0]?.image_url || '',
-        show_on_public: item.show_on_public !== false
+        show_on_public: item.show_on_public !== false,
+        options: (item.options || []).map((option) => ({
+          key: option.id || `loaded-${Date.now()}`,
+          id: option.id || null,
+          name: option.name,
+          price: option.price,
+          duration: option.duration,
+          max_duration: option.max_duration || '',
+          // The stock an option uses, where it has any (lashes, hair)
+          product_id: option.product_id || null,
+          product_name: option.product_name || null,
+          product_quantity: option.product_quantity || 1
+        }))
       });
     }
     setShowAddForm(true);
@@ -451,9 +569,11 @@ const Inventory = () => {
       max_duration: '',
       images: [],
       image_url: '',
-      show_on_public: true
+      show_on_public: true,
+      options: []
     });
     setUseSizeStock(false);
+    setOptionsDirty(false);
     setEditingItem(null);
     setShowAddForm(false);
     setFormErrors({});
@@ -834,7 +954,14 @@ const Inventory = () => {
                           </div>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">{service.category || 'General'}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 tabular-nums">₦{parseFloat(service.price).toLocaleString()}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900 tabular-nums">
+                          <div>{servicePriceLabel(service)}</div>
+                          {service.options?.length > 0 && (
+                            <div className="text-xs text-gray-500">
+                              {service.options.length} option{service.options.length === 1 ? '' : 's'}
+                            </div>
+                          )}
+                        </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500 tabular-nums">{service.duration}{service.max_duration && service.max_duration !== service.duration ? ` – ${service.max_duration}` : ''} mins</td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <button
@@ -1062,19 +1189,37 @@ const Inventory = () => {
               )}
 
               <div>
-                <label className="block text-sm font-medium text-gray-700">Price (₦) *</label>
-                <input
-                  type="number"
-                  name="price"
-                  value={formData.price}
-                  onChange={handleInputChange}
-                  className={`w-full px-3 py-2 border rounded-md mt-1 ${formErrors.price ? 'border-red-500' : 'border-gray-300'}`}
-                />
+                <label className="text-sm font-medium text-gray-700 block">Price (₦) {hasFormOptions ? '' : '*'}</label>
+                {hasFormOptions ? (
+                  <>
+                    <div className="w-full px-3 py-2 border border-gray-200 bg-gray-100 rounded-md mt-1 text-sm text-gray-700 tabular-nums">
+                      from ₦{optionSummary.price.toLocaleString('en-NG')}
+                    </div>
+                    <p className="text-xs text-gray-500 mt-1">Set by the options: the lowest option price.</p>
+                  </>
+                ) : (
+                  <input
+                    type="number"
+                    name="price"
+                    value={formData.price}
+                    onChange={handleInputChange}
+                    className={`w-full px-3 py-2 border rounded-md mt-1 ${formErrors.price ? 'border-red-500' : 'border-gray-300'}`}
+                  />
+                )}
                 {formErrors.price && <p className="text-xs text-red-500 mt-1">{formErrors.price}</p>}
               </div>
 
               {activeTab === 'services' ? (
                 <>
+                  {hasFormOptions ? (
+                    <div>
+                      <label className="text-sm font-medium text-gray-700 block">Time</label>
+                      <div className="w-full px-3 py-2 border border-gray-200 bg-gray-100 rounded-md mt-1 text-sm text-gray-700 tabular-nums">
+                        {optionSummary.duration} – {optionSummary.maxDuration} mins
+                      </div>
+                      <p className="text-xs text-gray-500 mt-1">Set by the options: the shortest to the longest option time.</p>
+                    </div>
+                  ) : (
                   <div className="flex gap-4">
                     <div className="flex-1">
                       <label className="block text-sm font-medium text-gray-700">Duration (min) *</label>
@@ -1098,6 +1243,122 @@ const Inventory = () => {
                       />
                     </div>
                   </div>
+                  )}
+
+                  {/* Options: each version of the style has its own name, price and time */}
+                  <div className="p-3 rounded-lg bg-gray-50 border border-gray-200 space-y-3">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <label className="text-sm font-medium text-gray-900 block">Options</label>
+                        <span className="text-xs text-gray-500">
+                          For a style that comes in versions with different prices or times, such as lengths or finishes.
+                          Customers and staff pick one when booking.
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={addOption}
+                        className="flex-shrink-0 inline-flex items-center gap-1 px-3 py-1.5 text-xs font-semibold rounded-md border bg-white border-gray-300 text-gray-700 hover:bg-gray-100 transition"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        Add option
+                      </button>
+                    </div>
+
+                    {formErrors.options && <p className="text-xs text-red-500">{formErrors.options}</p>}
+
+                    {hasFormOptions && (
+                      <div className="space-y-2">
+                        {formOptions.map((option, index) => (
+                          <div key={option.key} className="bg-white border border-gray-200 rounded-lg p-3 space-y-2">
+                            <div className="flex items-center gap-2">
+                              <span className="text-xs text-gray-500 w-5 text-right tabular-nums">{index + 1}.</span>
+                              <input
+                                type="text"
+                                value={option.name}
+                                onChange={(e) => updateOption(index, 'name', e.target.value)}
+                                placeholder="Option name, e.g. Short – Small"
+                                aria-label={`Option ${index + 1} name`}
+                                className="flex-1 min-w-0 px-2 py-1.5 text-sm border border-gray-300 rounded-md"
+                              />
+                              <button
+                                type="button"
+                                onClick={() => moveOption(index, -1)}
+                                disabled={index === 0}
+                                aria-label={`Move option ${index + 1} up`}
+                                title="Move up"
+                                className="p-1 text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed"
+                              >
+                                <ArrowUp className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveOption(index, 1)}
+                                disabled={index === formOptions.length - 1}
+                                aria-label={`Move option ${index + 1} down`}
+                                title="Move down"
+                                className="p-1 text-gray-500 hover:text-gray-900 disabled:opacity-30 disabled:cursor-not-allowed"
+                              >
+                                <ArrowDown className="w-4 h-4" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeOption(index)}
+                                aria-label={`Remove option ${index + 1}`}
+                                title="Remove option"
+                                className="p-1 text-red-600 hover:text-red-900"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </button>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2">
+                              <div>
+                                <label className="text-xs text-gray-600 block">Price (₦) *</label>
+                                <input
+                                  type="number"
+                                  min="0"
+                                  value={option.price}
+                                  onChange={(e) => updateOption(index, 'price', e.target.value)}
+                                  aria-label={`Option ${index + 1} price`}
+                                  className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-gray-600 block">Shortest (min) *</label>
+                                <input
+                                  type="number"
+                                  min="15"
+                                  value={option.duration}
+                                  onChange={(e) => updateOption(index, 'duration', e.target.value)}
+                                  aria-label={`Option ${index + 1} shortest time in minutes`}
+                                  className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs text-gray-600 block">Longest (min)</label>
+                                <input
+                                  type="number"
+                                  min="15"
+                                  value={option.max_duration}
+                                  onChange={(e) => updateOption(index, 'max_duration', e.target.value)}
+                                  aria-label={`Option ${index + 1} longest time in minutes`}
+                                  className="w-full px-2 py-1.5 text-sm border border-gray-300 rounded-md"
+                                />
+                              </div>
+                            </div>
+                            {option.product_name && (
+                              <div className="flex items-center gap-1.5 text-xs text-gray-500">
+                                <LinkIcon className="w-3.5 h-3.5" />
+                                Uses stock:
+                                <span className="text-gray-700 font-medium">{option.product_name}</span>
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+
                   <div className="flex items-center justify-between p-3 rounded-lg bg-gray-50 border border-gray-200">
                     <div>
                       <label htmlFor="show_on_public" className="text-sm font-medium text-gray-900 block">

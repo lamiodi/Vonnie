@@ -6,6 +6,7 @@ import { sendEmail, sendBookingConfirmation, sendPaymentConfirmation } from '../
 import { createBooking } from '../services/bookingService.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { validateBookingData, validateBookingTimeConflict, validateWorkerAvailability, validateWorkerAvailabilityWithLocking } from '../services/validationService.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL, BOOKING_SERVICE_PRICE, BOOKING_SERVICE_DURATION, ensureServiceOptionsSchema, resolveBookingLines, servicesTimeNeeded } from '../utils/serviceOptions.js';
 const router = express.Router();
 
 // ============================================
@@ -46,7 +47,7 @@ router.post('/', authenticate, async (req, res) => {
 // IMPORTANT: This must be defined BEFORE /:id to avoid route conflicts
 router.get('/available-slots', async (req, res) => {
   try {
-    const { date, worker_id, service_ids } = req.query;
+    const { date, worker_id, service_ids, service_options } = req.query;
    
     if (!date) {
       return res.status(400).json(errorResponse('Date is required', 'MISSING_REQUIRED_FIELDS', 400));
@@ -57,11 +58,9 @@ router.get('/available-slots', async (req, res) => {
     if (service_ids) {
       const ids = String(service_ids).split(',').map(id => id.trim()).filter(id => id !== '');
       if (ids.length > 0) {
-        const serviceResult = await query(
-          'SELECT COALESCE(SUM(duration), 0) AS total_duration FROM services WHERE id = ANY($1)',
-          [ids]
-        );
-        const duration = parseInt(serviceResult.rows[0]?.total_duration || 0, 10);
+        // A service with options takes the time of the option chosen for it
+        await ensureServiceOptionsSchema();
+        const duration = await servicesTimeNeeded({ query }, ids, service_options);
         if (duration > 0) serviceDuration = duration;
       }
     }
@@ -102,9 +101,10 @@ router.get('/available-slots', async (req, res) => {
          COALESCE(svc.total_duration, 0) AS duration
        FROM bookings b
        LEFT JOIN LATERAL (
-         SELECT SUM(s.duration * COALESCE(bs.quantity, 1)) AS total_duration
+         SELECT SUM(${BOOKING_SERVICE_DURATION} * COALESCE(bs.quantity, 1)) AS total_duration
          FROM booking_services bs
          JOIN services s ON s.id = bs.service_id
+         ${BOOKING_OPTION_JOIN}
          WHERE bs.booking_id = b.id
        ) svc ON TRUE
        WHERE b.worker_id = ANY($1)
@@ -255,10 +255,11 @@ router.get('/queue', authenticate, async (req, res) => {
       LEFT JOIN users u ON b.worker_id = u.id
       LEFT JOIN LATERAL (
         SELECT
-          array_agg(s.name ORDER BY s.name) AS service_names,
-          SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+          SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
         FROM booking_services bs
         LEFT JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON TRUE
       LEFT JOIN booking_workers bw ON bw.booking_id = b.id AND bw.status = 'active'
@@ -307,10 +308,11 @@ router.get('/', authenticate, async (req, res) => {
       LEFT JOIN users u ON b.worker_id = u.id
       LEFT JOIN LATERAL (
         SELECT
-          array_agg(s.name ORDER BY s.name) AS service_names,
-          SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+          SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
         FROM booking_services bs
         LEFT JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON TRUE
       LEFT JOIN booking_workers bw ON bw.booking_id = b.id AND bw.status = 'active'
@@ -514,10 +516,11 @@ router.get('/number/:bookingNumber', authenticate, async (req, res) => {
       LEFT JOIN users u ON b.worker_id = u.id
       LEFT JOIN LATERAL (
         SELECT
-          array_agg(s.name ORDER BY s.name) AS service_names,
-          SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+          SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
         FROM booking_services bs
         LEFT JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON TRUE
       LEFT JOIN booking_workers bw ON bw.booking_id = b.id AND bw.status = 'active'
@@ -568,10 +571,11 @@ router.get('/:id', authenticate, async (req, res) => {
       LEFT JOIN users u ON b.worker_id = u.id
       LEFT JOIN LATERAL (
         SELECT
-          array_agg(s.name ORDER BY s.name) AS service_names,
-          SUM(s.price * COALESCE(bs.quantity, 1)) AS service_price
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+          SUM(${BOOKING_SERVICE_PRICE} * COALESCE(bs.quantity, 1)) AS service_price
         FROM booking_services bs
         LEFT JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON TRUE
       LEFT JOIN booking_workers bw ON bw.booking_id = b.id AND bw.status = 'active'
@@ -596,7 +600,7 @@ router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
   const client = await getClient();
   try {
     const { id } = req.params;
-    const { customer_name, customer_email, customer_phone, scheduled_time, service_ids, notes, misc_charges } = req.body;
+    const { customer_name, customer_email, customer_phone, scheduled_time, service_ids, service_options, notes, misc_charges } = req.body;
     const userId = req.user.id;
     const userRole = req.user.role;
 
@@ -610,20 +614,19 @@ router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
     }
     const booking = currentBookingRes.rows[0];
 
-    // Recalculate duration and price from services
+    // Recalculate duration and price from services, at the option chosen for each.
+    // Retired services and options are allowed here, so an older booking can
+    // still be edited; nothing new can be booked with them.
     let totalDuration = 60;
     let totalPrice = 0;
     let services = [];
 
     if (service_ids && Array.isArray(service_ids) && service_ids.length > 0) {
-      const servicesResult = await client.query(
-        'SELECT id, name, price, duration, max_duration FROM services WHERE id = ANY($1)',
-        [service_ids]
-      );
-      
-      services = servicesResult.rows;
-      totalPrice = services.reduce((sum, s) => sum + parseFloat(s.price), 0);
-      totalDuration = services.reduce((sum, s) => sum + (s.max_duration ? parseInt(s.max_duration) : parseInt(s.duration || 0)), 0);
+      await ensureServiceOptionsSchema();
+      const resolved = await resolveBookingLines(client, service_ids, service_options, { activeOnly: false });
+      services = resolved.lines;
+      totalPrice = resolved.totalPrice;
+      totalDuration = resolved.totalDuration;
     }
 
     // Handle miscellaneous charges
@@ -691,8 +694,9 @@ router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
       await client.query('DELETE FROM booking_services WHERE booking_id = $1', [id]);
       for (const service of services) {
         await client.query(
-          'INSERT INTO booking_services (booking_id, service_id, unit_price, total_price) VALUES ($1, $2, $3, $4)',
-          [id, service.id, service.price, service.price]
+          `INSERT INTO booking_services (booking_id, service_id, unit_price, total_price, service_option_id, service_option_name)
+           VALUES ($1, $2, $3, $4, $5, $6)`,
+          [id, service.serviceId, service.price, service.price, service.optionId, service.optionName]
         );
       }
     }
@@ -703,10 +707,11 @@ router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
     const result = await query(
       `SELECT b.*, 
         (SELECT json_agg(json_build_object('name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
-        array_agg(s.name ORDER BY s.name) as service_names
+        array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) as service_names
        FROM bookings b
        LEFT JOIN booking_services bs ON bs.booking_id = b.id
        LEFT JOIN services s ON bs.service_id = s.id
+       ${BOOKING_OPTION_JOIN}
        WHERE b.id = $1
        GROUP BY b.id`,
       [id]
@@ -764,11 +769,9 @@ router.patch('/:id', authenticate, async (req, res) => {
     let estimatedDuration = req.body.estimated_duration;
     if (!estimatedDuration && req.body.services && req.body.services.length > 0) {
       const serviceIds = req.body.services.map(s => s.id || s);
-      const durationResult = await query(
-        'SELECT SUM(duration) as total_duration FROM services WHERE id = ANY($1)',
-        [serviceIds]
-      );
-      estimatedDuration = parseInt(durationResult.rows[0].total_duration) || 60;
+      // A service with options takes the time of the option chosen for it
+      await ensureServiceOptionsSchema();
+      estimatedDuration = await servicesTimeNeeded({ query }, serviceIds, req.body.service_options) || 60;
     } else if (!estimatedDuration) {
       estimatedDuration = 60; // Default fallback
     }
@@ -853,9 +856,10 @@ router.patch('/:id', authenticate, async (req, res) => {
        FROM updated
        LEFT JOIN LATERAL (
          SELECT
-           array_agg(s.name ORDER BY s.name) AS service_names
+           array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names
          FROM booking_services bs
          JOIN services s ON bs.service_id = s.id
+         ${BOOKING_OPTION_JOIN}
          WHERE bs.booking_id = updated.id
        ) svc ON TRUE`,
       [status, id]
@@ -1226,10 +1230,11 @@ router.post('/:id/approve', authenticate, authorize(['admin', 'manager']), async
     const currentBooking = await query(
       `SELECT b.id, b.status, b.customer_email, b.customer_name, b.customer_phone, 
               b.booking_number, b.scheduled_time, b.customer_type, b.worker_id,
-              array_agg(s.name ORDER BY s.name) as service_names
+              array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) as service_names
        FROM bookings b
        LEFT JOIN booking_services bs ON bs.booking_id = b.id
        LEFT JOIN services s ON bs.service_id = s.id
+       ${BOOKING_OPTION_JOIN}
        WHERE b.id = $1
        GROUP BY b.id`,
       [id]
@@ -1339,9 +1344,10 @@ router.post('/:id/check-wait-time', authenticate, async (req, res) => {
       FROM bookings b
       LEFT JOIN LATERAL (
         SELECT
-          array_agg(s.name ORDER BY s.name) AS service_names
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names
         FROM booking_services bs
         JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON TRUE
       WHERE b.id = $1 AND b.customer_type = 'pre_booked' AND b.status = 'scheduled'
@@ -1458,10 +1464,11 @@ router.patch('/:id/assign-worker', authenticate, authorize(['admin', 'manager'])
        FROM updated
        LEFT JOIN LATERAL (
          SELECT
-           array_agg(s.name ORDER BY s.name) AS service_names,
+           array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
            SUM(bs.total_price) AS service_price
          FROM booking_services bs
          JOIN services s ON s.id = bs.service_id
+         ${BOOKING_OPTION_JOIN}
          WHERE bs.booking_id = updated.id
        ) svc ON TRUE`,
       [worker_id, id]
@@ -1559,14 +1566,18 @@ router.get('/:id/workers', authenticate, async (req, res) => {
   }
 });
 
-// Get services for a booking (service IDs and names)
+// Get services for a booking (service IDs and names, with the option chosen for each)
 router.get('/:id/services', authenticate, async (req, res) => {
   try {
     const { id } = req.params;
+    await ensureServiceOptionsSchema();
     const result = await query(
-      `SELECT s.id, s.name
+      `SELECT s.id, s.name,
+              bs.service_option_id AS option_id,
+              bs.service_option_name AS option_name
        FROM booking_services bs
        JOIN services s ON bs.service_id = s.id
+       ${BOOKING_OPTION_JOIN}
        WHERE bs.booking_id = $1
        ORDER BY s.name`,
       [id]
@@ -1598,10 +1609,11 @@ router.patch('/:id/payment-status', authenticate, authorize(['admin', 'manager']
     // Get current booking details
     const currentBooking = await query(
       `SELECT b.customer_email, b.customer_name, b.booking_number, b.total_amount, b.payment_status,
-              array_agg(s.name) as service_names
+              array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) as service_names
        FROM bookings b
        LEFT JOIN booking_services bs ON b.id = bs.booking_id
        LEFT JOIN services s ON bs.service_id = s.id
+       ${BOOKING_OPTION_JOIN}
        WHERE b.id = $1
        GROUP BY b.id, b.customer_email, b.customer_name, b.booking_number, b.total_amount, b.payment_status`,
       [id]
@@ -1631,9 +1643,10 @@ router.patch('/:id/payment-status', authenticate, authorize(['admin', 'manager']
        FROM updated
        LEFT JOIN LATERAL (
          SELECT
-           array_agg(s.name ORDER BY s.name) AS service_names
+           array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names
          FROM booking_services bs
          JOIN services s ON bs.service_id = s.id
+         ${BOOKING_OPTION_JOIN}
          WHERE bs.booking_id = updated.id
        ) svc ON TRUE`,
       [payment_status, payment_method, payment_reference, id]
@@ -1672,7 +1685,7 @@ router.get('/customer-history/:email', authenticate, async (req, res) => {
     // Get booking history
     const bookingsResult = await query(
       `SELECT b.*, 
-              (SELECT string_agg(s.name, ', ') FROM booking_services bs2 JOIN services s ON bs2.service_id = s.id WHERE bs2.booking_id = b.id) as service_names
+              (SELECT string_agg(${BOOKING_SERVICE_LABEL}, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id ${BOOKING_OPTION_JOIN} WHERE bs.booking_id = b.id) as service_names
        FROM bookings b
        WHERE b.customer_email = $1
        ORDER BY b.scheduled_time DESC
@@ -1683,7 +1696,7 @@ router.get('/customer-history/:email', authenticate, async (req, res) => {
     // Get POS transaction history
     const transactionsResult = await query(
       `SELECT pt.*, 
-              (SELECT json_agg(json_build_object('name', COALESCE(pti.product_name, pti.service_name), 'quantity', pti.quantity, 'total_price', pti.total_price))
+              (SELECT json_agg(json_build_object('name', COALESCE(pti.product_name, pti.service_name || COALESCE(' – ' || pti.service_option_name, '')), 'quantity', pti.quantity, 'total_price', pti.total_price))
                FROM pos_transaction_items pti WHERE pti.transaction_id = pt.id) as items
        FROM pos_transactions pt
        WHERE pt.customer_email = $1

@@ -10,7 +10,17 @@ import { useAuth } from '../contexts/AuthContext';
 import ImageManagerModal from '../components/ImageManagerModal';
 import StyleCard from '../components/public-booking/StyleCard';
 import StyleQuickLook from '../components/public-booking/StyleQuickLook';
+import OptionPicker from '../components/public-booking/OptionPicker';
 import { buildMediaList, autoplayIsPossible } from '../components/public-booking/media';
+import {
+  activeOptions,
+  hasOptions,
+  lineLabel,
+  resolveChoice,
+  formatMinutes,
+  formatDurationLabel,
+  formatPrice as formatNaira
+} from '../utils/serviceOptions';
 import '../components/public-booking/theme.css';
 import { toast } from 'react-hot-toast';
 import {
@@ -100,31 +110,6 @@ const parseSlot = (slot) => {
   return { time: null, label: null, isValid: false };
 };
 
-const formatNaira = (amount) => {
-  const num = Number(amount);
-  if (isNaN(num)) return '₦0';
-  return `₦${num.toLocaleString('en-NG')}`;
-};
-
-// "45 min", "1½ hrs", "5 hrs 30 min": people think in hours when it comes to braids
-const formatMinutes = (minutes) => {
-  const m = parseInt(minutes, 10);
-  if (!m) return '';
-  const h = Math.floor(m / 60);
-  const r = m % 60;
-  if (!h) return `${r} min`;
-  if (r === 0) return `${h} hr${h > 1 ? 's' : ''}`;
-  if (r === 30) return `${h}½ hrs`;
-  return `${h} hr${h > 1 ? 's' : ''} ${r} min`;
-};
-
-const formatDurationLabel = (duration, maxDuration) => {
-  const d = parseInt(duration, 10) || 60;
-  const maxD = parseInt(maxDuration, 10);
-  if (maxD && maxD > d) return `${formatMinutes(d)}–${formatMinutes(maxD)}`;
-  return formatMinutes(d);
-};
-
 const startOfDay = (d) => {
   const copy = new Date(d);
   copy.setHours(0, 0, 0, 0);
@@ -155,7 +140,7 @@ const formatShortDate = (date, withYear = false) =>
   });
 
 // Look ahead for the first day with open times, so a full day is never a dead end
-const findNextAvailableDate = async (afterDate, serviceIds, isCancelled) => {
+const findNextAvailableDate = async (afterDate, serviceIds, isCancelled, optionsParam = null) => {
   for (let i = 1; i <= 7; i += 1) {
     const candidate = addDays(afterDate, i);
     if (isTuesday(candidate)) continue;
@@ -163,6 +148,8 @@ const findNextAvailableDate = async (afterDate, serviceIds, isCancelled) => {
 
     const params = new URLSearchParams({ date: candidate.toLocaleDateString('en-CA') });
     if (serviceIds.length > 0) params.set('service_ids', serviceIds.join(','));
+    // The options chosen decide how long each style takes
+    if (optionsParam) params.set('service_options', optionsParam);
     try {
       const response = await axios.get(`${endpoints.availableSlots}?${params.toString()}`, { timeout: 15000 });
       const slots = Array.isArray(response.data)
@@ -187,6 +174,10 @@ const PublicBooking = () => {
   const [services, setServices] = useState([]);
   const [servicesLoading, setServicesLoading] = useState(true);
   const [selectedServiceIds, setSelectedServiceIds] = useState([]);
+  // The option chosen for each selected style that has options: { serviceId: optionId }
+  const [optionPicks, setOptionPicks] = useState({});
+  // The style whose options are open for choosing
+  const [pickerService, setPickerService] = useState(null);
   const [consultationOnly, setConsultationOnly] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('All');
@@ -304,12 +295,19 @@ const PublicBooking = () => {
 
   // Ready-to-print labels for the cards
   const displayServices = useMemo(
-    () => filteredServices.map((s) => ({
-      ...s,
-      publicCategory: mapToPublicCategory(s),
-      priceLabel: formatNaira(s.price),
-      durationLabel: formatDurationLabel(s.duration, s.max_duration)
-    })),
+    () => filteredServices.map((s) => {
+      // A style with options reads "5 options · 3–7 hrs" and "from ₦30,000"
+      const optionCount = activeOptions(s).length;
+      const durationLabel = formatDurationLabel(s.duration, s.max_duration);
+      return {
+        ...s,
+        publicCategory: mapToPublicCategory(s),
+        priceLabel: hasOptions(s) ? `from ${formatNaira(s.price)}` : formatNaira(s.price),
+        durationLabel: optionCount > 0
+          ? `${optionCount} option${optionCount === 1 ? '' : 's'} · ${durationLabel}`
+          : durationLabel
+      };
+    }),
     [filteredServices]
   );
 
@@ -326,17 +324,43 @@ const PublicBooking = () => {
     return services.filter((s) => selectedServiceIds.includes(s.id));
   }, [services, selectedServiceIds]);
 
+  // An option only belongs to a style that is still selected
+  useEffect(() => {
+    setOptionPicks((prev) => {
+      if (Object.keys(prev).every((serviceId) => selectedServiceIds.includes(serviceId))) return prev;
+      return Object.fromEntries(Object.entries(prev).filter(([serviceId]) => selectedServiceIds.includes(serviceId)));
+    });
+  }, [selectedServiceIds]);
+
+  // Each selected style at its price and time: those of the chosen option, or
+  // of the style itself when it has none. A style with options waits for its
+  // option to be picked, and so has no price and time yet.
+  const selectedLines = useMemo(
+    () => selectedServices.map((service) => ({ service, choice: resolveChoice(service, optionPicks[service.id]) })),
+    [selectedServices, optionPicks]
+  );
+  const lineWaitingForChoice = selectedLines.find((line) => !line.choice) || null;
+
+  // What the schedule needs to know about the chosen options, as one query value
+  const optionsParam = useMemo(() => {
+    const picks = {};
+    selectedLines.forEach(({ service, choice }) => {
+      if (choice?.optionId) picks[service.id] = choice.optionId;
+    });
+    return Object.keys(picks).length > 0 ? JSON.stringify(picks) : null;
+  }, [selectedLines]);
+
   const totalAmount = useMemo(() => {
-    return selectedServices.reduce((sum, s) => sum + (parseFloat(s.price) || 0), 0);
-  }, [selectedServices]);
+    return selectedLines.reduce((sum, { choice }) => sum + (choice ? choice.price : 0), 0);
+  }, [selectedLines]);
 
   const totalDuration = useMemo(() => {
     if (selectedServices.length === 0) return 60;
-    return selectedServices.reduce(
-      (sum, s) => sum + (parseInt(s.max_duration || s.duration, 10) || 60),
+    return selectedLines.reduce(
+      (sum, { choice }) => sum + (choice ? (parseInt(choice.maxDuration, 10) || 60) : 0),
       0
     );
-  }, [selectedServices]);
+  }, [selectedLines, selectedServices.length]);
 
   // Fetch available slots when date or selected services change
   useEffect(() => {
@@ -363,6 +387,10 @@ const PublicBooking = () => {
         const params = new URLSearchParams({ date: dateStr });
         if (selectedServiceIds.length > 0) {
           params.set('service_ids', selectedServiceIds.join(','));
+        }
+        // The options chosen decide how long the visit takes
+        if (optionsParam) {
+          params.set('service_options', optionsParam);
         }
         const url = `${endpoints.availableSlots}?${params.toString()}`;
 
@@ -393,7 +421,7 @@ const PublicBooking = () => {
         slotsControllerRef.current.abort();
       }
     };
-  }, [formData.booking_date, selectedServiceIds]);
+  }, [formData.booking_date, selectedServiceIds, optionsParam]);
 
   // When the chosen day has nothing left, look for the next open day to offer
   useEffect(() => {
@@ -405,7 +433,7 @@ const PublicBooking = () => {
     const isCancelled = () => probeTokenRef.current !== token;
 
     setNextAvailable({ loading: true, date: null, count: 0 });
-    findNextAvailableDate(formData.booking_date, selectedServiceIds, isCancelled)
+    findNextAvailableDate(formData.booking_date, selectedServiceIds, isCancelled, optionsParam)
       .then((found) => {
         if (!isCancelled()) setNextAvailable({ loading: false, ...found });
       })
@@ -417,7 +445,7 @@ const PublicBooking = () => {
       // Invalidate any probe still in flight when the day or the selection changes
       probeTokenRef.current += 1;
     };
-  }, [slotsLoading, slotsError, availableSlots, formData.booking_date, selectedServiceIds]);
+  }, [slotsLoading, slotsError, availableSlots, formData.booking_date, selectedServiceIds, optionsParam]);
 
   // First visit only: land on the next open day instead of a dead end
   useEffect(() => {
@@ -447,6 +475,28 @@ const PublicBooking = () => {
         ? prev.filter((id) => id !== serviceId)
         : [...prev, serviceId]
     );
+  };
+
+  // Tapping a style selects it. A style with options is chosen by picking one
+  // of its options instead, since each has its own price and time.
+  const handleStyleTap = (service) => {
+    if (hasOptions(service)) {
+      setPickerService(service);
+      return;
+    }
+    toggleServiceSelection(service.id);
+  };
+
+  const chooseOption = (service, option) => {
+    setConsultationOnly(false);
+    setCatalogHint(false);
+    setOptionPicks((prev) => ({ ...prev, [service.id]: option.id }));
+    setSelectedServiceIds((prev) => (prev.includes(service.id) ? prev : [...prev, service.id]));
+    setPickerService(null);
+  };
+
+  const removeService = (serviceId) => {
+    setSelectedServiceIds((prev) => prev.filter((id) => id !== serviceId));
   };
 
   const handleSelectConsultationOnly = () => {
@@ -634,7 +684,12 @@ const PublicBooking = () => {
         voucher_code: voucherInfo?.code || formData.voucher_code.trim() || undefined,
         payment_status: 'pending',
         customer_type: 'pre_booked',
-        service_ids: selectedServiceIds
+        service_ids: selectedServiceIds,
+        // The option chosen for each style that has options
+        service_options: selectedLines.reduce((picks, { service, choice }) => {
+          if (choice?.optionId) picks[service.id] = choice.optionId;
+          return picks;
+        }, {})
       };
 
       const response = await axios.post(endpoints.createBooking, bookingData);
@@ -642,8 +697,10 @@ const PublicBooking = () => {
       const serverBookingData = response.data.data || response.data;
 
       const bookedServiceNames =
-        selectedServices.length > 0
-          ? selectedServices.map((s) => s.name).join(', ')
+        selectedLines.length > 0
+          ? selectedLines
+              .map(({ service, choice }) => lineLabel(service.name, choice?.optionName))
+              .join(', ')
           : 'In-Studio Consultation';
 
       navigate('/booking-confirmation', {
@@ -690,17 +747,29 @@ const PublicBooking = () => {
 
   // ── Flow: what the main button does next ────────────────────────────────
   const hasStyle = consultationOnly || selectedServices.length > 0;
+  // A style with options is not fully chosen until its option is picked
+  const hasChoices = !lineWaitingForChoice;
   const hasTime = Boolean(formData.booking_time);
   const hasDetails = Boolean(formData.customer_name.trim() && formData.customer_phone.trim());
-  const missing = !hasStyle ? 'style' : !hasTime ? 'time' : !hasDetails ? 'details' : null;
+  const missing = !hasStyle
+    ? 'style'
+    : !hasChoices
+      ? 'option'
+      : !hasTime
+        ? 'time'
+        : !hasDetails
+          ? 'details'
+          : null;
   const ctaLabel =
     missing === 'style'
       ? 'Choose a style'
-      : missing === 'time'
-        ? 'Pick a time'
-        : missing === 'details'
-          ? 'Add your details'
-          : 'Confirm booking';
+      : missing === 'option'
+        ? 'Choose an option'
+        : missing === 'time'
+          ? 'Pick a time'
+          : missing === 'details'
+            ? 'Add your details'
+            : 'Confirm booking';
 
   // The one button: it always knows the next step and takes you there
   const handleCta = () => {
@@ -713,6 +782,10 @@ const PublicBooking = () => {
       setCatalogHint(true);
       if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
       hintTimerRef.current = setTimeout(() => setCatalogHint(false), 2500);
+      return;
+    }
+    if (missing === 'option') {
+      setPickerService(lineWaitingForChoice.service);
       return;
     }
     if (missing === 'time') {
@@ -744,7 +817,7 @@ const PublicBooking = () => {
       selected={selectedServiceIds.includes(service.id)}
       dimmed={manageMode && service.show_on_public === false}
       autoplay={autoplay}
-      onSelect={() => toggleServiceSelection(service.id)}
+      onSelect={() => handleStyleTap(service)}
       onPreview={() => setQuickLook(service)}
       adminControls={
         canManageCatalog && manageMode ? (
@@ -1253,6 +1326,8 @@ const PublicBooking = () => {
                   <ul className="space-y-2 max-h-52 overflow-y-auto pr-1">
                     {selectedServices.map((svc) => {
                       const thumb = buildMediaList(svc)[0];
+                      // The option chosen, with its price and time; null while none is chosen yet
+                      const choice = resolveChoice(svc, optionPicks[svc.id]);
                       return (
                         <li
                           key={svc.id}
@@ -1270,19 +1345,36 @@ const PublicBooking = () => {
                             </div>
                             <div className="min-w-0">
                               <p className="text-xs font-semibold text-vb-ink truncate">{svc.name}</p>
+                              {hasOptions(svc) && (
+                                <p className="text-[11px] text-vb-ink truncate">{choice ? choice.optionName : 'Choose an option'}</p>
+                              )}
                               <p className="text-[11px] text-vb-soft tabular-nums">
-                                {formatDurationLabel(svc.duration, svc.max_duration)} · {formatNaira(svc.price)}
+                                {choice
+                                  ? `${formatDurationLabel(choice.duration, choice.maxDuration)} · ${formatNaira(choice.price)}`
+                                  : `${activeOptions(svc).length} options · from ${formatNaira(svc.price)}`}
                               </p>
                             </div>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() => toggleServiceSelection(svc.id)}
-                            className="p-1.5 text-vb-mute hover:text-vb-error transition-colors"
-                            aria-label={`Remove ${svc.name}`}
-                          >
-                            <X className="w-4 h-4" />
-                          </button>
+                          <div className="flex items-center gap-1 flex-shrink-0">
+                            {hasOptions(svc) && (
+                              <button
+                                type="button"
+                                onClick={() => setPickerService(svc)}
+                                className="text-xs font-medium text-vb-ink hover:underline"
+                                aria-label={`Change option for ${svc.name}`}
+                              >
+                                {choice ? 'Change' : 'Choose'}
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => removeService(svc.id)}
+                              className="p-1.5 text-vb-mute hover:text-vb-error transition-colors"
+                              aria-label={`Remove ${svc.name}`}
+                            >
+                              <X className="w-4 h-4" />
+                            </button>
+                          </div>
                         </li>
                       );
                     })}
@@ -1683,8 +1775,23 @@ const PublicBooking = () => {
           }}
           media={buildMediaList(quickLook)}
           selected={selectedServiceIds.includes(quickLook.id)}
+          selectLabel={hasOptions(quickLook) ? 'Choose an option' : 'Select this style'}
           onClose={() => setQuickLook(null)}
-          onSelect={() => toggleServiceSelection(quickLook.id)}
+          onSelect={() => {
+            // Picking an option happens in its own list, over the catalog
+            setQuickLook(null);
+            handleStyleTap(quickLook);
+          }}
+        />
+      )}
+
+      {/* The options of a style, one tap to pick one */}
+      {pickerService && (
+        <OptionPicker
+          service={pickerService}
+          selectedOptionId={optionPicks[pickerService.id]}
+          onPick={(option) => chooseOption(pickerService, option)}
+          onClose={() => setPickerService(null)}
         />
       )}
 

@@ -1,5 +1,6 @@
 import PDFDocument from 'pdfkit';
 import { query } from '../config/db.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 import fs from 'fs';
 import path from 'path';
 
@@ -95,13 +96,14 @@ export const generateWeeklyReport = async (startDate, endDate) => {
       
       // Calculate duration from bookings where status is completed
       const serviceQuery = `
-        SELECT s.name as service_name, COUNT(b.id) as count, SUM(b.duration) as total_duration
+        SELECT ${BOOKING_SERVICE_LABEL} as service_name, COUNT(b.id) as count, SUM(b.duration) as total_duration
         FROM bookings b
         JOIN booking_services bs ON b.id = bs.booking_id
         JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE b.scheduled_time >= $1 AND b.scheduled_time <= $2
         AND b.status = 'completed'
-        GROUP BY s.name
+        GROUP BY ${BOOKING_SERVICE_LABEL}
       `;
       const serviceResult = await query(serviceQuery, [startDate, endDate]);
 

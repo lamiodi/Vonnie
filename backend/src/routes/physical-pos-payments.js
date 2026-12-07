@@ -2,6 +2,7 @@ import express from 'express';
 import { query } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -15,7 +16,7 @@ router.post('/initiate-physical-pos/:bookingId', authenticate, authorize(['admin
     // NOTE: bookings has no service_id column; services live in booking_services
     const bookingResult = await query(`
       SELECT b.*,
-        (SELECT string_agg(s.name, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id WHERE bs.booking_id = b.id) as service_name,
+        (SELECT string_agg(${BOOKING_SERVICE_LABEL}, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id ${BOOKING_OPTION_JOIN} WHERE bs.booking_id = b.id) as service_name,
         (SELECT SUM(bs.total_price) FROM booking_services bs WHERE bs.booking_id = b.id) as service_price
       FROM bookings b
       WHERE b.id = $1
@@ -80,7 +81,7 @@ router.post('/confirm-physical-pos/:bookingId', authenticate, authorize(['admin'
     // Get booking details
     const bookingResult = await query(`
       SELECT b.*,
-        (SELECT string_agg(s.name, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id WHERE bs.booking_id = b.id) as service_name,
+        (SELECT string_agg(${BOOKING_SERVICE_LABEL}, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id ${BOOKING_OPTION_JOIN} WHERE bs.booking_id = b.id) as service_name,
         (SELECT SUM(bs.total_price) FROM booking_services bs WHERE bs.booking_id = b.id) as service_price
       FROM bookings b
       WHERE b.id = $1 AND b.payment_status = 'pending'

@@ -33,6 +33,7 @@ import path, { dirname, resolve, normalize } from 'path';
 import { fileURLToPath } from 'url';
 import { scheduleWeeklyReport } from './cron/weeklyReport.js';
 import { scheduleDailyAttendanceReport } from './cron/dailyAttendanceReport.js';
+import { ensureServiceOptionsSchema } from './utils/serviceOptions.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -220,6 +221,12 @@ if (isMainModule()) {
     
     scheduleWeeklyReport();
     scheduleDailyAttendanceReport();
+
+    // Adds the service-options table and columns if they are not there yet, so
+    // that every screen and report can read a booking's "Style – Option" line
+    ensureServiceOptionsSchema().catch((error) => {
+      console.warn('Notice ensuring the service options schema:', error.message);
+    });
   });
 } else {
   console.log('Server not started - module check failed');

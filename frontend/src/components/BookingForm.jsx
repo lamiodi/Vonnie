@@ -5,6 +5,7 @@ import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { validatePhoneFormat } from '../utils/phone';
+import { activeOptions, hasOptions, resolveChoice, formatPrice, timeRangeLabel } from '../utils/serviceOptions';
 
 const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = false, bookings = [], services: propServices, workers: propWorkers }) => {
   const {
@@ -28,6 +29,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
 
   const [formData, setFormData] = useState({
     service_ids: [],
+    // The option chosen for each selected style that has options: { serviceId: optionId }
+    service_options: {},
     workers: [], // Add workers array for multi-worker support
     worker_id: '',
     booking_date: new Date(),
@@ -71,6 +74,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
 
       setFormData({
         service_ids: booking.service_ids || (booking.service_id ? [booking.service_id] : []),
+        service_options: {},
         workers: booking.workers || (booking.worker_id ? [{ worker_id: booking.worker_id }] : []),
         worker_id: booking.worker_id || (booking.workers?.[0]?.worker_id || ''),
         booking_date: scheduledDate,
@@ -93,7 +97,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
     if (formData.booking_date) {
       fetchAvailableSlots();
     }
-  }, [formData.workers, formData.booking_date, formData.service_ids]);
+  }, [formData.workers, formData.booking_date, formData.service_ids, formData.service_options]);
   useEffect(() => {
     let result = services;
 
@@ -151,7 +155,12 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
     try {
       const dateStr = formData.booking_date.toLocaleDateString('en-CA');
       const workerIds = Array.isArray(formData.workers) ? formData.workers.map(w => w.worker_id).join(',') : '';
-      const url = `${availableSlotsEndpoint}?worker_id=${workerIds}&date=${dateStr}&service_ids=${formData.service_ids.join(',')}`;
+      // The options chosen decide how long each style takes
+      const picks = Object.entries(formData.service_options || {}).filter(([serviceId]) => formData.service_ids.includes(serviceId));
+      const optionsQuery = picks.length > 0
+        ? `&service_options=${encodeURIComponent(JSON.stringify(Object.fromEntries(picks)))}`
+        : '';
+      const url = `${availableSlotsEndpoint}?worker_id=${workerIds}&date=${dateStr}&service_ids=${formData.service_ids.join(',')}${optionsQuery}`;
       const data = await apiGet(url);
       const slotsData = Array.isArray(data) ? data : [];
       setAvailableSlots(slotsData);
@@ -256,9 +265,13 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       const isSelected = currentServices.includes(serviceId);
 
       if (isSelected) {
+        // The option chosen goes with the style
+        const serviceOptions = { ...(prev.service_options || {}) };
+        delete serviceOptions[serviceId];
         return {
           ...prev,
-          service_ids: currentServices.filter(id => id !== serviceId)
+          service_ids: currentServices.filter(id => id !== serviceId),
+          service_options: serviceOptions
         };
       } else {
         return {
@@ -267,6 +280,13 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         };
       }
     });
+  };
+  // A style with options is booked at one of its options
+  const handleOptionChoice = (serviceId, optionId) => {
+    setFormData(prev => ({
+      ...prev,
+      service_options: { ...(prev.service_options || {}), [serviceId]: optionId }
+    }));
   };
   const handleWorkerSelection = (workerId) => {
     setFormData(prev => {
@@ -300,6 +320,15 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       const error = validateField(key, formData[key]);
       if (error) {
         newErrors[key] = error;
+      }
+    });
+
+    // Every selected style that has options needs the option chosen
+    const picks = formData.service_options || {};
+    (formData.service_ids || []).forEach((serviceId) => {
+      const service = services.find(s => s.id === serviceId);
+      if (service && hasOptions(service) && !resolveChoice(service, picks[serviceId])) {
+        newErrors.service_options = `"${service.name}" comes in options. Choose one for it.`;
       }
     });
 
@@ -355,6 +384,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         payload = {
           ...formData,
           service_ids: formData.service_ids, // Send array of service IDs
+          // The server checks the booking against its list of services
+          services: formData.service_ids,
           service_id: formData.service_ids[0], // Keep for backward compatibility
           scheduled_time: `${dateStr}T${timeStr}+01:00`,
           booking_date: dateStr,
@@ -369,6 +400,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         const bookingData = {
           ...formData,
           service_ids: formData.service_ids, // Send array of service IDs
+          // The server checks the booking against its list of services
+          services: formData.service_ids,
           service_id: formData.service_ids[0], // Keep for backward compatibility
           booking_date: dateStr
         };
@@ -428,6 +461,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       if (!isEditing) {
         setFormData({
           service_ids: [],
+          service_options: {},
           workers: [],
           worker_id: '',
           booking_date: new Date(),
@@ -666,18 +700,21 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                     No services found
                   </div>
                 ) : (
-                  filteredServices.map(service => (
+                  filteredServices.map(service => {
+                    const isSelected = formData.service_ids.includes(service.id);
+                    const optionCount = activeOptions(service).length;
+                    return (
                     <div
                       key={service.id}
                       onClick={() => handleServiceSelection(service.id)}
-                      className={`cursor-pointer p-4 border rounded-xl transition-all shadow-sm group hover:shadow-md ${formData.service_ids.includes(service.id)
+                      className={`cursor-pointer p-4 border rounded-xl transition-all shadow-sm group hover:shadow-md ${isSelected
                         ? 'border-[#1f1f1f] bg-gray-100 ring-1 ring-[#1f1f1f]'
                         : 'border-white bg-white hover:border-gray-300'
                         }`}
                     >
                       <div className="flex justify-between items-center">
                         <div className="flex-1">
-                          <h4 className={`font-bold text-sm ${formData.service_ids.includes(service.id) ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>{service.name}</h4>
+                          <h4 className={`font-bold text-sm ${isSelected ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>{service.name}</h4>
                           <div className="mt-1 text-[10px] text-gray-500 flex items-center gap-2">
                             <span className="flex items-center gap-1 bg-gray-100 px-1.5 py-0.5 rounded">
                               <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -688,19 +725,48 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                             <span className="bg-gray-200 text-gray-800 px-1.5 py-0.5 rounded uppercase font-bold tracking-tighter">
                               {service.category || 'Service'}
                             </span>
+                            {optionCount > 0 && (
+                              <span className="bg-gray-100 px-1.5 py-0.5 rounded">
+                                {optionCount} option{optionCount === 1 ? '' : 's'}
+                              </span>
+                            )}
                           </div>
                         </div>
                         <div className="text-right">
-                          <span className={`text-sm font-black ${formData.service_ids.includes(service.id) ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>
-                            ₦{parseFloat(service.price).toLocaleString()}
+                          <span className={`text-sm font-black ${isSelected ? 'text-[#1f1f1f]' : 'text-gray-900'}`}>
+                            {optionCount > 0 ? 'from ' : ''}₦{parseFloat(service.price).toLocaleString()}
                           </span>
                         </div>
                       </div>
+
+                      {/* A style with options is booked at one of them */}
+                      {isSelected && optionCount > 0 && (
+                        <div className="mt-3" onClick={(e) => e.stopPropagation()}>
+                          <label htmlFor={`booking-option-${service.id}`} className="block text-xs font-medium text-gray-700 mb-1">
+                            Option *
+                          </label>
+                          <select
+                            id={`booking-option-${service.id}`}
+                            value={(formData.service_options || {})[service.id] || ''}
+                            onChange={(e) => handleOptionChoice(service.id, e.target.value)}
+                            className="w-full border border-gray-300 rounded-xl shadow-sm py-2 px-3 focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent text-sm bg-white transition-all"
+                          >
+                            <option value="" disabled>Choose an option…</option>
+                            {activeOptions(service).map(option => (
+                              <option key={option.id} value={option.id}>
+                                {`${option.name} — ${formatPrice(option.price)} · ${timeRangeLabel(option.duration, option.max_duration)}`}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                      )}
                     </div>
-                  ))
+                    );
+                  })
                 )}
               </div>
               {errors.service_ids && <p className="text-red-500 text-xs mt-1">{errors.service_ids}</p>}
+              {errors.service_options && <p className="text-red-500 text-xs mt-1">{errors.service_options}</p>}
             </div>
             {/* Worker Selection */}
             <div>

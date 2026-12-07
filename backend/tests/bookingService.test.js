@@ -22,12 +22,18 @@ jest.unstable_mockModule('../src/utils/bookingUtils.js', () => ({
 }));
 
 // Dynamic import after mocking
-const { createBooking } = await import('../src/services/bookingService.js');
+const { createBooking, restoreStockForBooking } = await import('../src/services/bookingService.js');
+const { ensureVoucherSchema } = await import('../src/utils/voucherSchema.js');
+const { ensureServiceOptionsSchema } = await import('../src/utils/serviceOptions.js');
+
+const KNOTLESS = '11111111-1111-4111-8111-111111111111';
+const OPT_BIG = '22222222-2222-4222-8222-222222222222';
+const HAIR = '44444444-4444-4444-8444-444444444444';
 
 describe('BookingService', () => {
   let mockClient;
 
-  beforeEach(() => {
+  beforeEach(async () => {
     jest.clearAllMocks();
     
     // Setup mock client for transactions
@@ -36,6 +42,13 @@ describe('BookingService', () => {
       release: jest.fn()
     };
     mockGetClient.mockResolvedValue(mockClient);
+
+    // Each schema check runs its statements once per process. Run them now with
+    // empty answers, so the answers a test sets up all go to the booking's own reads.
+    mockQuery.mockResolvedValue({ rows: [] });
+    await ensureVoucherSchema();
+    await ensureServiceOptionsSchema();
+    mockQuery.mockReset();
   });
 
   describe('createBooking', () => {
@@ -87,10 +100,89 @@ describe('BookingService', () => {
       expect(mockClient.query).toHaveBeenCalledWith('BEGIN');
       expect(mockClient.query).toHaveBeenCalledWith('COMMIT');
       expect(mockClient.release).toHaveBeenCalled();
+
+      // A service without options is recorded without one
+      expect(mockClient.query).toHaveBeenCalledWith(
+        expect.stringContaining('INSERT INTO booking_services'),
+        [1, 1, 1, 1000, 1000, null, null]
+      );
       
       expect(result).toHaveProperty('id', 1);
       expect(result.total_amount).toBe(3000);
+      expect(result.services).toEqual([
+        expect.objectContaining({ id: 1, name: 'Service 1', option_id: null, option_name: null, price: 1000, duration: 60 }),
+        expect.objectContaining({ id: 2, name: 'Service 2', option_id: null, option_name: null, price: 2000, duration: 30 })
+      ]);
       expect(mockSendEmail).toHaveBeenCalled();
+    });
+
+    it('prices and records a style at the option chosen for it', async () => {
+      const option = { id: OPT_BIG, name: 'Short – Big', price: '30000.00', duration: 180, max_duration: 240, product_id: HAIR, product_quantity: 1 };
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ id: KNOTLESS, name: 'Knotless Braids', price: '30000.00', duration: 180, max_duration: 420, options: [option] }]
+      });
+      // No stock is linked to the style itself; the hair is linked to the option
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ id: HAIR, name: 'Attachment (Big Size) - Black', stock_level: 17 }] });
+
+      mockClient.query
+        .mockResolvedValueOnce() // BEGIN
+        .mockResolvedValueOnce({ rows: [{ id: 'booking-1' }] }) // INSERT booking
+        .mockResolvedValueOnce() // INSERT booking service
+        .mockResolvedValueOnce() // UPDATE stock
+        .mockResolvedValueOnce(); // COMMIT
+
+      const result = await createBooking({
+        ...validBookingData,
+        service_ids: [KNOTLESS],
+        service_options: { [KNOTLESS]: OPT_BIG }
+      });
+
+      // The booking takes the option's price and its longest time
+      const insertBooking = mockClient.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO bookings'));
+      expect(insertBooking[1]).toEqual(expect.arrayContaining([240, 30000]));
+
+      expect(mockClient.query).toHaveBeenCalledWith(
+        expect.stringContaining('service_option_id, service_option_name'),
+        ['booking-1', KNOTLESS, 1, 30000, 30000, OPT_BIG, 'Short – Big']
+      );
+      expect(mockClient.query).toHaveBeenCalledWith(
+        'UPDATE products SET stock_level = stock_level - $1 WHERE id = $2',
+        [1, HAIR]
+      );
+      expect(result.services).toEqual([
+        expect.objectContaining({ name: 'Knotless Braids', option_id: OPT_BIG, option_name: 'Short – Big', price: 30000, duration: 180 })
+      ]);
+    });
+
+    it('refuses a style that has options when no option was chosen', async () => {
+      const option = { id: OPT_BIG, name: 'Short – Big', price: '30000.00', duration: 180 };
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ id: KNOTLESS, name: 'Knotless Braids', price: '30000.00', duration: 180, options: [option] }]
+      });
+
+      await expect(createBooking({ ...validBookingData, service_ids: [KNOTLESS] })).rejects.toMatchObject({
+        status: 400,
+        message: 'Please choose an option for Knotless Braids.'
+      });
+      expect(mockGetClient).not.toHaveBeenCalled();
+    });
+
+    it('stops when the option has no stock left', async () => {
+      const option = { id: OPT_BIG, name: 'Short – Big', price: '30000.00', duration: 180, product_id: HAIR, product_quantity: 1 };
+      mockQuery.mockResolvedValueOnce({
+        rows: [{ id: KNOTLESS, name: 'Knotless Braids', price: '30000.00', duration: 180, options: [option] }]
+      });
+      mockQuery.mockResolvedValueOnce({ rows: [] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ id: HAIR, name: 'Attachment (Big Size) - Black', stock_level: 0 }] });
+
+      await expect(
+        createBooking({ ...validBookingData, service_ids: [KNOTLESS], service_options: { [KNOTLESS]: OPT_BIG } })
+      ).rejects.toMatchObject({
+        status: 409,
+        message: 'Insufficient stock for Attachment (Big Size) - Black. Required: 1, Available: 0'
+      });
+      expect(mockGetClient).not.toHaveBeenCalled();
     });
 
     it('should throw error if required fields are missing', async () => {
@@ -132,6 +224,25 @@ describe('BookingService', () => {
 
       expect(mockClient.query).toHaveBeenCalledWith('ROLLBACK');
       expect(mockClient.release).toHaveBeenCalled();
+    });
+  });
+
+  describe('restoreStockForBooking', () => {
+    it('gives back the stock of the services and of the options chosen', async () => {
+      // Stock linked to the booking's services, then stock linked to the options
+      mockQuery.mockResolvedValueOnce({ rows: [{ product_id: 'lash-product', quantity_required: 1 }] });
+      mockQuery.mockResolvedValueOnce({ rows: [{ product_id: HAIR, product_quantity: 2 }] });
+
+      await restoreStockForBooking('booking-1');
+
+      expect(mockQuery).toHaveBeenCalledWith(
+        'UPDATE products SET stock_level = stock_level + $1 WHERE id = $2',
+        [1, 'lash-product']
+      );
+      expect(mockQuery).toHaveBeenCalledWith(
+        'UPDATE products SET stock_level = stock_level + $1 WHERE id = $2',
+        [2, HAIR]
+      );
     });
   });
 });

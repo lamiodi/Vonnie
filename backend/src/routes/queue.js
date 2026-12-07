@@ -4,6 +4,7 @@ import { query } from '../config/database.js';
 import { successResponse, errorResponse, notFoundResponse, validationErrorResponse } from '../utils/apiResponse.js';
 import { sendEmail } from '../services/email.js';
 import { validateRequiredFields } from '../utils/validation.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL, BOOKING_SERVICE_DURATION } from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -46,11 +47,12 @@ router.get('/today', authenticate, authorize(['admin', 'manager', 'staff']), asy
       FROM bookings b
       LEFT JOIN LATERAL (
         SELECT 
-          array_agg(s.name ORDER BY s.name) AS service_names,
-          SUM(s.duration * bs.quantity) AS total_duration,
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
+          SUM(${BOOKING_SERVICE_DURATION} * bs.quantity) AS total_duration,
           SUM(bs.total_price) AS service_price
         FROM booking_services bs
         JOIN services s ON s.id = bs.service_id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON true
       LEFT JOIN users u ON b.worker_id = u.id

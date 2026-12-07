@@ -4,6 +4,13 @@ import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { validatePrice, validateDuration, validateStringLength, validateDurationRange } from '../utils/inputValidation.js';
 import { ensureMediaTypeColumn, resolveMediaType, syncServiceCover } from '../utils/serviceMedia.js';
+import {
+  ensureServiceOptionsSchema,
+  normalizeAndValidateOptions,
+  syncServiceOptions,
+  refreshServiceBaseFromOptions,
+  SERVICE_OPTIONS_JSON
+} from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -51,14 +58,35 @@ async function syncServiceImages(serviceId, images, clientInstance = null) {
   await syncServiceCover(db, serviceId);
 }
 
+// One service with its options and images, as the create and update responses send it
+async function loadServiceWithDetails(db, serviceId) {
+  const service = await db.query(
+    `SELECT s.*, ${SERVICE_OPTIONS_JSON} AS options FROM services s WHERE s.id = $1`,
+    [serviceId]
+  );
+  const images = await db.query(
+    'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
+    [serviceId]
+  );
+
+  const row = service.rows[0];
+  row.images = images.rows;
+  if (images.rows.length > 0) {
+    row.image_url = images.rows[0].image_url;
+  }
+  return row;
+}
+
 // Get all services with images
 router.get('/', authenticate, async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
     await ensureMediaTypeColumn();
+    await ensureServiceOptionsSchema();
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
              COALESCE(s.show_on_public, true) AS show_on_public,
+             ${SERVICE_OPTIONS_JSON} AS options,
              COALESCE(
                (
                  SELECT json_agg(
@@ -107,10 +135,12 @@ router.get('/:id', authenticate, async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
     await ensureMediaTypeColumn();
+    await ensureServiceOptionsSchema();
     const { id } = req.params;
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
              COALESCE(s.show_on_public, true) AS show_on_public,
+             ${SERVICE_OPTIONS_JSON} AS options,
              COALESCE(
                (
                  SELECT json_agg(
@@ -151,7 +181,8 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
   try {
     await ensureShowOnPublicColumn();
     await ensureMediaTypeColumn();
-    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
+    await ensureServiceOptionsSchema();
+    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public, options } = req.body;
     
     // Validate required fields
     if (!name || !price || !duration) {
@@ -216,33 +247,49 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
       }
     }
 
+    // Validate options if provided
+    const optionsCheck = normalizeAndValidateOptions(options);
+    if (!optionsCheck.isValid) {
+      return res.status(400).json(errorResponse(optionsCheck.message, 'INVALID_SERVICE_OPTIONS', 400));
+    }
+
     const initialImageUrl = image_url || (Array.isArray(images) && images.length > 0 ? (typeof images[0] === 'string' ? images[0] : images[0]?.image_url) : null);
     const isPublicVisible = show_on_public === undefined ? true : Boolean(show_on_public);
-    
-    const result = await query(
-      `INSERT INTO services (name, description, price, duration, max_duration, category, image_url, show_on_public)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [name, description || null, price, duration, max_duration || null, category || null, initialImageUrl, isPublicVisible]
-    );
 
-    const createdService = result.rows[0];
+    // The service, its options and its images are saved together or not at all
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
 
-    if (images && Array.isArray(images) && images.length > 0) {
-      await syncServiceImages(createdService.id, images);
-      const updatedImages = await query(
-        'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
-        [createdService.id]
+      const result = await client.query(
+        `INSERT INTO services (name, description, price, duration, max_duration, category, image_url, show_on_public)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+         RETURNING *`,
+        [name, description || null, price, duration, max_duration || null, category || null, initialImageUrl, isPublicVisible]
       );
-      createdService.images = updatedImages.rows;
-      if (updatedImages.rows.length > 0) {
-        createdService.image_url = updatedImages.rows[0].image_url;
+      const createdServiceId = result.rows[0].id;
+
+      if (optionsCheck.provided) {
+        await syncServiceOptions(client, createdServiceId, optionsCheck.options);
+        // The style's own price and time then describe its options
+        await refreshServiceBaseFromOptions(client, createdServiceId);
       }
-    } else {
-      createdService.images = [];
+
+      if (images && Array.isArray(images) && images.length > 0) {
+        await syncServiceImages(createdServiceId, images, client);
+      }
+
+      const createdService = await loadServiceWithDetails(client, createdServiceId);
+
+      await client.query('COMMIT');
+
+      res.status(201).json(successResponse(createdService, 'Service created successfully', 201));
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-    
-    res.status(201).json(successResponse(createdService, 'Service created successfully', 201));
   } catch (error) {
     console.error('Create service error:', error);
     res.status(400).json(errorResponse(error.message, 'SERVICE_CREATION_ERROR', 400));
@@ -254,8 +301,9 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
   try {
     await ensureShowOnPublicColumn();
     await ensureMediaTypeColumn();
+    await ensureServiceOptionsSchema();
     const { id } = req.params;
-    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public } = req.body;
+    const { name, description, price, duration, max_duration, category, images, image_url, show_on_public, options } = req.body;
     
     // Validate required fields if provided
     if (name !== undefined && !name) {
@@ -330,16 +378,22 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       }
     }
     
+    // Validate options if provided
+    const optionsCheck = normalizeAndValidateOptions(options);
+    if (!optionsCheck.isValid) {
+      return res.status(400).json(errorResponse(optionsCheck.message, 'INVALID_SERVICE_OPTIONS', 400));
+    }
+
     // Get current service data to merge with updates
     const currentResult = await query(
       'SELECT name, description, price, duration, max_duration, category, image_url, COALESCE(show_on_public, true) AS show_on_public FROM services WHERE id = $1',
       [id]
     );
-    
+
     if (currentResult.rows.length === 0) {
       return res.status(404).json(notFoundResponse('Service not found'));
     }
-    
+
     const currentService = currentResult.rows[0];
     const updatedService = {
       name: name !== undefined ? name : currentService.name,
@@ -361,32 +415,41 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
         400
       ));
     }
-    
-    const result = await query(
-      `UPDATE services 
-       SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6, image_url = $7, show_on_public = $8, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $9
-       RETURNING *`,
-      [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, updatedService.image_url, updatedService.show_on_public, id]
-    );
 
-    const savedService = result.rows[0];
+    // The service, its options and its images are saved together or not at all
+    const client = await getClient();
+    try {
+      await client.query('BEGIN');
 
-    // If images array is provided, sync images and ranking
-    if (images !== undefined && Array.isArray(images)) {
-      await syncServiceImages(id, images);
+      await client.query(
+        `UPDATE services
+         SET name = $1, description = $2, price = $3, duration = $4, max_duration = $5, category = $6, image_url = $7, show_on_public = $8, updated_at = CURRENT_TIMESTAMP
+         WHERE id = $9`,
+        [updatedService.name, updatedService.description, updatedService.price, updatedService.duration, updatedService.max_duration, updatedService.category, updatedService.image_url, updatedService.show_on_public, id]
+      );
+
+      if (optionsCheck.provided) {
+        await syncServiceOptions(client, id, optionsCheck.options);
+      }
+      // While the style has options, its own price and time describe them
+      await refreshServiceBaseFromOptions(client, id);
+
+      // If images array is provided, sync images and ranking
+      if (images !== undefined && Array.isArray(images)) {
+        await syncServiceImages(id, images, client);
+      }
+
+      const savedService = await loadServiceWithDetails(client, id);
+
+      await client.query('COMMIT');
+
+      res.json(successResponse(savedService, 'Service updated successfully'));
+    } catch (error) {
+      await client.query('ROLLBACK');
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const currentImages = await query(
-      'SELECT * FROM service_images WHERE service_id = $1 ORDER BY ranking ASC, created_at ASC',
-      [id]
-    );
-    savedService.images = currentImages.rows;
-    if (currentImages.rows.length > 0) {
-      savedService.image_url = currentImages.rows[0].image_url;
-    }
-    
-    res.json(successResponse(savedService, 'Service updated successfully'));
   } catch (error) {
     console.error('Update service error:', error);
     res.status(400).json(errorResponse(error.message, 'SERVICE_UPDATE_ERROR', 400));

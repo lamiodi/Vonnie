@@ -7,6 +7,7 @@ import { createBooking, getBookingByNumber } from '../services/bookingService.js
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { ensureMediaTypeColumn } from '../utils/serviceMedia.js';
 import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
+import { ensureServiceOptionsSchema, servicesTimeNeeded, SERVICE_OPTIONS_JSON, BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } from '../services/paymentService.js';
 
 const router = express.Router();
@@ -27,10 +28,12 @@ router.get('/services', async (req, res) => {
   try {
     await ensureShowOnPublicColumn();
     await ensureMediaTypeColumn();
+    await ensureServiceOptionsSchema();
     const includeHidden = req.query.include_hidden === 'true';
     const result = await query(`
       SELECT s.id, s.name, s.description, s.price, s.duration, s.max_duration, s.category, s.image_url,
              COALESCE(s.show_on_public, true) AS show_on_public,
+             ${SERVICE_OPTIONS_JSON} AS options,
              COALESCE(
                (
                  SELECT json_agg(
@@ -54,7 +57,14 @@ router.get('/services', async (req, res) => {
         AND ($1::boolean = true OR COALESCE(s.show_on_public, true) = true)
       ORDER BY s.name
     `, [includeHidden]);
-    res.json(result.rows);
+    // Customers see what an option is called, costs and takes; the stock behind it stays internal
+    const services = result.rows.map((service) => ({
+      ...service,
+      options: (service.options || []).map(({ id, name, price, duration, max_duration, ranking }) => ({
+        id, name, price, duration, max_duration, ranking
+      }))
+    }));
+    res.json(services);
   } catch (error) {
     console.error('Error fetching services:', error);
     res.status(500).json(errorResponse('Failed to fetch services', 'SERVICE_FETCH_ERROR', 500));
@@ -111,7 +121,7 @@ router.get('/workers/busy-today', async (req, res) => {
 // Get available time slots (public)
 router.get('/bookings/available-slots', async (req, res) => {
   try {
-    const { worker_id, date, service_id, service_ids } = req.query;
+    const { worker_id, date, service_id, service_ids, service_options } = req.query;
 
     if (!date) {
       return res.status(400).json(errorResponse('date is required', 'MISSING_REQUIRED_FIELDS', 400));
@@ -128,14 +138,13 @@ router.get('/bookings/available-slots', async (req, res) => {
     }
 
     if (serviceIds.length > 0) {
-      // Get total duration for all services (use max_duration if available to ensure sufficient slot size)
-      const serviceResult = await query(
-        'SELECT SUM(COALESCE(max_duration, duration)) as total_duration FROM services WHERE id = ANY($1)',
-        [serviceIds]
-      );
+      // Total time for all services at the option chosen for each. Each one's
+      // longest time is used, so the slot is big enough for however long it runs.
+      await ensureServiceOptionsSchema();
+      const totalNeeded = await servicesTimeNeeded({ query }, serviceIds, service_options, { longest: true });
 
-      if (serviceResult.rows[0].total_duration) {
-        totalDuration = parseInt(serviceResult.rows[0].total_duration);
+      if (totalNeeded > 0) {
+        totalDuration = totalNeeded;
       }
     }
 
@@ -358,6 +367,7 @@ router.post('/walk-in', async (req, res) => {
       customer_phone,
       notes,
       service_ids,
+      service_options,
       worker_id,
       worker_ids
     } = req.body;
@@ -365,6 +375,8 @@ router.post('/walk-in', async (req, res) => {
     if (!customer_name || !customer_phone) {
       return res.status(400).json(errorResponse('Customer name and phone are required', 'MISSING_CUSTOMER_INFO', 400));
     }
+
+    await ensureServiceOptionsSchema();
 
     // Validate services if provided and calculate total amount
     let finalServiceIds = [];
@@ -388,9 +400,14 @@ router.post('/walk-in', async (req, res) => {
         totalDuration += parseInt(service.duration);
       });
     } else {
-      // Get default service if none provided
+      // Get default service if none provided. A style with options is skipped:
+      // it can only be booked with a chosen option.
       const defaultServiceResult = await query(
-        'SELECT id, price, duration FROM services WHERE is_active = true ORDER BY name LIMIT 1'
+        `SELECT s.id, s.price, s.duration FROM services s
+         WHERE s.is_active = true
+           AND NOT EXISTS (SELECT 1 FROM service_options so WHERE so.service_id = s.id AND so.is_active = true)
+         ORDER BY s.name
+         LIMIT 1`
       );
 
       if (defaultServiceResult.rows.length === 0) {
@@ -409,6 +426,7 @@ router.post('/walk-in', async (req, res) => {
       scheduled_time: new Date().toISOString(),
       worker_id: worker_id || null,
       service_ids: finalServiceIds,
+      service_options,
       notes,
       payment_status: 'pending',
       total_amount: totalAmount,
@@ -521,11 +539,12 @@ router.post('/payment/verify', async (req, res) => {
       if (bookingResult.rows.length > 0) {
         const booking = bookingResult.rows[0];
 
-        // Get service names from booking_services junction
+        // Get service names from booking_services junction, as "Style – Option"
         const serviceResult = await query(
-          `SELECT s.name 
-           FROM services s 
-           JOIN booking_services bs ON s.id = bs.service_id 
+          `SELECT ${BOOKING_SERVICE_LABEL} AS name
+           FROM services s
+           JOIN booking_services bs ON s.id = bs.service_id
+           ${BOOKING_OPTION_JOIN}
            WHERE bs.booking_id = $1`,
           [booking.id]
         );
@@ -731,16 +750,18 @@ router.post('/contact', async (req, res) => {
 router.post('/vouchers/validate', async (req, res) => {
   try {
     await ensureVoucherSchema();
+    await ensureServiceOptionsSchema();
     const normalized = normalizeVoucherCode(req.body?.code);
     if (!normalized) {
       return res.status(400).json(errorResponse('Please enter a voucher code', 'MISSING_VOUCHER_CODE', 400));
     }
 
     const result = await query(
-      `SELECT v.code, v.voucher_type, v.remaining_balance, v.service_id, v.status, v.expires_at,
-              s.name AS service_name
+      `SELECT v.code, v.voucher_type, v.remaining_balance, v.service_id, v.service_option_id, v.status, v.expires_at,
+              s.name || COALESCE(' – ' || so.name, '') AS service_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
+       LEFT JOIN service_options so ON so.id = v.service_option_id
        WHERE v.code = $1`,
       [normalized]
     );

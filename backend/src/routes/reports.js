@@ -2,6 +2,7 @@ import express from 'express';
 import { query } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
+import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 
 const router = express.Router();
 
@@ -136,10 +137,11 @@ router.get('/bookings', authenticate, authorize(['admin', 'manager']), async (re
       FROM bookings b
       LEFT JOIN LATERAL (
         SELECT 
-          array_agg(s.name ORDER BY s.name) AS service_names,
+          array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) AS service_names,
           SUM(bs.total_price) AS service_price
         FROM booking_services bs
         JOIN services s ON bs.service_id = s.id
+        ${BOOKING_OPTION_JOIN}
         WHERE bs.booking_id = b.id
       ) svc ON true
       LEFT JOIN users u ON b.worker_id = u.id
@@ -370,12 +372,13 @@ router.get('/worker-performance', authenticate, authorize(['admin', 'manager']),
         COUNT(DISTINCT b.id) FILTER (WHERE b.status = 'scheduled') as scheduled_bookings,
         SUM(bs.total_price) as total_service_revenue,
         AVG(bs.total_price) as average_service_value,
-        s.name as most_performed_service,
+        ${BOOKING_SERVICE_LABEL} as most_performed_service,
         COUNT(bs.id) as service_frequency
       FROM users u
       LEFT JOIN bookings b ON u.id = b.worker_id
       LEFT JOIN booking_services bs ON bs.booking_id = b.id
       LEFT JOIN services s ON bs.service_id = s.id
+      ${BOOKING_OPTION_JOIN}
       WHERE u.role IN ('staff', 'manager') AND u.is_active = true
     `;
     
@@ -400,7 +403,7 @@ router.get('/worker-performance', authenticate, authorize(['admin', 'manager']),
       params.push(end_date);
     }
     
-    sql += ` GROUP BY u.id, u.name, u.email, s.name ORDER BY total_service_revenue DESC`;
+    sql += ` GROUP BY u.id, u.name, u.email, ${BOOKING_SERVICE_LABEL} ORDER BY total_service_revenue DESC`;
     
     const result = await query(sql, params);
     
