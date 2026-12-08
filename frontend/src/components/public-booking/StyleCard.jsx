@@ -17,9 +17,23 @@ const formatClock = (seconds) => {
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 };
 
+// Style initials, for a card that has no photo to show
+const InitialsTile = ({ service, className = '' }) => (
+  <div className={`flex flex-col items-center justify-center bg-vb-raise text-vb-ink p-4 text-center ${className}`}>
+    <span className="vonne-font-display text-4xl sm:text-5xl font-semibold tracking-tight text-vb-gold">
+      {service.name.trim().slice(0, 2).toUpperCase()}
+    </span>
+    <span className="mt-2 text-[11px] font-medium text-vb-soft line-clamp-1">
+      {service.category || 'Studio Service'}
+    </span>
+  </div>
+);
+
 /**
  * One style in the catalog. Tapping selects it; the gallery plays on its own:
  * the cover photo shows first, then each video in turn, once per visit.
+ * A style with a clip and no photo opens on the clip's first frame instead,
+ * and that frame is what the card rests on between plays.
  */
 const StyleCard = ({
   service,
@@ -35,7 +49,9 @@ const StyleCard = ({
   const [inView, setInView] = useState(false);
   const [pinned, setPinned] = useState(false); // visitor picked an item, stop the auto sequence
   const [played, setPlayed] = useState(false);
-  const [videoReady, setVideoReady] = useState(false);
+  const [attempt, setAttempt] = useState(0); // counts requests to play, so asking again always replays
+  const [videoReady, setVideoReady] = useState(false); // the clip is running
+  const [frameOf, setFrameOf] = useState(null); // id of the clip whose first frame is in hand
   const [videoDuration, setVideoDuration] = useState(null);
   const [muted, setMuted] = useState(true);
 
@@ -47,6 +63,10 @@ const StyleCard = ({
   const hasVideo = media.some((m) => m.kind === 'video');
   const active = hasMedia ? media[Math.min(index, media.length - 1)] : null;
   const isActiveVideo = active?.kind === 'video';
+
+  // With a photo the photo holds the stage until the clip runs. A clip on its
+  // own is the cover, so its first frame shows as soon as the browser has it
+  const videoVisible = cover ? videoReady : frameOf === active?.id;
 
   // Watch the card: near the viewport it counts as seen, mostly in view it may play
   useEffect(() => {
@@ -81,33 +101,40 @@ const StyleCard = ({
     return () => clearTimeout(timer);
   }, [inView, autoplay, pinned, played, active, media.length]);
 
-  // A video only plays while it is on screen and it holds a playback slot
+  // A clip plays only while it is on screen, before the reel has run, and with
+  // a playback slot. One the visitor tapped for never waits for its turn
   useEffect(() => {
     const el = videoRef.current;
-    if (!isActiveVideo || !el || !inView || !(autoplay || pinned)) return undefined;
+    if (!isActiveVideo || !el || !inView || played || !(autoplay || pinned)) return undefined;
 
     const release = requestVideoSlot(service.id, () => {
+      // Every clip starts silent
       el.muted = true;
+      setMuted(true);
       el.play().catch(() => {});
-    });
+    }, { urgent: pinned });
     return () => {
       release();
       el.pause();
     };
-  }, [isActiveVideo, active?.id, inView, autoplay, pinned, service.id]);
+  }, [isActiveVideo, active?.id, inView, autoplay, pinned, played, attempt, service.id]);
 
   // Unmuting another card silences this one
   useEffect(() => subscribeAudible((key) => {
     if (key !== service.id) setMuted(true);
   }), [service.id]);
 
+  // Move to an item. byUser means the visitor asked for it, so asking for the
+  // same clip again is a new play. Tapping the clip already running leaves it be
   const show = (nextIndex, byUser) => {
+    if (nextIndex === index && videoReady) return;
     if (byUser) {
       setPinned(true);
       setPlayed(false);
+      setAttempt((n) => n + 1);
     }
     setVideoReady(false);
-    setVideoDuration(null);
+    if (nextIndex !== index) setVideoDuration(null);
     setIndex(nextIndex);
   };
 
@@ -116,10 +143,16 @@ const StyleCard = ({
       show(index + 1, false);
       return;
     }
-    // End of the reel: rest on the cover photo
+    // End of the reel: rest on the cover photo, or on the clip's first frame
+    // when the clip is all the style has
     setPlayed(true);
     setPinned(false);
-    show(0, false);
+    if (cover) {
+      show(0, false);
+      return;
+    }
+    setVideoReady(false);
+    if (videoRef.current) videoRef.current.currentTime = 0;
   };
 
   const toggleSound = (e) => {
@@ -163,16 +196,7 @@ const StyleCard = ({
             : 'group-hover:shadow-[0_0_0_1.5px_rgb(var(--vb-gold)/0.55),0_10px_30px_-12px_rgb(var(--vb-gold)/0.3)]'
         } group-focus-visible:ring-2 group-focus-visible:ring-vb-gold group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-vb-bg`}
       >
-        {!hasMedia && (
-          <div className="flex h-full w-full flex-col items-center justify-center bg-vb-raise text-vb-ink p-4 text-center">
-            <span className="vonne-font-display text-4xl sm:text-5xl font-semibold tracking-tight text-vb-gold">
-              {service.name.trim().slice(0, 2).toUpperCase()}
-            </span>
-            <span className="mt-2 text-[11px] font-medium text-vb-soft line-clamp-1">
-              {service.category || 'Studio Service'}
-            </span>
-          </div>
-        )}
+        {!hasMedia && <InitialsTile service={service} className="h-full w-full" />}
 
         {hasMedia && isActiveVideo && cover && (
           <img
@@ -181,6 +205,12 @@ const StyleCard = ({
             aria-hidden="true"
             className="absolute inset-0 h-full w-full object-cover"
           />
+        )}
+
+        {/* Without a photo the clip's first frame is the cover, so the initials
+            only hold the card until the browser has that frame */}
+        {hasMedia && isActiveVideo && !cover && (
+          <InitialsTile service={service} className="absolute inset-0" />
         )}
 
         {hasMedia && !isActiveVideo && (
@@ -203,11 +233,13 @@ const StyleCard = ({
             preload="metadata"
             aria-label={`${service.name} video`}
             onLoadedMetadata={(e) => setVideoDuration(e.currentTarget.duration)}
+            onLoadedData={() => setFrameOf(active.id)}
             onPlaying={() => setVideoReady(true)}
+            onPause={() => setVideoReady(false)}
             onEnded={finishVideo}
             onError={finishVideo}
             className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-500 ${
-              videoReady ? 'opacity-100' : 'opacity-0'
+              videoVisible ? 'opacity-100' : 'opacity-0'
             }`}
           />
         )}
@@ -227,8 +259,9 @@ const StyleCard = ({
           )}
         </div>
 
-        {/* Video badge on the photo: a clip is waiting */}
-        {hasVideo && !isActiveVideo && !adminControls && (
+        {/* Video badge: a clip is waiting, on a photo or on a clip that is not
+            running. Tapping it plays the clip now */}
+        {hasVideo && !(isActiveVideo && videoReady) && !adminControls && (
           <button
             type="button"
             onClick={replay}
@@ -262,7 +295,7 @@ const StyleCard = ({
         )}
 
         {/* Sound (only meaningful while a clip is on screen) */}
-        {isActiveVideo && (
+        {isActiveVideo && videoReady && (
           <button
             type="button"
             onClick={toggleSound}

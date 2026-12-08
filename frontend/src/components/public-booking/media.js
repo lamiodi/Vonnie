@@ -34,17 +34,16 @@ export function buildMediaList(service) {
 
 // Only a couple of clips stream at a time so a grid of cards stays kind to
 // mobile data. Returns a release function; onGrant fires when it is this
-// card's turn (immediately if a slot is free).
+// card's turn (immediately if a slot is free). A clip the visitor tapped for
+// is urgent: it starts at once instead of waiting behind the automatic ones.
 const MAX_PLAYING = 2;
 const playing = new Set();
 const waiting = [];
 
-export function requestVideoSlot(key, onGrant) {
+export function requestVideoSlot(key, onGrant, { urgent = false } = {}) {
   let released = false;
 
-  if (playing.has(key)) {
-    onGrant();
-  } else if (playing.size < MAX_PLAYING) {
+  if (playing.has(key) || urgent || playing.size < MAX_PLAYING) {
     playing.add(key);
     onGrant();
   } else {
@@ -55,7 +54,9 @@ export function requestVideoSlot(key, onGrant) {
     if (released) return;
     released = true;
     if (playing.delete(key)) {
-      const next = waiting.shift();
+      // An urgent clip can leave more than MAX_PLAYING on, so a turn only
+      // opens up once the count is back under the limit
+      const next = playing.size < MAX_PLAYING ? waiting.shift() : null;
       if (next) {
         playing.add(next.key);
         next.onGrant();
