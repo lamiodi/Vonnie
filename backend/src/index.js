@@ -72,7 +72,8 @@ const io = new Server(server, {
       'http://localhost:5180', 
       'http://localhost:5181',
       'https://vonnie.vercel.app',
-      'https://www.vonneex2x.store'
+      'https://www.vonneex2x.store',
+      'https://www.vonnex2x.store'
     ],
     credentials: true
   }
@@ -105,7 +106,8 @@ app.use(cors({
     'http://localhost:5181', 
     'http://localhost:5182',
     'https://vonnie.vercel.app',
-    'https://www.vonneex2x.store'
+    'https://www.vonneex2x.store',
+    'https://www.vonnex2x.store'
   ],
   credentials: true
 }));
