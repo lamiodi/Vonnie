@@ -11,6 +11,7 @@ const SetupAdmin = lazy(() => import('./pages/SetupAdmin'));
 const PublicBooking = lazy(() => import('./pages/PublicBooking'));
 const WalkInBooking = lazy(() => import('./pages/WalkInBooking'));
 const BookingConfirmation = lazy(() => import('./pages/BookingConfirmation'));
+const PaymentCallback = lazy(() => import('./pages/PaymentCallback'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const Bookings = lazy(() => import('./pages/Bookings'));
 const POSPage = lazy(() => import('./pages/POSPage'));
@@ -48,6 +49,7 @@ function App() {
               <Route path="/public-booking" element={<PublicBooking />} />
               <Route path="/walk-in-booking" element={<WalkInBooking />} />
               <Route path="/booking-confirmation" element={<BookingConfirmation />} />
+              <Route path="/payment/callback" element={<PaymentCallback />} />
 
               {/* Kiosk Route (Publicly accessible for attendance kiosk) */}
               <Route path="/attendance-kiosk" element={<AttendanceKiosk />} />

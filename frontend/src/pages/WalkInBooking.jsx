@@ -139,7 +139,7 @@ const WalkInBooking = () => {
         slotsControllerRef.current.abort();
       }
     };
-  }, [formData.booking_date]);
+  }, [formData.booking_date, timingMode]);
 
   const handleInputChange = (e) => {
     const { name, value } = e.target;
@@ -248,10 +248,12 @@ const WalkInBooking = () => {
 
     } catch (error) {
       console.error('Booking error:', error);
-      let errorMessage = 'Failed to create booking. Please try again.';
-      if (error.response?.data?.message) {
-        errorMessage = error.response.data.message;
-      }
+      const rawErr = error?.response?.data?.error || error?.error;
+      const errorMessage =
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+        error?.response?.data?.message ||
+        error?.message ||
+        'Failed to create booking. Please try again.';
       handleError(error, errorMessage);
     } finally {
       setLoading(false);
@@ -298,13 +300,14 @@ const WalkInBooking = () => {
             <div className="relative z-10">
               <div className="mb-6 flex items-center justify-between">
                 <button
-                  onClick={() => navigate('/')}
+                  type="button"
+                  onClick={() => navigate('/public-booking')}
                   className="flex items-center text-gray-400 hover:text-white transition-colors font-sans text-sm font-bold uppercase tracking-wider"
                 >
                   <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
                   </svg>
-                  Back to Home
+                  Back to Booking
                 </button>
                 <div className="h-12 w-12 rounded-full bg-white/10 ring-1 ring-white/20 p-1.5 flex items-center justify-center">
                   <img src="/logo.png" alt="X2X Logo" className="h-full w-full object-contain" />
@@ -350,8 +353,9 @@ const WalkInBooking = () => {
                 </h3>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-sans">
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Name *</label>
+                    <label htmlFor="walkin-customer-name" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Name *</label>
                     <input
+                      id="walkin-customer-name"
                       type="text"
                       name="customer_name"
                       value={formData.customer_name}
@@ -362,8 +366,9 @@ const WalkInBooking = () => {
                     {validationErrors.customer_name && <p className="text-red-500 text-xs mt-1">{validationErrors.customer_name}</p>}
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Phone *</label>
+                    <label htmlFor="walkin-customer-phone" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Phone *</label>
                     <input
+                      id="walkin-customer-phone"
                       type="tel"
                       name="customer_phone"
                       value={formData.customer_phone}
@@ -390,19 +395,22 @@ const WalkInBooking = () => {
                   {showOptionalFields && (
                     <>
                       <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email <span className="font-normal text-gray-400">(Optional)</span></label>
+                        <label htmlFor="walkin-customer-email" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email <span className="font-normal text-gray-400">(Optional)</span></label>
                         <input
+                          id="walkin-customer-email"
                           type="email"
                           name="customer_email"
                           value={formData.customer_email}
                           onChange={handleInputChange}
-                          className="w-full p-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all"
+                          className={`w-full p-3 bg-gray-50 border ${validationErrors.customer_email ? 'border-red-500' : 'border-gray-200'} rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all`}
                           placeholder="jane@example.com"
                         />
+                        {validationErrors.customer_email && <p className="text-red-500 text-xs mt-1">{validationErrors.customer_email}</p>}
                       </div>
                       <div>
-                        <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Instagram <span className="font-normal text-gray-400">(Optional)</span></label>
+                        <label htmlFor="walkin-instagram" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Instagram <span className="font-normal text-gray-400">(Optional)</span></label>
                         <input
+                          id="walkin-instagram"
                           type="text"
                           name="instagram_handle"
                           value={formData.instagram_handle}
@@ -471,6 +479,7 @@ const WalkInBooking = () => {
                           onChange={handleDateChange}
                           value={formData.booking_date}
                           minDate={new Date()}
+                          tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                           tileClassName={tileClassName}
                           className="w-full border-none bg-transparent"
                         />

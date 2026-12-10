@@ -34,6 +34,7 @@ import { fileURLToPath } from 'url';
 import { scheduleWeeklyReport } from './cron/weeklyReport.js';
 import { scheduleDailyAttendanceReport } from './cron/dailyAttendanceReport.js';
 import { ensureServiceOptionsSchema } from './utils/serviceOptions.js';
+import { ensurePhysicalVoucherStock } from './utils/physicalVouchers.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -72,8 +73,8 @@ const io = new Server(server, {
       'http://localhost:5180', 
       'http://localhost:5181',
       'https://vonnie.vercel.app',
-      'https://www.vonneex2x.store',
-      'https://www.vonnex2x.store'
+      'https://www.vonnex2x.store',
+      'https://vonnex2x.store'
     ],
     credentials: true
   }
@@ -106,8 +107,8 @@ app.use(cors({
     'http://localhost:5181', 
     'http://localhost:5182',
     'https://vonnie.vercel.app',
-    'https://www.vonneex2x.store',
-    'https://www.vonnex2x.store'
+    'https://www.vonnex2x.store',
+    'https://vonnex2x.store'
   ],
   credentials: true
 }));
@@ -228,6 +229,11 @@ if (isMainModule()) {
     // that every screen and report can read a booking's "Style – Option" line
     ensureServiceOptionsSchema().catch((error) => {
       console.warn('Notice ensuring the service options schema:', error.message);
+    });
+
+    // Ensure the canonical physical bearer vouchers exist in the ledger
+    ensurePhysicalVoucherStock().catch((error) => {
+      console.warn('Notice ensuring physical voucher stock:', error.message);
     });
   });
 } else {

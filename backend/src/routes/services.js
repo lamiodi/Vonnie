@@ -697,9 +697,9 @@ router.delete('/:id', authenticate, authorize(['admin', 'manager']), async (req,
   try {
     const { id } = req.params;
     
-    // Check if service has existing bookings
+    // Check if service has existing bookings in booking_services (bookings has no service_id column)
     const bookingsResult = await query(
-      'SELECT COUNT(*) FROM bookings WHERE service_id = $1',
+      'SELECT COUNT(*) FROM booking_services WHERE service_id = $1',
       [id]
     );
     

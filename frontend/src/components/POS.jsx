@@ -111,6 +111,7 @@ const POS = () => {
   const [appliedCoupon, setAppliedCoupon] = useState(null);
   const [voucherCode, setVoucherCode] = useState('');
   const [appliedVoucher, setAppliedVoucher] = useState(null);
+  const [dismissedVoucherKey, setDismissedVoucherKey] = useState(null);
   const [loading, setLoading] = useState(true);
   const [processing, setProcessing] = useState(false);
   const [paymentConfirmed, setPaymentConfirmed] = useState(false);
@@ -161,12 +162,6 @@ const POS = () => {
   const [txnLoading, setTxnLoading] = useState(false);
   const [txnSearch, setTxnSearch] = useState('');
 
-  // Refund state
-  const [showRefundModal, setShowRefundModal] = useState(false);
-  const [refundReason, setRefundReason] = useState('');
-  const [refundProcessing, setRefundProcessing] = useState(false);
-  const [refundTxn, setRefundTxn] = useState(null);
-
   // Customer history state
   const [showCustomerHistory, setShowCustomerHistory] = useState(false);
   const [customerHistory, setCustomerHistory] = useState(null);
@@ -175,7 +170,6 @@ const POS = () => {
   // Granular loading states (Suggestion S3)
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [applyingVoucher, setApplyingVoucher] = useState(false);
-  const [processingRefund, setProcessingRefund] = useState(false);
 
   // Ref to track mounted state for async effects
   const mountedRef = useRef(true);
@@ -363,6 +357,7 @@ const POS = () => {
     setCustomerInfo({ name: '', email: '', phone: '' });
     setAppliedVoucher(null);
     setVoucherCode('');
+    setDismissedVoucherKey(null);
     setPaymentConfirmed(false);
     setMiscCharges([]);
   }, []);
@@ -382,9 +377,13 @@ const POS = () => {
     if (!appliedCoupon) return 0;
     const subtotal = getSubtotal();
     if (appliedCoupon.discount_type === 'percentage') {
-      return (subtotal * appliedCoupon.discount_value) / 100;
+      let discount = (subtotal * Number(appliedCoupon.discount_value || 0)) / 100;
+      if (appliedCoupon.max_discount_amount !== null && appliedCoupon.max_discount_amount !== undefined && Number(appliedCoupon.max_discount_amount) > 0) {
+        discount = Math.min(discount, Number(appliedCoupon.max_discount_amount));
+      }
+      return Math.min(discount, subtotal);
     } else {
-      return Math.min(appliedCoupon.discount_value, subtotal);
+      return Math.min(Number(appliedCoupon.discount_value || 0), subtotal);
     }
   }, [appliedCoupon, getSubtotal]);
 
@@ -586,38 +585,6 @@ const POS = () => {
     }
   }, []);
 
-  const openRefundModal = useCallback((txn) => {
-    setRefundTxn(txn);
-    setRefundReason('');
-    setShowRefundModal(true);
-  }, []);
-
-  const processRefund = useCallback(async () => {
-    if (!refundTxn) return;
-    if (!refundReason.trim()) {
-      toast.error('Please provide a reason for the refund');
-      return;
-    }
-    setRefundProcessing(true);
-    try {
-      await apiPost(API_ENDPOINTS.POS_TRANSACTION_REFUND(refundTxn.id), {
-        reason: refundReason.trim(),
-        refund_type: 'full'
-      });
-      toast.success(`Refund processed for ${refundTxn.transaction_number}`);
-      setShowRefundModal(false);
-      setShowReceiptModal(false);
-      setSelectedTransaction(null);
-      setRefundTxn(null);
-      setRefundReason('');
-      if (showHistoryPanel) fetchTransactions();
-    } catch (err) {
-      toast.error('Refund failed: ' + (err.response?.data?.error || err.message));
-    } finally {
-      setRefundProcessing(false);
-    }
-  }, [refundTxn, refundReason, showHistoryPanel, fetchTransactions]);
-
   const handleSkuInput = useCallback((e) => {
     const sku = e.target.value;
     setSkuInput(sku);
@@ -704,14 +671,18 @@ const POS = () => {
   }, [voucherCode, getTotalBeforeVoucher]);
 
   const removeVoucher = useCallback(() => {
+    if (bookingData?.voucher_code) {
+      setDismissedVoucherKey(`${bookingData.id || bookingData.booking_number}:${bookingData.voucher_code}`);
+    }
     setAppliedVoucher(null);
     setVoucherCode('');
-  }, []);
+  }, [bookingData]);
 
-  // Auto-validate voucher attached to a loaded booking
+  // Auto-validate voucher attached to a loaded booking (unless cashier explicitly removed it)
   useEffect(() => {
     const attached = bookingData?.voucher_code;
-    if (!attached || appliedVoucher || paymentConfirmed) return;
+    const bookingVoucherKey = attached ? `${bookingData.id || bookingData.booking_number}:${attached}` : null;
+    if (!attached || appliedVoucher || paymentConfirmed || dismissedVoucherKey === bookingVoucherKey) return;
     let cancelled = false;
     setVoucherCode(attached);
     apiPost(API_ENDPOINTS.VOUCHER_VALIDATE, { code: attached })
@@ -722,11 +693,16 @@ const POS = () => {
           setAppliedVoucher(payload.voucher);
         }
       })
-      .catch(() => {});
+      .catch((error) => {
+        if (cancelled) return;
+        setDismissedVoucherKey(bookingVoucherKey);
+        const reason = error?.error?.message || error?.message || 'Attached voucher is no longer valid';
+        toast.error(`Booking voucher ${attached}: ${reason}`);
+      });
     return () => {
       cancelled = true;
     };
-  }, [bookingData?.voucher_code, appliedVoucher, paymentConfirmed]);
+  }, [bookingData?.id, bookingData?.booking_number, bookingData?.voucher_code, appliedVoucher, paymentConfirmed, dismissedVoucherKey]);
 
   const getPaymentStatusColor = useCallback((paymentStatus) => {
     switch (paymentStatus) {
@@ -829,7 +805,7 @@ const POS = () => {
       const transactionResponse = await apiPost(API_ENDPOINTS.POS_CHECKOUT, transactionData);
       const responseData = transactionResponse.data || transactionResponse;
       if (transactionResponse.success !== false && responseData) {
-        handlePaymentSuccess(responseData, 'Digital Voucher');
+        handlePaymentSuccess(responseData, appliedVoucher.is_physical ? 'Physical Voucher' : 'Digital Voucher');
       } else {
         handleError(null, 'Voucher checkout failed. Please try again.');
       }
@@ -840,6 +816,34 @@ const POS = () => {
       setProcessing(false);
     }
   }, [appliedVoucher, getTotal, customerInfo, buildTransactionData, handlePaymentSuccess]);
+
+  const handleZeroDueCheckout = useCallback(async () => {
+    if (getTotal() > 0) return;
+    if (!customerInfo.name || !customerInfo.phone) {
+      toast.error("Please provide customer name and phone number");
+      return;
+    }
+    setProcessing(true);
+    try {
+      const transactionData = {
+        ...buildTransactionData(),
+        payment_method: 'cash',
+        payment_status: 'completed'
+      };
+      const transactionResponse = await apiPost(API_ENDPOINTS.POS_CHECKOUT, transactionData);
+      const responseData = transactionResponse.data || transactionResponse;
+      if (transactionResponse.success !== false && responseData) {
+        handlePaymentSuccess(responseData, 'Zero-Balance Checkout');
+      } else {
+        handleError(null, 'Checkout failed. Please try again.');
+      }
+    } catch (error) {
+      console.error('Error processing zero-balance checkout:', error);
+      handleError(error, 'Error processing checkout. Please try again.');
+    } finally {
+      setProcessing(false);
+    }
+  }, [getTotal, customerInfo, buildTransactionData, handlePaymentSuccess]);
 
   // Generic payment processor for bank transfer / POS terminal
   const processOfflinePayment = useCallback(async (paymentMethod, paymentReferenceFn, paymentMethodLabel) => {
@@ -903,28 +907,7 @@ const POS = () => {
         const isSuccess = transactionResponse.success !== false && responseData;
 
         if (isSuccess) {
-          setPaymentConfirmed(true);
-          toast.success("Payment processed and transaction completed successfully!");
-          const transactionNumber = responseData.transaction_number || responseData.id || 'N/A';
-          let successMessage = `Transaction completed! ID: ${transactionNumber}`;
-
-          if (responseData.booking_updated && bookingData) {
-            successMessage += `\n\nBooking ${bookingData.booking_number} updated to COMPLETED.`;
-            successMessage += `\nService: ${bookingData.service_names ? bookingData.service_names.join(', ') : 'N/A'}`;
-            successMessage += `\nTotal: ₦${formatPrice(getTotal())}`;
-          }
-
-          handleSuccess(successMessage);
-
-          if (bookingData?.booking_number) {
-            try {
-              const refreshed = await fetchBookingData(bookingData.booking_number, apiGet, false);
-              if (refreshed) setBookingData(refreshed);
-            } catch { /* ignore refresh error */ }
-          }
-
-          clearCart();
-          fetchProducts();
+          handlePaymentSuccess(responseData, 'Paystack Payment');
         } else {
           throw new Error("Transaction processing failed");
         }
@@ -1601,13 +1584,19 @@ const POS = () => {
                   </div>
                 )}
 
-                {/* Digital Voucher Section */}
+                {/* Voucher Section (Physical & Digital) */}
                 <div className="flex gap-2 mt-2.5">
                   <input
                     type="text"
-                    placeholder="Enter voucher code (VONNE-...)"
+                    placeholder="Scan or enter voucher code (VONNE-...)"
                     value={voucherCode}
                     onChange={(e) => setVoucherCode(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !appliedVoucher && !applyingVoucher) {
+                        e.preventDefault();
+                        applyVoucher();
+                      }
+                    }}
                     className="flex-1 px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition text-sm uppercase disabled:bg-gray-100"
                     disabled={!!appliedVoucher || applyingVoucher}
                   />
@@ -1632,7 +1621,8 @@ const POS = () => {
                 </div>
                 {appliedVoucher && (
                   <div className="mt-1.5 text-xs text-emerald-700 font-medium">
-                    Voucher {appliedVoucher.code} &middot; Balance ₦{formatPrice(appliedVoucher.remaining_balance)} (applying ₦{formatPrice(getVoucherApplied())})
+                    {appliedVoucher.is_physical ? 'Physical Voucher' : 'Voucher'} {appliedVoucher.code}
+                    {appliedVoucher.serial_number ? ` (${appliedVoucher.serial_number})` : ''} &middot; Balance ₦{formatPrice(appliedVoucher.remaining_balance)} (applying ₦{formatPrice(getVoucherApplied())})
                   </div>
                 )}
               </div>
@@ -1674,6 +1664,17 @@ const POS = () => {
                       className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3 rounded-lg font-semibold text-sm shadow-lg transition-colors disabled:opacity-50 mb-2"
                     >
                       {processing ? 'Processing...' : 'Complete with Voucher (₦0 due)'}
+                    </button>
+                  )}
+
+                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() === 0 && !appliedVoucher && (
+                    <button
+                      type="button"
+                      onClick={handleZeroDueCheckout}
+                      disabled={processing}
+                      className="w-full bg-emerald-700 hover:bg-emerald-800 text-white py-3 rounded-lg font-semibold text-sm shadow-lg transition-colors disabled:opacity-50 mb-2"
+                    >
+                      {processing ? 'Processing...' : 'Complete Order (₦0 due)'}
                     </button>
                   )}
 
@@ -2096,20 +2097,26 @@ const POS = () => {
                 </div>
               )}
               <div className="border-t border-dashed border-gray-300 pt-3 space-y-1">
-                {selectedTransaction.discount_amount > 0 && (
+                {Number(selectedTransaction.discount_amount || 0) > 0 && (
                   <div className="flex justify-between text-sm text-green-600">
                     <span>Discount</span>
                     <span>-₦{formatPrice(selectedTransaction.discount_amount)}</span>
                   </div>
                 )}
+                {Number(selectedTransaction.voucher_amount || 0) > 0 && (
+                  <div className="flex justify-between text-sm text-emerald-700">
+                    <span>Voucher Credit</span>
+                    <span>-₦{formatPrice(selectedTransaction.voucher_amount)}</span>
+                  </div>
+                )}
                 <div className="flex justify-between text-base font-bold pt-2">
-                  <span>Total</span>
+                  <span>Total Paid</span>
                   <span className="text-[#1f1f1f]">₦{formatPrice(selectedTransaction.total_amount)}</span>
                 </div>
               </div>
               <div className="text-center mt-6 pt-4 border-t border-dashed border-gray-300">
                 <p className="text-xs text-gray-400">Thank you for your business!</p>
-                <p className="text-xs text-gray-400 mt-1">Vonne X2X • vonneex2x.store</p>
+                <p className="text-xs text-gray-400 mt-1">Vonne X2X • www.vonnex2x.store</p>
               </div>
             </div>
             <div className="p-4 border-t space-y-2">
@@ -2138,29 +2145,18 @@ const POS = () => {
                   Close
                 </button>
               </div>
-              {selectedTransaction.status !== 'refunded' && selectedTransaction.payment_status !== 'refunded' && selectedTransaction.payment_status === 'completed' && (
-                <button
-                  onClick={() => openRefundModal(selectedTransaction)}
-                  className="w-full px-4 py-2 bg-red-50 text-red-600 border border-red-200 rounded-lg hover:bg-red-100 transition font-medium flex items-center justify-center gap-2"
-                >
-                  <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                  </svg>
-                  Process Refund
-                </button>
-              )}
               {selectedTransaction.status !== 'cancelled' && selectedTransaction.payment_status === 'pending' && (
                 <button
                   onClick={async () => {
-                    if (window.confirm(`Are you sure you want to void / cancel transaction ${selectedTransaction.transaction_number}? Any deducted inventory stock will be immediately restored.`)) {
+                    if (window.confirm(`Are you sure you want to void / cancel pending transaction ${selectedTransaction.transaction_number}? Any deducted inventory stock or voucher credit will be restored.`)) {
                       try {
                         await apiPost(API_ENDPOINTS.POS_TRANSACTION_CANCEL(selectedTransaction.id), { reason: 'Voided by cashier' });
-                        toast.success('Transaction cancelled and inventory stock restored');
+                        toast.success('Pending transaction cancelled and inventory/voucher restored');
                         setShowReceiptModal(false);
                         setSelectedTransaction(null);
                         if (typeof fetchTransactions === 'function') fetchTransactions();
                       } catch (err) {
-                        toast.error('Failed to cancel transaction: ' + (err.response?.data?.error || err.message));
+                        toast.error('Failed to cancel transaction: ' + (err?.error?.message || err?.response?.data?.error?.message || err?.message || 'Unknown error'));
                       }
                     }
                   }}
@@ -2172,66 +2168,6 @@ const POS = () => {
                   Void / Cancel Pending Transaction
                 </button>
               )}
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* Refund Confirmation Modal */}
-      {showRefundModal && refundTxn && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-[60] p-4">
-          <div className="bg-white rounded-lg shadow-xl max-w-md w-full p-6">
-            <div className="flex justify-between items-center mb-4">
-              <h3 className="text-lg font-bold text-gray-900">Confirm Refund</h3>
-              <button onClick={() => { setShowRefundModal(false); setRefundTxn(null); setRefundReason(''); }} className="text-gray-400 hover:text-gray-600" aria-label="Close">
-                <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
-                </svg>
-              </button>
-            </div>
-            <div className="bg-red-50 border border-red-200 rounded-lg p-4 mb-4">
-              <p className="text-sm text-red-800">
-                You are about to refund <strong>₦{formatPrice(refundTxn.total_amount)}</strong> for transaction <strong>{refundTxn.transaction_number}</strong>.
-                Product stock will be restored automatically.
-              </p>
-            </div>
-            <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Refund Reason *</label>
-              <textarea
-                placeholder="Explain why this refund is being processed..."
-                value={refundReason}
-                onChange={(e) => setRefundReason(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-red-500 focus:border-transparent transition text-sm"
-                rows={3}
-              />
-            </div>
-            <div className="flex gap-3">
-              <button
-                onClick={() => { setShowRefundModal(false); setRefundTxn(null); setRefundReason(''); }}
-                className="flex-1 px-4 py-2 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 transition font-medium"
-                disabled={refundProcessing}
-              >
-                Cancel
-              </button>
-              <button
-                onClick={processRefund}
-                disabled={refundProcessing || !refundReason.trim()}
-                className="flex-1 px-4 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition font-medium disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
-              >
-                {refundProcessing ? (
-                  <>
-                    <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-                    Processing...
-                  </>
-                ) : (
-                  <>
-                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
-                    </svg>
-                    Confirm Refund
-                  </>
-                )}
-              </button>
             </div>
           </div>
         </div>

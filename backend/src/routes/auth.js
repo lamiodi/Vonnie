@@ -163,7 +163,7 @@ router.post('/register', loginLimiter, async (req, res) => {
     );
 
     const user = result.rows[0];
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '12h' });
     
     // Return user data without sensitive information
     const userResponse = {
@@ -264,7 +264,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     await logLoginEvent({ userId: user.id, email: normalizedEmail, success: true, req });
-    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: '1h' });
+    const token = jwt.sign({ id: user.id }, process.env.JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '12h' });
     
     // Return user data without sensitive information
     const userResponse = {
@@ -333,7 +333,7 @@ router.post('/forgot-password', loginLimiter, async (req, res) => {
 });
 
 // Reset Password
-router.post('/reset-password', async (req, res) => {
+router.post('/reset-password', loginLimiter, async (req, res) => {
   try {
     const { token, newPassword } = req.body;
 
@@ -390,11 +390,16 @@ router.post('/reset-password', async (req, res) => {
   }
 });
 
-// Verify token and return current user
+// Verify token and return current user profile
 router.get('/verify', authenticate, async (req, res) => {
   try {
-    const { id, email, role } = req.user;
-    return res.json(successResponse({ user: { id, email, role } }, 'Token verified successfully'));
+    const { id, name, email, role, phone, specialty, current_status, is_active } = req.user;
+    return res.json(
+      successResponse(
+        { user: { id, name, email, role, phone, specialty, current_status, is_active } },
+        'Token verified successfully'
+      )
+    );
   } catch (error) {
     console.error('Verify error:', error);
     res.status(400).json(errorResponse(error.message, 'VERIFY_ERROR', 400));

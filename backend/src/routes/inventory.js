@@ -214,7 +214,7 @@ router.patch('/:id', authenticate, authorize(['admin']), async (req, res) => {
       await sendInventoryAlert({
         alertType: 'low_stock',
         products: [{ name: product.name, sku: product.sku, stock_level: finalStockLevel }],
-        recipientEmail: 'admin@vonneex2x.store'
+        recipientEmail: 'admin@vonnex2x.store'
       });
     }
 
@@ -241,9 +241,33 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     finalStockLevel = Object.values(stock_by_size).reduce((sum, val) => sum + (Number(val) || 0), 0);
   }
 
+  if (price !== undefined && (Number.isNaN(Number(price)) || Number(price) < 0)) {
+    return res.status(400).json(errorResponse('Price must be a non-negative number', 'INVALID_PRICE', 400));
+  }
+  if (finalStockLevel !== undefined && (Number.isNaN(Number(finalStockLevel)) || Number(finalStockLevel) < 0)) {
+    return res.status(400).json(errorResponse('Stock level must be a non-negative number', 'INVALID_STOCK', 400));
+  }
+
   try {
-    const updateFields = ['name = $1', 'description = $2', 'sku = $3', 'price = $4', 'category = $5', 'stock_level = $6', 'stock_by_size = $7', 'updated_at = CURRENT_TIMESTAMP'];
-    const updateParams = [name, description, sku, price, category, finalStockLevel, finalStockBySize];
+    const updateFields = [
+      'name = COALESCE($1, name)',
+      'description = COALESCE($2, description)',
+      'sku = COALESCE($3, sku)',
+      'price = COALESCE($4, price)',
+      'category = COALESCE($5, category)',
+      'stock_level = COALESCE($6, stock_level)',
+      'stock_by_size = COALESCE($7, stock_by_size)',
+      'updated_at = CURRENT_TIMESTAMP'
+    ];
+    const updateParams = [
+      name ?? null,
+      description ?? null,
+      sku ?? null,
+      price !== undefined ? Number(price) : null,
+      category ?? null,
+      finalStockLevel !== undefined ? Number(finalStockLevel) : null,
+      finalStockBySize ?? null
+    ];
 
     if (image_url !== undefined) {
       updateParams.push(image_url);
@@ -284,7 +308,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       await sendInventoryAlert({
         alertType: 'low_stock',
         products: [{ name: product.name, sku: product.sku, stock_level: finalStockLevel }],
-        recipientEmail: 'admin@vonneex2x.store'
+        recipientEmail: 'admin@vonnex2x.store'
       });
     }
 
@@ -512,7 +536,7 @@ router.get('/barcode/:barcode', authenticate, async (req, res) => {
 
   try {
     const result = await query(
-      'SELECT * FROM products WHERE sku = $1',
+      'SELECT * FROM products WHERE sku = $1 AND is_active = true',
       [barcode]
     );
 
@@ -571,8 +595,10 @@ router.post('/adjust/:id', authenticate, authorize(['admin']), async (req, res) 
       // Recalculate total stock from sizes to ensure consistency
       newStock = Object.values(newStockBySize).reduce((sum, val) => sum + (Number(val) || 0), 0);
     } else {
-      // If no size specified, but product has sizes, this might be ambiguous or legacy adjustment
-      // We'll just update total stock, but this might cause inconsistency if not careful.
+      if (newStock < 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json(errorResponse('Insufficient stock for this adjustment', 'INSUFFICIENT_STOCK', 400));
+      }
       // Ideally we should force size if stock_by_size exists, but for now let's allow legacy behavior
       // or assume it's a generic adjustment (maybe lost stock not attributed to size)
       // However, to keep it clean, if we adjust total, we don't know which size to adjust.

@@ -8,6 +8,10 @@ import {
   normalizeVoucherCode,
   validateVoucherRecord
 } from '../utils/voucherSchema.js';
+import {
+  ensurePhysicalVoucherStock,
+  createPhysicalVoucherBatch
+} from '../utils/physicalVouchers.js';
 import { sendVoucherEmail } from '../services/email.js';
 import { ensureServiceOptionsSchema, resolveServiceWithOption, bookingLineLabel } from '../utils/serviceOptions.js';
 
@@ -16,17 +20,35 @@ const router = express.Router();
 const VOUCHER_TYPES = ['value', 'service', 'comp'];
 
 /**
- * List vouchers with optional search & status filter plus aggregate summary.
+ * List vouchers with optional search, format (physical/digital), denomination & status filter plus aggregate summary.
  */
 router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   try {
     await ensureVoucherSchema();
+    await ensureServiceOptionsSchema();
+    await ensurePhysicalVoucherStock();
 
     const search = req.query.search ? String(req.query.search).trim() : '';
     const status = req.query.status ? String(req.query.status).trim().toLowerCase() : '';
+    const format = req.query.format ? String(req.query.format).trim().toLowerCase() : 'all';
+    const denominationRaw = req.query.denomination ? String(req.query.denomination).trim() : '';
 
     const conditions = [];
     const params = [];
+
+    if (format === 'physical') {
+      conditions.push('v.is_physical = TRUE');
+    } else if (format === 'digital') {
+      conditions.push('COALESCE(v.is_physical, FALSE) = FALSE');
+    }
+
+    if (denominationRaw && denominationRaw !== 'all') {
+      const denom = Number(denominationRaw);
+      if (Number.isFinite(denom) && denom > 0) {
+        params.push(denom);
+        conditions.push(`v.initial_balance = $${params.length}`);
+      }
+    }
 
     if (status && status !== 'all') {
       params.push(status);
@@ -38,6 +60,7 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
       const idx = params.length;
       conditions.push(`(
         v.code ILIKE $${idx}
+        OR COALESCE(v.serial_number, '') ILIKE $${idx}
         OR COALESCE(v.recipient_name, '') ILIKE $${idx}
         OR COALESCE(v.recipient_email, '') ILIKE $${idx}
         OR COALESCE(v.recipient_phone, '') ILIKE $${idx}
@@ -45,6 +68,10 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
     }
 
     const whereClause = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+    const orderClause =
+      format === 'physical'
+        ? 'ORDER BY v.initial_balance ASC, v.serial_number ASC NULLS LAST, v.created_at ASC'
+        : 'ORDER BY v.created_at DESC, v.initial_balance ASC, v.serial_number ASC NULLS LAST';
 
     const listResult = await query(
       `SELECT v.*,
@@ -55,7 +82,7 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
        LEFT JOIN service_options so ON so.id = v.service_option_id
        LEFT JOIN users u ON v.issued_by = u.id
        ${whereClause}
-       ORDER BY v.created_at DESC`,
+       ${orderClause}`,
       params
     );
 
@@ -64,15 +91,40 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
         COUNT(*)::int AS total_count,
         COUNT(*) FILTER (WHERE status = 'active' AND remaining_balance > 0 AND (expires_at IS NULL OR expires_at > NOW()))::int AS active_count,
         COALESCE(SUM(remaining_balance) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS outstanding_balance,
-        COALESCE((SELECT SUM(amount) FROM voucher_transactions WHERE action = 'redeemed'), 0) AS total_redeemed
+        COALESCE((SELECT SUM(amount) FROM voucher_transactions WHERE action = 'redeemed'), 0) AS total_redeemed,
+        COUNT(*) FILTER (WHERE is_physical = TRUE)::int AS physical_count,
+        COUNT(*) FILTER (WHERE is_physical = TRUE AND status = 'active' AND remaining_balance > 0 AND (expires_at IS NULL OR expires_at > NOW()))::int AS physical_active_count,
+        COALESCE(SUM(remaining_balance) FILTER (WHERE is_physical = TRUE AND status = 'active' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS physical_outstanding_balance,
+        COUNT(*) FILTER (WHERE COALESCE(is_physical, FALSE) = FALSE)::int AS digital_count,
+        COUNT(*) FILTER (WHERE COALESCE(is_physical, FALSE) = FALSE AND status = 'active' AND remaining_balance > 0 AND (expires_at IS NULL OR expires_at > NOW()))::int AS digital_active_count
       FROM vouchers
+    `);
+
+    const breakdownResult = await query(`
+      SELECT
+        initial_balance::numeric AS amount,
+        COUNT(*)::int AS total_count,
+        COUNT(*) FILTER (WHERE status = 'active' AND remaining_balance > 0 AND (expires_at IS NULL OR expires_at > NOW()))::int AS active_count,
+        COUNT(*) FILTER (WHERE status = 'redeemed' OR remaining_balance <= 0)::int AS redeemed_count,
+        COALESCE(SUM(remaining_balance) FILTER (WHERE status = 'active' AND (expires_at IS NULL OR expires_at > NOW())), 0) AS remaining_balance
+      FROM vouchers
+      WHERE is_physical = TRUE
+      GROUP BY initial_balance
+      ORDER BY initial_balance ASC
     `);
 
     res.json(
       successResponse(
         {
           vouchers: listResult.rows,
-          summary: summaryResult.rows[0]
+          summary: summaryResult.rows[0],
+          physical_breakdown: breakdownResult.rows.map((r) => ({
+            amount: Number(r.amount),
+            total_count: r.total_count,
+            active_count: r.active_count,
+            redeemed_count: r.redeemed_count,
+            remaining_balance: Number(r.remaining_balance)
+          }))
         },
         'Vouchers retrieved successfully'
       )
@@ -80,6 +132,68 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
   } catch (error) {
     console.error('Error fetching vouchers:', error);
     res.status(500).json(errorResponse('Failed to fetch vouchers', 'VOUCHER_FETCH_ERROR', 500));
+  }
+});
+
+/**
+ * Create a batch of unnamed physical bearer vouchers (admin/manager only).
+ */
+router.post('/physical/batch', authenticate, authorize(['manager', 'admin']), async (req, res) => {
+  await ensureVoucherSchema();
+
+  const { initial_balance, quantity = 1, expires_at = null } = req.body;
+  const amount = Number(initial_balance);
+  const qty = parseInt(quantity, 10);
+
+  if (!Number.isFinite(amount) || amount <= 0) {
+    return res
+      .status(400)
+      .json(errorResponse('initial_balance must be a positive number', 'INVALID_BALANCE', 400));
+  }
+  if (!Number.isInteger(qty) || qty < 1 || qty > 100) {
+    return res
+      .status(400)
+      .json(errorResponse('quantity must be an integer between 1 and 100', 'INVALID_QUANTITY', 400));
+  }
+
+  let parsedExpiry = null;
+  if (expires_at) {
+    const d = new Date(expires_at);
+    if (Number.isNaN(d.getTime())) {
+      return res.status(400).json(errorResponse('Invalid expires_at date', 'INVALID_EXPIRY_DATE', 400));
+    }
+    parsedExpiry = d.toISOString();
+  }
+
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+    const created = await createPhysicalVoucherBatch(client, {
+      amount,
+      quantity: qty,
+      expiresAt: parsedExpiry,
+      issuedBy: req.user.id
+    });
+    await client.query('COMMIT');
+
+    res.status(201).json(
+      successResponse(
+        {
+          vouchers: created,
+          count: created.length
+        },
+        `Created ${created.length} physical voucher${created.length === 1 ? '' : 's'}`,
+        201
+      )
+    );
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Error creating physical voucher batch:', error);
+    res
+      .status(500)
+      .json(errorResponse('Failed to create physical vouchers', 'PHYSICAL_VOUCHER_BATCH_ERROR', 500));
+  } finally {
+    client.release();
   }
 });
 
@@ -157,6 +271,8 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
     personal_message = null,
     expires_at = null,
     send_email = true,
+    is_physical = false,
+    serial_number = null,
     code: customCode = null
   } = req.body;
 
@@ -260,8 +376,9 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
              code, voucher_type, service_id, initial_balance, remaining_balance,
              purchase_amount, payment_method, payment_reference, status,
              recipient_name, recipient_email, recipient_phone, sender_name,
-             personal_message, expires_at, issued_by, service_option_id
-           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11, $12, $13, $14, $15, $16)
+             personal_message, expires_at, issued_by, service_option_id,
+             is_physical, serial_number
+           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'active', $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
            RETURNING *`,
           [
             candidateCode,
@@ -279,7 +396,9 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
             personal_message ? String(personal_message).trim() : null,
             parsedExpiry,
             req.user.id,
-            serviceOptionId
+            serviceOptionId,
+            Boolean(is_physical),
+            serial_number ? String(serial_number).trim() : null
           ]
         );
         createdVoucher = insertRes.rows[0];
@@ -320,7 +439,7 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
   }
 
   let emailSent = false;
-  if (send_email !== false && createdVoucher.recipient_email) {
+  if (!is_physical && send_email !== false && createdVoucher.recipient_email) {
     try {
       const emailResult = await sendVoucherEmail(createdVoucher.recipient_email, {
         code: createdVoucher.code,

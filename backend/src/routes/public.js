@@ -7,6 +7,7 @@ import { createBooking, getBookingByNumber } from '../services/bookingService.js
 import { successResponse, errorResponse, notFoundResponse } from '../utils/apiResponse.js';
 import { ensureMediaTypeColumn } from '../utils/serviceMedia.js';
 import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
+import { getAdminSettingsCached } from '../utils/adminSettings.js';
 import { ensureServiceOptionsSchema, servicesTimeNeeded, SERVICE_OPTIONS_JSON, BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } from '../services/paymentService.js';
 
@@ -344,6 +345,17 @@ router.get('/bookings/available-slots', async (req, res) => {
 // Create public booking (no authentication required)
 router.post('/bookings', async (req, res) => {
   try {
+    const settings = await getAdminSettingsCached();
+    if (settings.enable_maintenance_mode) {
+      return res.status(503).json(
+        errorResponse('Online booking is temporarily paused for maintenance. Please contact the salon.', 'MAINTENANCE_MODE', 503)
+      );
+    }
+    if (!settings.enable_online_booking) {
+      return res.status(403).json(
+        errorResponse('Online bookings are currently disabled. Please call or visit the salon directly.', 'ONLINE_BOOKING_DISABLED', 403)
+      );
+    }
     const booking = await createBooking(req.body, false);
     res.status(201).json(successResponse(booking, 'Booking created successfully', 201));
   } catch (error) {
@@ -369,7 +381,8 @@ router.post('/walk-in', async (req, res) => {
       service_ids,
       service_options,
       worker_id,
-      worker_ids
+      worker_ids,
+      voucher_code
     } = req.body;
 
     if (!customer_name || !customer_phone) {
@@ -428,6 +441,7 @@ router.post('/walk-in', async (req, res) => {
       service_ids: finalServiceIds,
       service_options,
       notes,
+      voucher_code: voucher_code || null,
       payment_status: 'pending',
       total_amount: totalAmount,
       duration: totalDuration
@@ -729,7 +743,7 @@ router.post('/contact', async (req, res) => {
       </div>
     `;
 
-    const adminEmail = process.env.ADMIN_EMAIL || 'support@vonneex2x.store';
+    const adminEmail = process.env.ADMIN_EMAIL || 'support@vonnex2x.store';
     await sendEmail(adminEmail, adminSubject, `New message from ${name}: ${message}`, adminHtml);
 
     // Auto-reply to user
@@ -758,6 +772,7 @@ router.post('/vouchers/validate', async (req, res) => {
 
     const result = await query(
       `SELECT v.code, v.voucher_type, v.remaining_balance, v.service_id, v.service_option_id, v.status, v.expires_at,
+              v.is_physical, v.serial_number,
               s.name || COALESCE(' – ' || so.name, '') AS service_name
        FROM vouchers v
        LEFT JOIN services s ON v.service_id = s.id
@@ -778,6 +793,8 @@ router.post('/vouchers/validate', async (req, res) => {
           valid: true,
           code: voucher.code,
           voucher_type: voucher.voucher_type,
+          is_physical: Boolean(voucher.is_physical),
+          serial_number: voucher.serial_number || null,
           remaining_balance: Number(voucher.remaining_balance),
           service_id: voucher.service_id || null,
           service_name: voucher.service_name || null,

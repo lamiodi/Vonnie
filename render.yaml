@@ -1,8 +1,7 @@
 services:
   # Backend Service
-  # The repo root is the vone-x2x directory.
-  # rootDir is relative to the repo root, so the backend path is:
-  #   backend
+  # The repo root is the vonne-x2x directory.
+  # rootDir is relative to the repo root, so the backend path is: backend
   - type: web
     name: vonne-x2x-backend
     env: node
@@ -16,28 +15,33 @@ services:
         value: 5010
       - key: DATABASE_URL
         sync: false
+      - key: DATABASE_SSL
+        value: "true"
       - key: JWT_SECRET
         sync: false
+      - key: JWT_EXPIRES_IN
+        value: 12h
+      - key: FRONTEND_URL
+        value: https://www.vonnex2x.store
+      - key: API_URL
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ADMIN_EMAIL
+        sync: false
+      - key: SUPPORT_EMAIL
+        value: support@vonnex2x.store
       - key: PAYSTACK_SECRET_KEY
         sync: false
       - key: PAYSTACK_PUBLIC_KEY
         sync: false
-      - key: EMAIL_HOST
+      - key: WORDPRESS_API_KEY
         sync: false
-      - key: EMAIL_PORT
-        sync: false
-      - key: EMAIL_USER
-        sync: false
-      - key: EMAIL_PASS
-        sync: false
-      - key: WHATSAPP_API_TOKEN
-        sync: false
-      - key: WHATSAPP_PHONE_NUMBER_ID
+      - key: WORDPRESS_URL
         sync: false
 
   # Frontend Service
-  # rootDir is relative to the repo root, so the frontend path is:
-  #   frontend
+  # rootDir is relative to the repo root, so the frontend path is: frontend
   - type: web
     name: vonne-x2x-frontend
     env: static
@@ -46,4 +50,6 @@ services:
     staticPublishPath: dist
     envVars:
       - key: VITE_API_URL
+        sync: false
+      - key: VITE_PAYSTACK_PUBLIC_KEY
         sync: false

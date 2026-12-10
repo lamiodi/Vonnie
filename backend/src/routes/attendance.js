@@ -296,15 +296,15 @@ router.post('/checkout', authenticate, async (req, res) => {
       [new Date().toISOString(), latitude || null, longitude || null, locationVerificationStatus, worker_id, today]
     );
 
-    // Update user status to 'offline' on checkout
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'No check-in record found for today' });
+    }
+
+    // Update user status to 'offline' on checkout only after confirming a check-in existed
     try {
       await query("UPDATE users SET current_status = 'offline' WHERE id = $1", [worker_id]);
     } catch (statusError) {
       console.error('Failed to update user status on checkout:', statusError);
-    }
-
-    if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'No check-in record found for today' });
     }
 
     // Return appropriate message based on verification status
@@ -484,6 +484,9 @@ router.post('/verify-fingerprint', authenticate, async (req, res) => {
     const { worker_id, fingerprint_data } = req.body;
     if (!worker_id) {
       return res.status(400).json({ error: 'Worker ID is required' });
+    }
+    if (req.user.role === 'staff' && String(worker_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: 'Staff can only verify their own attendance' });
     }
 
     if (isShopClosedDay()) {
@@ -969,8 +972,19 @@ router.put('/correction-requests/:id', authenticate, authorize(['admin', 'manage
     const { status, review_notes } = req.body;
 
     if (!['approved', 'rejected'].includes(status)) {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Status must be "approved" or "rejected"' });
     }
+
+    // Helper: combine a YYYY-MM-DD date and an "HH:MM" or ISO time string into a valid Lagos ISO timestamp
+    const toLagosTimestamp = (dateVal, timeVal) => {
+      if (!timeVal) return null;
+      const str = String(timeVal).trim();
+      if (/^\d{4}-\d{2}-\d{2}T/.test(str)) return str;
+      const d = dateVal instanceof Date ? dateVal.toISOString().slice(0, 10) : String(dateVal).slice(0, 10);
+      const hhmm = str.length === 5 ? `${str}:00` : str;
+      return `${d}T${hhmm}+01:00`;
+    };
 
     // Get the correction request
     const requestResult = await client.query(
@@ -994,25 +1008,27 @@ router.put('/correction-requests/:id', authenticate, authorize(['admin', 'manage
       [status, req.user.id, review_notes || null, id]
     );
 
-    // If approved, update the attendance record
+    // If approved, upsert the attendance record cleanly (update if row exists, insert if worker missed check-in)
     if (status === 'approved') {
-      if (correctionReq.requested_check_in || correctionReq.requested_check_out) {
-        // Update existing attendance record
-        await client.query(
-          `UPDATE attendance
-           SET check_in_time = COALESCE($1, check_in_time),
-               check_out_time = COALESCE($2, check_out_time),
-               status = 'present',
-               updated_at = CURRENT_TIMESTAMP
-           WHERE worker_id = $3 AND date = $4`,
-          [correctionReq.requested_check_in, correctionReq.requested_check_out, correctionReq.worker_id, correctionReq.date]
-        );
-      } else {
-        // Create new attendance record if none exists
+      const resolvedCheckIn = toLagosTimestamp(correctionReq.date, correctionReq.requested_check_in);
+      const resolvedCheckOut = toLagosTimestamp(correctionReq.date, correctionReq.requested_check_out);
+
+      const updatedAttendance = await client.query(
+        `UPDATE attendance
+         SET check_in_time = COALESCE($1, check_in_time),
+             check_out_time = COALESCE($2, check_out_time),
+             status = 'present',
+             updated_at = CURRENT_TIMESTAMP
+         WHERE worker_id = $3 AND date = $4
+         RETURNING id`,
+        [resolvedCheckIn, resolvedCheckOut, correctionReq.worker_id, correctionReq.date]
+      );
+
+      if (updatedAttendance.rows.length === 0) {
         await client.query(
           `INSERT INTO attendance (worker_id, date, check_in_time, check_out_time, status, location_verification_status)
            VALUES ($1, $2, $3, $4, 'present', 'verified')`,
-          [correctionReq.worker_id, correctionReq.date, correctionReq.requested_check_in, correctionReq.requested_check_out]
+          [correctionReq.worker_id, correctionReq.date, resolvedCheckIn, resolvedCheckOut]
         );
       }
     }

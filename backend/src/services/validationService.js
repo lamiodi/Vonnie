@@ -144,7 +144,7 @@ export async function validateWorkerAvailability(workerIds, scheduledTime, estim
         END as availability_status
       FROM users u
       LEFT JOIN worker_overlaps wo ON wo.worker_id = u.id
-      WHERE u.id = ANY($1) AND u.role = 'staff'
+      WHERE u.id = ANY($1) AND u.role IN ('staff', 'manager')
     `;
 
     const availabilityResult = await query(availabilityQuery, [workerIds, startTime, endTime, excludeBookingId]);
@@ -342,14 +342,18 @@ export async function validateBookingData(bookingData, excludeBookingId = null) 
       errors.push('Invalid phone number format');
     }
 
-    // Validate scheduled time is in the future
+    // Validate scheduled time (allow walk-in / immediate bookings a 15-minute grace window)
     const scheduledTime = new Date(bookingData.scheduled_time);
     const now = new Date();
     const minAdvanceTime = 30; // 30 minutes minimum advance notice
+    const isWalkInBooking = bookingData.customer_type === 'walk_in';
+    const graceBoundary = new Date(now.getTime() - (isWalkInBooking ? 15 : 2) * 60 * 1000);
 
-    if (scheduledTime <= now) {
+    if (Number.isNaN(scheduledTime.getTime())) {
+      errors.push('Invalid scheduled time');
+    } else if (scheduledTime < graceBoundary) {
       errors.push('Scheduled time must be in the future');
-    } else if (scheduledTime < new Date(now.getTime() + minAdvanceTime * 60 * 1000)) {
+    } else if (!isWalkInBooking && scheduledTime < new Date(now.getTime() + minAdvanceTime * 60 * 1000)) {
       warnings.push('Booking is scheduled with less than 30 minutes advance notice');
     }
 
@@ -478,7 +482,7 @@ export async function validateWorkerAvailabilityWithLocking(workerIds, scheduled
       WITH locked_workers AS (
         SELECT id, name, current_status, is_active
         FROM users
-        WHERE id = ANY($1) AND role = 'staff'
+        WHERE id = ANY($1) AND role IN ('staff', 'manager')
         FOR UPDATE SKIP LOCKED
       )
       SELECT 

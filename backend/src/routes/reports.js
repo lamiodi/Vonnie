@@ -15,6 +15,7 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
       SELECT 
         t.id,
         t.total_amount,
+        COALESCE(t.voucher_amount, 0) AS voucher_amount,
         t.created_at,
         tii.quantity,
         tii.unit_price,
@@ -40,7 +41,7 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
     
     if (end_date) {
       paramCount++;
-      sql += ` AND t.created_at <= $${paramCount}`;
+      sql += ` AND t.created_at < ($${paramCount}::date + INTERVAL '1 day')`;
       params.push(end_date);
     }
     
@@ -74,7 +75,7 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
       
       if (!seenTransactions.has(transaction.id)) {
         seenTransactions.add(transaction.id);
-        acc[key].total_sales += parseFloat(transaction.total_amount || 0);
+        acc[key].total_sales += parseFloat(transaction.total_amount || 0) + parseFloat(transaction.voucher_amount || 0);
         acc[key].transaction_count += 1;
       }
       acc[key].items_sold += parseInt(transaction.quantity || 0);
@@ -99,7 +100,7 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
 // Inventory report
 router.get('/inventory', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
-    const result = await query('SELECT * FROM products ORDER BY name');
+    const result = await query('SELECT * FROM products WHERE is_active = true ORDER BY name');
     const data = result.rows;
     
     const report = {
@@ -362,49 +363,65 @@ router.get('/worker-performance', authenticate, authorize(['admin', 'manager']),
   try {
     const { start_date, end_date, worker_id } = req.query;
     
-    let sql = `
-      SELECT 
+    const params = [];
+    let paramCount = 0;
+    let bookingDateFilter = '';
+
+    if (start_date) {
+      paramCount++;
+      bookingDateFilter += ` AND b.scheduled_time >= $${paramCount}`;
+      params.push(start_date);
+    }
+    if (end_date) {
+      paramCount++;
+      bookingDateFilter += ` AND b.scheduled_time < ($${paramCount}::date + INTERVAL '1 day')`;
+      params.push(end_date);
+    }
+
+    let workerFilter = '';
+    if (worker_id) {
+      paramCount++;
+      workerFilter = ` AND u.id = $${paramCount}`;
+      params.push(worker_id);
+    }
+
+    // Aggregate per worker across both booking_workers and bookings.worker_id (1 row per worker)
+    const sql = `
+      WITH worker_bookings AS (
+        SELECT DISTINCT u.id AS worker_id, b.id AS booking_id, b.status
+        FROM users u
+        LEFT JOIN booking_workers bw ON bw.worker_id = u.id AND bw.status != 'cancelled'
+        LEFT JOIN bookings b ON (b.id = bw.booking_id OR b.worker_id = u.id) ${bookingDateFilter}
+        WHERE u.role IN ('staff', 'manager') AND u.is_active = true ${workerFilter}
+      )
+      SELECT
         u.id as worker_id,
         u.name as worker_name,
         u.email as worker_email,
-        COUNT(bs.id) as total_services_performed,
-        COUNT(DISTINCT b.id) FILTER (WHERE b.status = 'completed') as completed_services,
-        COUNT(DISTINCT b.id) FILTER (WHERE b.status = 'scheduled') as scheduled_bookings,
-        SUM(bs.total_price) as total_service_revenue,
-        AVG(bs.total_price) as average_service_value,
-        ${BOOKING_SERVICE_LABEL} as most_performed_service,
-        COUNT(bs.id) as service_frequency
+        COUNT(bs.id) FILTER (WHERE wb.status = 'completed') as total_services_performed,
+        COUNT(DISTINCT wb.booking_id) FILTER (WHERE wb.status = 'completed') as completed_services,
+        COUNT(DISTINCT wb.booking_id) FILTER (WHERE wb.status = 'scheduled') as scheduled_bookings,
+        COALESCE(SUM(bs.total_price) FILTER (WHERE wb.status = 'completed'), 0) as total_service_revenue,
+        COALESCE(AVG(bs.total_price) FILTER (WHERE wb.status = 'completed'), 0) as average_service_value,
+        (
+          SELECT ${BOOKING_SERVICE_LABEL}
+          FROM worker_bookings wb2
+          JOIN booking_services bs2 ON bs2.booking_id = wb2.booking_id
+          JOIN services s ON s.id = bs2.service_id
+          LEFT JOIN service_options so ON so.id = bs2.service_option_id
+          WHERE wb2.worker_id = u.id AND wb2.status = 'completed'
+          GROUP BY ${BOOKING_SERVICE_LABEL}
+          ORDER BY COUNT(*) DESC
+          LIMIT 1
+        ) as most_performed_service
       FROM users u
-      LEFT JOIN bookings b ON u.id = b.worker_id
-      LEFT JOIN booking_services bs ON bs.booking_id = b.id
-      LEFT JOIN services s ON bs.service_id = s.id
-      ${BOOKING_OPTION_JOIN}
-      WHERE u.role IN ('staff', 'manager') AND u.is_active = true
+      LEFT JOIN worker_bookings wb ON wb.worker_id = u.id
+      LEFT JOIN booking_services bs ON bs.booking_id = wb.booking_id
+      WHERE u.role IN ('staff', 'manager') AND u.is_active = true ${workerFilter}
+      GROUP BY u.id, u.name, u.email
+      ORDER BY total_service_revenue DESC
     `;
-    
-    const params = [];
-    let paramCount = 0;
-    
-    if (worker_id) {
-      paramCount++;
-      sql += ` AND u.id = $${paramCount}`;
-      params.push(worker_id);
-    }
-    
-    if (start_date) {
-      paramCount++;
-      sql += ` AND b.scheduled_time >= $${paramCount}`;
-      params.push(start_date);
-    }
 
-    if (end_date) {
-      paramCount++;
-      sql += ` AND b.scheduled_time <= $${paramCount}`;
-      params.push(end_date);
-    }
-    
-    sql += ` GROUP BY u.id, u.name, u.email, ${BOOKING_SERVICE_LABEL} ORDER BY total_service_revenue DESC`;
-    
     const result = await query(sql, params);
     
     res.json(successResponse(result.rows, 'Worker performance report generated successfully'));
@@ -458,7 +475,7 @@ router.get('/customers', authenticate, authorize(['admin', 'manager']), async (r
     
     if (end_date) {
       paramCount++;
-      sql += ` AND created_at <= $${paramCount}`;
+      sql += ` AND created_at < ($${paramCount}::date + INTERVAL '1 day')`;
       params.push(end_date);
     }
     
@@ -593,60 +610,38 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
   try {
     const { start_date, end_date } = req.query;
     
-    // Default to current month
+    // Default to current month when no explicit date bounds are provided
     const startDate = start_date || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
     const endDate = end_date || new Date().toISOString().split('T')[0];
     
-    // Get total sales from POS transactions
-    let salesSql = `
-      SELECT COALESCE(SUM(total_amount), 0) as total_sales, COUNT(*) as transaction_count
+    // Get total sales from POS transactions (including voucher-funded portion)
+    const salesSql = `
+      SELECT COALESCE(SUM(total_amount + COALESCE(voucher_amount, 0)), 0) as total_sales,
+             COALESCE(SUM(COALESCE(voucher_amount, 0)), 0) as voucher_redemptions,
+             COUNT(*) as transaction_count
       FROM pos_transactions
       WHERE status = 'completed'
-      AND payment_status = 'completed'
+        AND payment_status = 'completed'
+        AND created_at >= $1
+        AND created_at < ($2::date + INTERVAL '1 day')
     `;
-    const salesParams = [];
-    let salesParamCount = 0;
-    
-    if (start_date) {
-      salesParamCount++;
-      salesSql += ` AND created_at >= $${salesParamCount}`;
-      salesParams.push(start_date);
-    }
-    if (end_date) {
-      salesParamCount++;
-      salesSql += ` AND created_at <= $${salesParamCount}`;
-      salesParams.push(end_date);
-    }
-    
-    const salesResult = await query(salesSql, salesParams);
+    const salesResult = await query(salesSql, [startDate, endDate]);
     const totalSales = parseFloat(salesResult.rows[0].total_sales);
     const transactionCount = parseInt(salesResult.rows[0].transaction_count);
     
     // Get total sales from completed bookings not already accounted for in POS
-    let bookingSalesSql = `
+    const bookingSalesSql = `
       SELECT COALESCE(SUM(b.total_amount), 0) as total_booking_sales, COUNT(*) as booking_count
       FROM bookings b
       WHERE b.status = 'completed'
+        AND b.scheduled_time >= $1
+        AND b.scheduled_time < ($2::date + INTERVAL '1 day')
         AND NOT EXISTS (
           SELECT 1 FROM pos_transactions pt
           WHERE pt.booking_id = b.id AND pt.status = 'completed' AND pt.payment_status = 'completed'
         )
     `;
-    const bookingSalesParams = [];
-    let bookingParamCount = 0;
-    
-    if (start_date) {
-      bookingParamCount++;
-      bookingSalesSql += ` AND b.scheduled_time >= $${bookingParamCount}`;
-      bookingSalesParams.push(start_date);
-    }
-    if (end_date) {
-      bookingParamCount++;
-      bookingSalesSql += ` AND b.scheduled_time <= $${bookingParamCount}`;
-      bookingSalesParams.push(end_date);
-    }
-    
-    const bookingSalesResult = await query(bookingSalesSql, bookingSalesParams);
+    const bookingSalesResult = await query(bookingSalesSql, [startDate, endDate]);
     const totalBookingSales = parseFloat(bookingSalesResult.rows[0].total_booking_sales);
     const bookingCount = parseInt(bookingSalesResult.rows[0].booking_count);
     
@@ -654,26 +649,12 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
     const totalRevenue = totalSales + totalBookingSales;
     
     // Get total expenses
-    let expenseSql = `
-      SELECT COALESCE(SUM(amount), 0) as total_expenses, COUNT(*) as expense_count
-      FROM expenses
-      WHERE 1=1
-    `;
-    const expenseParams = [];
-    let expenseParamCount = 0;
-    
-    if (start_date) {
-      expenseParamCount++;
-      expenseSql += ` AND date >= $${expenseParamCount}`;
-      expenseParams.push(start_date);
-    }
-    if (end_date) {
-      expenseParamCount++;
-      expenseSql += ` AND date <= $${expenseParamCount}`;
-      expenseParams.push(end_date);
-    }
-    
-    const expenseResult = await query(expenseSql, expenseParams);
+    const expenseResult = await query(
+      `SELECT COALESCE(SUM(amount), 0) as total_expenses, COUNT(*) as expense_count
+       FROM expenses
+       WHERE date >= $1 AND date <= $2`,
+      [startDate, endDate]
+    );
     const totalExpenses = parseFloat(expenseResult.rows[0].total_expenses);
     const expenseCount = parseInt(expenseResult.rows[0].expense_count);
     
@@ -682,58 +663,29 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
     const profitMargin = totalRevenue > 0 ? (netProfit / totalRevenue * 100).toFixed(1) : 0;
     
     // Get expense breakdown by category
-    let categorySql = `
-      SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
-      FROM expenses
-      WHERE 1=1
-    `;
-    const categoryParams = [];
-    let catParamCount = 0;
+    const categoryResult = await query(
+      `SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count
+       FROM expenses
+       WHERE date >= $1 AND date <= $2
+       GROUP BY category ORDER BY total DESC`,
+      [startDate, endDate]
+    );
     
-    if (start_date) {
-      catParamCount++;
-      categorySql += ` AND date >= $${catParamCount}`;
-      categoryParams.push(start_date);
-    }
-    if (end_date) {
-      catParamCount++;
-      categorySql += ` AND date <= $${catParamCount}`;
-      categoryParams.push(end_date);
-    }
-    
-    categorySql += ` GROUP BY category ORDER BY total DESC`;
-    const categoryResult = await query(categorySql, categoryParams);
-    
-    // Get daily profit trend (parameterized to prevent SQL injection)
-    const dailyParams = [];
-    let salesDateFilter = '';
-    let expenseDateFilter = '';
-    if (start_date) {
-      dailyParams.push(start_date);
-      const idx = dailyParams.length;
-      salesDateFilter += ` AND created_at >= $${idx}`;
-      expenseDateFilter += ` AND date >= $${idx}`;
-    }
-    if (end_date) {
-      dailyParams.push(end_date);
-      const idx = dailyParams.length;
-      salesDateFilter += ` AND created_at <= $${idx}`;
-      expenseDateFilter += ` AND date <= $${idx}`;
-    }
-
+    // Get daily profit trend (inclusive of endDate)
     const dailySql = `
       WITH daily_sales AS (
-        SELECT DATE(created_at) as date, COALESCE(SUM(total_amount), 0) as sales
+        SELECT DATE(created_at) as date, COALESCE(SUM(total_amount + COALESCE(voucher_amount, 0)), 0) as sales
         FROM pos_transactions
-        WHERE status = 'completed' AND payment_status = 'completed'
-        ${salesDateFilter}
+        WHERE status = 'completed'
+          AND payment_status = 'completed'
+          AND created_at >= $1
+          AND created_at < ($2::date + INTERVAL '1 day')
         GROUP BY DATE(created_at)
       ),
       daily_expenses AS (
         SELECT date, COALESCE(SUM(amount), 0) as expenses
         FROM expenses
-        WHERE 1=1
-        ${expenseDateFilter}
+        WHERE date >= $1 AND date <= $2
         GROUP BY date
       )
       SELECT 
@@ -746,7 +698,7 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       ORDER BY date DESC
       LIMIT 30
     `;
-    const dailyResult = await query(dailySql, dailyParams);
+    const dailyResult = await query(dailySql, [startDate, endDate]);
     
     res.json(successResponse({
       summary: {

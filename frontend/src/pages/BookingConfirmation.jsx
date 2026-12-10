@@ -67,6 +67,7 @@ const BookingConfirmation = () => {
     duration: bookingData?.duration || 60,
     status: bookingData?.status || 'scheduled',
     payment_status: bookingData?.payment_status || 'pending',
+    voucher_code: bookingData?.voucher_code || '',
     notes: bookingData?.notes || ''
   };
 
@@ -89,7 +90,8 @@ const BookingConfirmation = () => {
             total_amount: apiData.total_amount ?? validatedBookingData.total_amount,
             duration: apiData.duration ?? validatedBookingData.duration,
             status: apiData.status ?? validatedBookingData.status,
-            payment_status: apiData.payment_status ?? validatedBookingData.payment_status
+            payment_status: apiData.payment_status ?? validatedBookingData.payment_status,
+            voucher_code: apiData.voucher_code ?? validatedBookingData.voucher_code
           };
           setServerBooking(merged);
         }
@@ -344,6 +346,13 @@ const BookingConfirmation = () => {
                     Email
                   </span>
                   <span className="font-semibold text-vb-ink break-all">{displayData.customer_email}</span>
+                </div>
+              )}
+
+              {displayData.voucher_code && (
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-vb-soft">Voucher Attached</span>
+                  <span className="vonne-font-mono font-semibold text-vb-gold">{displayData.voucher_code}</span>
                 </div>
               )}
 

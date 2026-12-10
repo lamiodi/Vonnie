@@ -124,10 +124,10 @@ export const useBookings = () => {
       if (!isAuthenticated()) {
         throw new Error('Authentication required to get wait time');
       }
-      const data = await apiGet(API_ENDPOINTS.BOOKING_WAIT_TIME(id));
+      const data = await apiPost(API_ENDPOINTS.BOOKING_WAIT_TIME(id), {});
       return data;
     } catch (err) {
-      setError(err.message);
+      setError(err?.error?.message || err?.message || 'Failed to check wait time');
       throw err;
     }
   };

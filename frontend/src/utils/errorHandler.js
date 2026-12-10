@@ -9,20 +9,23 @@ export const handleError = (error, customMessage = null) => {
   let message = customMessage;
   
   if (!message) {
-    // Extract error message from different error types
-    if (error.response?.data?.error) {
-      // Handle standard API error objects
+    // Extract error message from both unwrapped api.js errors ({ success: false, error: { message }, status })
+    // and raw axios errors ({ response: { data: { error | message }, status } })
+    const statusCode = error?.status || error?.response?.status;
+    if (error?.error) {
+      message = typeof error.error === 'object' ? (error.error.message || 'An error occurred') : String(error.error);
+    } else if (error?.response?.data?.error) {
       if (typeof error.response.data.error === 'object') {
         message = error.response.data.error.message || 'An error occurred';
       } else {
         message = error.response.data.error;
       }
-    } else if (error.response?.data?.message) {
+    } else if (error?.response?.data?.message) {
       message = error.response.data.message;
-    } else if (error.message) {
+    } else if (error?.message) {
       message = error.message;
-    } else if (error.response?.status) {
-      switch (error.response.status) {
+    } else if (statusCode) {
+      switch (statusCode) {
         case 400:
           message = 'The information provided is invalid. Please check your input and try again.';
           break;

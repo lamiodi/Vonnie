@@ -264,7 +264,20 @@ const CouponManagement = () => {
     <div className="p-6">
       <div className="flex justify-between items-center mb-6">
         <h1 className="text-3xl font-bold text-gray-800">Coupon Management</h1>
-      
+        {isAdmin && (
+          <button
+            onClick={() => setShowForm(true)}
+            className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] flex items-center space-x-2"
+            aria-label="Create new coupon"
+          >
+            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+            </svg>
+            <span>Create Coupon</span>
+          </button>
+        )}
+      </div>
+
       {/* Coupon Statistics Summary */}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-white rounded-lg shadow p-4">
@@ -286,30 +299,17 @@ const CouponManagement = () => {
         <div className="bg-white rounded-lg shadow p-4">
           <div className="text-sm font-medium text-gray-500">Avg Usage Rate</div>
           <div className="text-2xl font-bold text-[#1f1f1f]">
-            {coupons.length > 0 
-              ? Math.round(
-                  coupons
-                    .filter(c => c.usage_limit)
-                    .reduce((sum, c) => sum + ((c.used_count / c.usage_limit) * 100), 0) / 
-                  coupons.filter(c => c.usage_limit).length || 1
-                ) + '%'
-              : '0%'
-            }
+            {(() => {
+              const limited = coupons.filter(c => Number(c.usage_limit) > 0);
+              if (limited.length === 0) return '0%';
+              const avg = limited.reduce(
+                (sum, c) => sum + (((c.used_count || 0) / Number(c.usage_limit)) * 100),
+                0
+              ) / limited.length;
+              return `${Math.round(avg)}%`;
+            })()}
           </div>
         </div>
-      </div>
-        {isAdmin && (
-          <button
-            onClick={() => setShowForm(true)}
-            className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] flex items-center space-x-2"
-            aria-label="Create new coupon"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-            </svg>
-            <span>Create Coupon</span>
-          </button>
-        )}
       </div>
 
       {/* Create/Edit Form Modal */}

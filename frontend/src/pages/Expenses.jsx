@@ -151,8 +151,10 @@ const Expenses = () => {
       setShowForm(false);
       setEditingExpense(null);
       resetForm();
-      fetchExpenses();
-      fetchSummary();
+      if (isOnline) {
+        fetchExpenses();
+        fetchSummary();
+      }
     } catch (error) {
       const msg = error.error?.message || error.message || 'Failed to save expense';
       toast.error(msg);
@@ -162,7 +164,7 @@ const Expenses = () => {
   const handleEdit = (expense) => {
     setEditingExpense(expense);
     setFormData({
-      date: expense.date,
+      date: expense.date ? String(expense.date).slice(0, 10) : '',
       amount: expense.amount,
       category: expense.category,
       payment_method: expense.payment_method,
@@ -238,6 +240,10 @@ const Expenses = () => {
   };
 
   const totalExpenses = expenses.reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+  const currentMonthPrefix = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }).slice(0, 7);
+  const thisMonthExpenses = expenses
+    .filter(e => String(e.date || '').slice(0, 7) === currentMonthPrefix)
+    .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
 
   return (
     <div className="p-4 md:p-6">
@@ -286,7 +292,7 @@ const Expenses = () => {
         <div className="bg-gradient-to-br from-gray-50 to-gray-100 rounded-xl p-4 border border-gray-200">
           <div className="text-xs font-medium text-gray-600">This Month</div>
           <div className="text-lg font-bold text-[#1f1f1f] mt-1">
-            {formatCurrency(totalExpenses)}
+            {formatCurrency(thisMonthExpenses)}
           </div>
         </div>
         <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-xl p-4 border border-green-200">

@@ -111,6 +111,35 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     if (customer_info.email) customer_info.email = String(customer_info.email).trim().slice(0, 255).toLowerCase();
     if (customer_info.phone) customer_info.phone = String(customer_info.phone).trim().slice(0, 20);
 
+    // Idempotency guard: if a completed/pending transaction already exists for this payment_reference,
+    // avoid duplicate charging / double stock & voucher deduction (e.g. Paystack webhook race)
+    if (payment_reference && String(payment_reference).trim()) {
+      const existingRefRes = await client.query(
+        'SELECT * FROM pos_transactions WHERE payment_reference = $1 FOR UPDATE',
+        [String(payment_reference).trim()]
+      );
+      if (existingRefRes.rows.length > 0) {
+        const existingTxn = existingRefRes.rows[0];
+        // If webhook created a bare fallback row (created_by IS NULL), let checkout enrich it instead of duplicating
+        if (existingTxn.created_by !== null) {
+          await client.query('COMMIT');
+          return res.status(200).json(
+            successResponse(
+              {
+                ...existingTxn,
+                voucher_amount: Number(existingTxn.voucher_amount || 0),
+                net_payable: Number(existingTxn.total_amount || 0),
+                duplicate_reference: true
+              },
+              'Transaction already processed for this payment reference'
+            )
+          );
+        }
+        // Remove bare webhook fallback row so this full checkout transaction replaces it cleanly
+        await client.query('DELETE FROM pos_transactions WHERE id = $1', [existingTxn.id]);
+      }
+    }
+
     let booking = null;
     let service_amount = 0;
     // Get booking if provided
@@ -360,7 +389,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       if (payment_method === 'voucher' && net_payable > 0) {
         await client.query('ROLLBACK');
         return res.status(400).json(errorResponse(
-          `Voucher covers â‚¦${voucher_amount.toLocaleString()}. Remaining â‚¦${net_payable.toLocaleString()} must be paid with another method.`,
+          `Voucher covers ₦${voucher_amount.toLocaleString()}. Remaining ₦${net_payable.toLocaleString()} must be paid with another method.`,
           'VOUCHER_INSUFFICIENT_BALANCE',
           400
         ));
@@ -521,6 +550,38 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
            WHERE id = $6`,
           ['completed', 'completed', payment_method, payment_reference || null, computed_total, booking.id]
         );
+
+        // Release assigned workers from this booking once completed so they don't remain stuck as 'busy'
+        const assignedWorkersRes = await client.query(
+          `UPDATE booking_workers
+           SET status = 'completed'
+           WHERE booking_id = $1 AND status = 'active'
+           RETURNING worker_id`,
+          [booking.id]
+        );
+        const workerIdsToCheck = new Set(assignedWorkersRes.rows.map((r) => r.worker_id).filter(Boolean));
+        if (booking.worker_id) workerIdsToCheck.add(booking.worker_id);
+
+        for (const workerId of workerIdsToCheck) {
+          const activeOther = await client.query(
+            `SELECT 1
+             FROM booking_workers bw
+             JOIN bookings b ON b.id = bw.booking_id
+             WHERE bw.worker_id = $1
+               AND bw.status = 'active'
+               AND b.id != $2
+               AND b.status = 'in-progress'
+             LIMIT 1`,
+            [workerId, booking.id]
+          );
+          if (activeOther.rows.length === 0) {
+            await client.query(
+              `UPDATE users SET current_status = 'available', updated_at = CURRENT_TIMESTAMP
+               WHERE id = $1 AND current_status = 'busy'`,
+              [workerId]
+            );
+          }
+        }
       } else {
         // Pending payments (e.g. Paystack) will later be finalized by webhooks, but we record the accurate total now
         await client.query(
@@ -551,16 +612,36 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       const recipientName = booking?.customer_name || customer_info?.name || transaction.customer_name || 'Valued Customer';
 
       let receiptItems = [];
+      if (booking && service_amount > 0) {
+        receiptItems.push({
+          name: booking.service_name || 'Salon Service',
+          quantity: 1,
+          price: Number(service_amount)
+        });
+      }
       if (items && items.length > 0) {
-        receiptItems = items.map(i => ({
-          name: i.name || i.product_name || i.service_name || (i.type === 'service' ? 'Salon Service' : 'Product'),
-          amount: Number(i.price || i.unit_price || 0) * Number(i.quantity || 1)
-        }));
+        receiptItems.push(
+          ...items.map((i) => ({
+            name: i.name || i.product_name || i.service_name || (i.type === 'service' ? 'Salon Service' : 'Product'),
+            quantity: Number(i.quantity || 1),
+            price: Number(i.price || i.unit_price || 0)
+          }))
+        );
       } else if (products && products.length > 0) {
-        receiptItems = products.map(p => ({
-          name: p.name || 'Product',
-          amount: Number(p.price || 0) * Number(p.quantity || 1)
-        }));
+        receiptItems.push(
+          ...products.map((p) => ({
+            name: p.name || 'Product',
+            quantity: Number(p.quantity || 1),
+            price: Number(p.price || 0)
+          }))
+        );
+      }
+      if (booking_misc_amount > 0) {
+        receiptItems.push({
+          name: 'Additional / Misc Charges',
+          quantity: 1,
+          price: Number(booking_misc_amount)
+        });
       }
 
       if (recipientEmail) {
@@ -617,7 +698,7 @@ router.post('/payment/initialize', authenticate, async (req, res) => {
         email,
         amount: amount * 100, // Convert to kobo
         reference: `${booking_number}_${Date.now()}`,
-        callback_url: `${process.env.FRONTEND_URL}/payment/callback`,
+        callback_url: `${process.env.FRONTEND_URL || 'https://www.vonnex2x.store'}/payment/callback`,
         metadata
       },
       {
@@ -944,8 +1025,16 @@ router.post('/transactions/:id/verify-payment', authenticate, authorize(['manage
 });
 // (Route moved above the dynamic :id route to prevent shadowing)
 
-// Process refund for a POS transaction
+// Refunds are disabled per salon policy (no refunds)
 router.post('/transactions/:id/refund', authenticate, authorize(['manager', 'admin']), async (req, res) => {
+  return res.status(403).json(
+    errorResponse('Refunds are disabled per Vonne X2X salon policy.', 'REFUNDS_DISABLED', 403)
+  );
+});
+
+// Legacy refund block removed per no-refunds salon policy.
+/*
+router.post('/transactions/:id/refund-disabled', authenticate, authorize(['manager', 'admin']), async (req, res) => {
   const { id } = req.params;
   const { reason, refund_type = 'full' } = req.body;
   const processed_by = req.user.id;
@@ -1095,8 +1184,9 @@ router.post('/transactions/:id/refund', authenticate, authorize(['manager', 'adm
     client.release();
   }
 });
+*/
 
-// Cancel / Void a pending POS transaction and restore stock
+// Cancel / Void a pending POS transaction and restore stock + any deducted voucher credit
 router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
@@ -1117,7 +1207,7 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
     }
     if (txn.payment_status === 'completed') {
       await client.query('ROLLBACK');
-      return res.status(400).json(errorResponse('Completed transactions must be refunded, not cancelled', 'CANNOT_CANCEL_COMPLETED', 400));
+      return res.status(400).json(errorResponse('Completed transactions cannot be cancelled (no-refund policy)', 'CANNOT_CANCEL_COMPLETED', 400));
     }
 
     // Restore stock for any items
@@ -1143,6 +1233,38 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
       }
     }
 
+    // Restore any voucher credit deducted on this unpaid pending transaction
+    let voucherRestored = false;
+    const deductedVoucherAmount = Number(txn.voucher_amount || 0);
+    if (txn.voucher_id && deductedVoucherAmount > 0) {
+      const vRes = await client.query('SELECT * FROM vouchers WHERE id = $1 FOR UPDATE', [txn.voucher_id]);
+      if (vRes.rows.length > 0) {
+        const voucher = vRes.rows[0];
+        const restoredBalance = Number(
+          Math.min(Number(voucher.initial_balance), Number(voucher.remaining_balance) + deductedVoucherAmount).toFixed(2)
+        );
+        const restoredStatus = voucher.status === 'redeemed' && restoredBalance > 0 ? 'active' : voucher.status;
+        await client.query(
+          `UPDATE vouchers SET remaining_balance = $1, status = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+          [restoredBalance, restoredStatus, voucher.id]
+        );
+        await client.query(
+          `INSERT INTO voucher_transactions (voucher_id, transaction_id, booking_id, action, amount, balance_after, note, performed_by)
+           VALUES ($1, $2, $3, 'reversed', $4, $5, $6, $7)`,
+          [
+            voucher.id,
+            txn.id,
+            txn.booking_id || null,
+            deductedVoucherAmount,
+            restoredBalance,
+            `Pending transaction ${txn.transaction_number} cancelled: ${reason}`,
+            req.user.id
+          ]
+        );
+        voucherRestored = true;
+      }
+    }
+
     // Mark cancelled
     await client.query(
       `UPDATE pos_transactions 
@@ -1154,6 +1276,19 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
       [` [Cancelled: ${reason}]`, id]
     );
 
+    // Log void audit trail
+    await client.query(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_values, new_values, ip_address)
+       VALUES ($1, 'void', 'pos_transaction', $2, $3, $4, $5)`,
+      [
+        req.user.id,
+        txn.id,
+        JSON.stringify({ status: txn.status, payment_status: txn.payment_status, voucher_amount: deductedVoucherAmount }),
+        JSON.stringify({ status: 'cancelled', reason, voucher_restored: voucherRestored }),
+        req.ip || null
+      ]
+    ).catch(() => {});
+
     // If attached to a booking that is still pending payment, reset booking
     if (txn.booking_id) {
       await client.query(
@@ -1163,7 +1298,14 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
     }
 
     await client.query('COMMIT');
-    res.json(successResponse({ transaction_id: id, status: 'cancelled', stock_restored: true }, 'Transaction cancelled and inventory restored'));
+    res.json(
+      successResponse(
+        { transaction_id: id, status: 'cancelled', stock_restored: true, voucher_restored: voucherRestored },
+        voucherRestored
+          ? 'Transaction cancelled, inventory and voucher balance restored'
+          : 'Transaction cancelled and inventory restored'
+      )
+    );
   } catch (err) {
     await client.query('ROLLBACK');
     console.error('Cancel transaction error:', err);

@@ -1,6 +1,7 @@
 import express from 'express';
 import { query } from '../config/database.js';
 import { authenticate, authorize } from '../middleware/auth.js';
+import { ensureAdminSettingsTable, invalidateAdminSettingsCache } from '../utils/adminSettings.js';
 
 const router = express.Router();
 
@@ -187,6 +188,7 @@ router.get('/settings', authenticate, authorize(['admin']), async (req, res) => 
 // Update admin settings (simplified version)
 router.put('/settings', authenticate, authorize(['admin']), async (req, res) => {
   try {
+    await ensureAdminSettingsTable();
     const {
       enable_online_booking,
       enable_email_notifications,
@@ -212,6 +214,7 @@ router.put('/settings', authenticate, authorize(['admin']), async (req, res) => 
       enable_maintenance_mode,
       userId
     ]);
+    invalidateAdminSettingsCache();
     
     res.json({
       success: true,

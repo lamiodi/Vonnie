@@ -153,10 +153,20 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
   } = req.body;
   
   try {
+    if (!code || !String(code).trim()) {
+      return res.status(400).json(errorResponse('Coupon code is required', 'MISSING_COUPON_CODE', 400));
+    }
+    if (discount_value !== undefined && (!Number.isFinite(Number(discount_value)) || Number(discount_value) <= 0)) {
+      return res.status(400).json(errorResponse('Discount value must be greater than 0', 'INVALID_DISCOUNT_VALUE', 400));
+    }
+    if (discount_type === 'percentage' && Number(discount_value) > 100) {
+      return res.status(400).json(errorResponse('Percentage discount cannot exceed 100%', 'INVALID_DISCOUNT_VALUE', 400));
+    }
+    const normalizedCode = String(code).trim().toUpperCase();
     // Check if coupon code already exists (excluding current coupon)
     const existingCoupon = await query(
       'SELECT id FROM coupons WHERE code = $1 AND id != $2',
-      [code.toUpperCase(), id]
+      [normalizedCode, id]
     );
     
     if (existingCoupon.rows.length > 0) {

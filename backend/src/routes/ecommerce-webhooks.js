@@ -80,24 +80,27 @@ async function handleEcommerceSuccess(data) {
     return;
   }
 
+  const client = await getClient();
+  let order;
   try {
+    await client.query('BEGIN');
     // ─────────────────────────────────────────────────────────────
-    // STEP 1: Find and update order in YOUR database
+    // STEP 1: Lock and update order atomically to prevent duplicate stock deduction
     // ─────────────────────────────────────────────────────────────
-    const orderResult = await query(
-      `SELECT * FROM ecommerce_orders WHERE id = $1 AND status = 'pending_payment'`,
+    const orderResult = await client.query(
+      `SELECT * FROM ecommerce_orders WHERE id = $1 AND status = 'pending_payment' FOR UPDATE`,
       [orderId]
     );
 
     if (orderResult.rows.length === 0) {
+      await client.query('ROLLBACK');
       console.log(`Order ${orderId} not found or already processed`);
       return;
     }
 
-    const order = orderResult.rows[0];
+    order = orderResult.rows[0];
 
-    // Update order status
-    await query(
+    await client.query(
       `UPDATE ecommerce_orders 
        SET status = 'completed', 
            paystack_reference = $1, 
@@ -110,22 +113,51 @@ async function handleEcommerceSuccess(data) {
     console.log(`Order ${orderId} marked as completed`);
 
     // ─────────────────────────────────────────────────────────────
-    // STEP 2: Deduct stock in YOUR database
+    // STEP 2: Atomically deduct stock (including stock_by_size if size provided)
     // ─────────────────────────────────────────────────────────────
     const items = typeof order.items === 'string' ? JSON.parse(order.items) : order.items;
 
     for (const item of items) {
-      await query(
-        `UPDATE products 
-         SET stock_level = stock_level - $1,
-             updated_at = NOW()
-         WHERE id = $2 AND stock_level >= $1`,
-        [item.quantity, item.product_id]
-      );
+      const qty = parseInt(item.quantity, 10) || 1;
+      if (item.size) {
+        const prodRes = await client.query(
+          'SELECT stock_level, stock_by_size FROM products WHERE id = $1 FOR UPDATE',
+          [item.product_id]
+        );
+        if (prodRes.rows.length > 0) {
+          const stockBySize = { ...(prodRes.rows[0].stock_by_size || {}) };
+          stockBySize[item.size] = Math.max(0, (Number(stockBySize[item.size]) || 0) - qty);
+          await client.query(
+            `UPDATE products
+             SET stock_by_size = $1,
+                 stock_level = GREATEST(0, stock_level - $2),
+                 updated_at = NOW()
+             WHERE id = $3`,
+            [stockBySize, qty, item.product_id]
+          );
+        }
+      } else {
+        await client.query(
+          `UPDATE products 
+           SET stock_level = GREATEST(0, stock_level - $1),
+               updated_at = NOW()
+           WHERE id = $2`,
+          [qty, item.product_id]
+        );
+      }
     }
 
+    await client.query('COMMIT');
     console.log(`Stock deducted for order ${orderId}`);
+  } catch (txError) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error(`Error committing ecommerce order ${orderId}:`, txError);
+    return;
+  } finally {
+    client.release();
+  }
 
+  try {
     // ─────────────────────────────────────────────────────────────
     // STEP 3: Send callback to WordPress
     // ─────────────────────────────────────────────────────────────

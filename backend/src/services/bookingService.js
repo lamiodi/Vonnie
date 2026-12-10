@@ -385,7 +385,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
                 <div style="text-align: center; margin: 20px 0; padding: 15px; background: #faf8ff; border-radius: 8px;">
                   <p style="margin: 0 0 5px 0; color: #65548b; font-size: 13px; font-family: 'Patrick Hand', cursive;">Questions? Contact us at</p>
                   <p style="margin: 0; color: #9333ea; font-weight: 600; font-family: 'Patrick Hand', cursive;">
-                    <a href="mailto:support@vonneex2x.store" style="color: #9333ea; text-decoration: none;">support@vonneex2x.store</a>
+                    <a href="mailto:support@vonnex2x.store" style="color: #9333ea; text-decoration: none;">support@vonnex2x.store</a>
                   </p>
                 </div>
               </div>
@@ -660,7 +660,7 @@ export const updateBookingStatus = async (bookingId, status, user) => {
               
               <div style="text-align: center; margin: 30px 0; padding: 20px; background: #f0fdf4; border-radius: 12px;">
                 <p style="margin: 0 0 10px 0; color: #10b981; font-size: 16px; font-weight: 600;">We look forward to serving you!</p>
-                <p style="margin: 0; color: #64748b; font-size: 14px;">Need to reschedule? Contact us at <a href="mailto:support@vonneex2x.store" style="color: #059669;">support@vonneex2x.store</a></p>
+                <p style="margin: 0; color: #64748b; font-size: 14px;">Need to reschedule? Contact us at <a href="mailto:support@vonnex2x.store" style="color: #059669;">support@vonnex2x.store</a></p>
               </div>
             ` : `
               <p style="font-size: 16px; color: #4b5563; line-height: 1.6; margin-bottom: 25px;">
@@ -695,7 +695,7 @@ export const updateBookingStatus = async (bookingId, status, user) => {
               
               <div style="text-align: center; margin: 30px 0; padding: 20px; background: #fef2f2; border-radius: 12px;">
                 <p style="margin: 0 0 10px 0; color: #ef4444; font-size: 14px;">We regret the inconvenience.</p>
-                <p style="margin: 0; color: #64748b; font-size: 14px;">Contact us to reschedule: <a href="mailto:support@vonneex2x.store" style="color: #dc2626;">support@vonneex2x.store</a></p>
+                <p style="margin: 0; color: #64748b; font-size: 14px;">Contact us to reschedule: <a href="mailto:support@vonnex2x.store" style="color: #dc2626;">support@vonnex2x.store</a></p>
               </div>
             `}
             

@@ -50,7 +50,10 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
     const results = [];
     const conflicts = [];
 
-    for (const txn of transactions) {
+    for (let idx = 0; idx < transactions.length; idx += 1) {
+      const txn = transactions[idx];
+      const sp = `sp_txn_${idx}`;
+      await client.query(`SAVEPOINT ${sp}`);
       try {
         // Check for duplicate by temp receipt number
         if (txn.transactionNumber && txn.transactionNumber.startsWith('LOCAL-TXN-')) {
@@ -59,6 +62,7 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
             [txn.transactionNumber]
           );
           if (dupCheck.rows.length > 0) {
+            await client.query(`RELEASE SAVEPOINT ${sp}`);
             results.push({
               localId: txn.localId,
               status: 'duplicate',
@@ -122,6 +126,9 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
         }
 
         if (hasStockIssue) {
+          // Roll back any partial deductions made for earlier items in this conflicted transaction
+          await client.query(`ROLLBACK TO SAVEPOINT ${sp}`);
+          await client.query(`RELEASE SAVEPOINT ${sp}`);
           conflicts.push({
             localId: txn.localId,
             transactionNumber: txn.transactionNumber,
@@ -190,6 +197,7 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
           }
         }
 
+        await client.query(`RELEASE SAVEPOINT ${sp}`);
         results.push({
           localId: txn.localId,
           status: 'synced',
@@ -198,6 +206,8 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
         });
 
       } catch (itemError) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {});
+        await client.query(`RELEASE SAVEPOINT ${sp}`).catch(() => {});
         console.error('Error processing synced transaction:', itemError);
         results.push({
           localId: txn.localId,
@@ -226,9 +236,9 @@ router.post('/batch-transactions', authenticate, authorize(['staff', 'manager', 
 });
 
 /**
- * POST /api/sync/batch-expenses — Bulk create offline expenses
+ * POST /api/sync/batch-expenses — Bulk create/update offline expenses
  */
-router.post('/batch-expenses', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
+router.post('/batch-expenses', authenticate, authorize(['manager', 'admin']), async (req, res) => {
   const client = await getClient();
   try {
     const { expenses } = req.body;
@@ -240,27 +250,68 @@ router.post('/batch-expenses', authenticate, authorize(['staff', 'manager', 'adm
 
     const results = [];
 
-    for (const exp of expenses) {
+    for (let idx = 0; idx < expenses.length; idx += 1) {
+      const exp = expenses[idx];
+      const sp = `sp_exp_${idx}`;
+      await client.query(`SAVEPOINT ${sp}`);
       try {
-        const result = await client.query(
-          `INSERT INTO expenses
-           (date, amount, category, payment_method, supplier, description, receipt_reference, recorded_by, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
-           RETURNING id`,
-          [
-            exp.date || new Date().toISOString().split('T')[0],
-            exp.amount,
-            exp.category,
-            exp.paymentMethod || exp.payment_method || 'cash',
-            exp.supplier || null,
-            exp.description || null,
-            exp.receiptReference || exp.receipt_reference || null,
-            req.user.id,
-            exp.createdAt || new Date().toISOString()
-          ]
-        );
-        results.push({ localId: exp.localId, status: 'synced', serverId: result.rows[0].id });
+        const amount = Number(exp.amount);
+        if (!Number.isFinite(amount) || amount <= 0) {
+          throw new Error('Expense amount must be greater than 0');
+        }
+        if (!exp.category || !String(exp.category).trim()) {
+          throw new Error('Expense category is required');
+        }
+
+        let serverId;
+        if (exp.isEdit && exp.expenseId) {
+          const updateRes = await client.query(
+            `UPDATE expenses
+             SET date = $1, amount = $2, category = $3, payment_method = $4,
+                 supplier = $5, description = $6, receipt_reference = $7, updated_at = NOW()
+             WHERE id = $8
+             RETURNING id`,
+            [
+              exp.date || new Date().toISOString().split('T')[0],
+              amount,
+              String(exp.category).trim(),
+              exp.paymentMethod || exp.payment_method || 'cash',
+              exp.supplier || null,
+              exp.description || null,
+              exp.receiptReference || exp.receipt_reference || null,
+              exp.expenseId
+            ]
+          );
+          if (updateRes.rows.length === 0) {
+            throw new Error(`Expense ${exp.expenseId} not found for offline edit`);
+          }
+          serverId = updateRes.rows[0].id;
+        } else {
+          const result = await client.query(
+            `INSERT INTO expenses
+             (date, amount, category, payment_method, supplier, description, receipt_reference, recorded_by, created_at)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+             RETURNING id`,
+            [
+              exp.date || new Date().toISOString().split('T')[0],
+              amount,
+              String(exp.category).trim(),
+              exp.paymentMethod || exp.payment_method || 'cash',
+              exp.supplier || null,
+              exp.description || null,
+              exp.receiptReference || exp.receipt_reference || null,
+              req.user.id,
+              exp.createdAt || new Date().toISOString()
+            ]
+          );
+          serverId = result.rows[0].id;
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${sp}`);
+        results.push({ localId: exp.localId, status: 'synced', serverId });
       } catch (itemError) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {});
+        await client.query(`RELEASE SAVEPOINT ${sp}`).catch(() => {});
         console.error('Error processing synced expense:', itemError);
         results.push({ localId: exp.localId, status: 'failed', error: itemError.message });
       }
@@ -297,49 +348,79 @@ router.post('/batch-bookings', authenticate, authorize(['manager', 'admin']), as
 
     const results = [];
 
-    for (const booking of bookings) {
+    for (let idx = 0; idx < bookings.length; idx += 1) {
+      const booking = bookings[idx];
+      const sp = `sp_bk_${idx}`;
+      await client.query(`SAVEPOINT ${sp}`);
       try {
-        // Check for scheduling conflicts
-        const conflictCheck = await client.query(
-          `SELECT id FROM bookings
-           WHERE scheduled_time = $1
-           AND status NOT IN ('cancelled', 'completed')
-           AND worker_id = $2`,
-          [booking.scheduledTime, booking.workerId]
-        );
+        const scheduledTime = booking.scheduledTime || booking.scheduled_time || new Date().toISOString();
+        const workerId = booking.workerId || booking.worker_id || null;
+
+        // Check for scheduling conflicts when a worker is assigned
+        let hasConflict = false;
+        if (workerId) {
+          const conflictCheck = await client.query(
+            `SELECT id FROM bookings
+             WHERE scheduled_time = $1
+             AND status NOT IN ('cancelled', 'completed')
+             AND worker_id = $2`,
+            [scheduledTime, workerId]
+          );
+          hasConflict = conflictCheck.rows.length > 0;
+        }
 
         const bookingNumber = `BK-${Date.now()}-${Math.random().toString(36).substring(2, 8).toUpperCase()}`;
 
         const result = await client.query(
           `INSERT INTO bookings
            (booking_number, customer_name, customer_email, customer_phone,
-            service_id, scheduled_time, status, total_amount, notes, created_by, created_at)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            worker_id, scheduled_time, status, total_amount, notes, created_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
            RETURNING id, booking_number`,
           [
             bookingNumber,
-            booking.customerName || booking.customer_name,
+            booking.customerName || booking.customer_name || 'Walk-in Guest',
             booking.customerEmail || booking.customer_email || null,
             booking.customerPhone || booking.customer_phone || null,
-            booking.serviceId || booking.service_id,
-            booking.scheduledTime || booking.scheduled_time,
+            workerId,
+            scheduledTime,
             booking.status || 'scheduled',
             booking.totalAmount || booking.total_amount || 0,
             booking.notes || null,
-            req.user.id,
             booking.createdAt || new Date().toISOString()
           ]
         );
 
+        const bookingId = result.rows[0].id;
+        const serviceIds = Array.isArray(booking.serviceIds)
+          ? booking.serviceIds
+          : Array.isArray(booking.service_ids)
+          ? booking.service_ids
+          : (booking.serviceId || booking.service_id ? [booking.serviceId || booking.service_id] : []);
+
+        for (const svcId of serviceIds) {
+          if (!svcId) continue;
+          const svcRes = await client.query('SELECT price FROM services WHERE id = $1', [svcId]);
+          const price = Number(svcRes.rows[0]?.price || 0);
+          await client.query(
+            `INSERT INTO booking_services (booking_id, service_id, unit_price, total_price)
+             VALUES ($1, $2, $3, $3)`,
+            [bookingId, svcId, price]
+          );
+        }
+
+        await client.query(`RELEASE SAVEPOINT ${sp}`);
         results.push({
           localId: booking.localId,
           status: 'synced',
-          serverId: result.rows[0].id,
+          serverId: bookingId,
           bookingNumber: result.rows[0].booking_number,
-          hasConflict: conflictCheck.rows.length > 0
+          hasConflict
         });
 
       } catch (itemError) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {});
+        await client.query(`RELEASE SAVEPOINT ${sp}`).catch(() => {});
         console.error('Error processing synced booking:', itemError);
         results.push({ localId: booking.localId, status: 'failed', error: itemError.message });
       }
@@ -376,37 +457,69 @@ router.post('/batch-inventory', authenticate, authorize(['manager', 'admin']), a
 
     const results = [];
 
-    for (const adj of adjustments) {
+    for (let idx = 0; idx < adjustments.length; idx += 1) {
+      const adj = adjustments[idx];
+      const sp = `sp_inv_${idx}`;
+      await client.query(`SAVEPOINT ${sp}`);
       try {
-        // Update stock
-        if (adj.adjustmentType === 'restock' || adj.adjustmentType === 'adjustment') {
+        const prodRes = await client.query(
+          'SELECT stock_level, stock_by_size FROM products WHERE id = $1 FOR UPDATE',
+          [adj.productId]
+        );
+        if (prodRes.rows.length === 0) {
+          throw new Error(`Product ${adj.productId} not found`);
+        }
+
+        const prod = prodRes.rows[0];
+        const qtyChange = Number(adj.quantityChange || 0);
+        const movementType = ['adjustment', 'sale', 'restock', 'return', 'transfer'].includes(adj.adjustmentType)
+          ? adj.adjustmentType
+          : 'adjustment';
+
+        if (adj.size) {
+          const stockBySize = { ...(prod.stock_by_size || {}) };
+          const currentSizeStock = Number(stockBySize[adj.size] || 0);
+          const nextSizeStock =
+            adj.adjustmentType === 'correction'
+              ? Math.max(0, Number(adj.newStock || 0))
+              : Math.max(0, currentSizeStock + qtyChange);
+          stockBySize[adj.size] = nextSizeStock;
+          const totalStock = Object.values(stockBySize).reduce((sum, n) => sum + Number(n || 0), 0);
           await client.query(
-            'UPDATE products SET stock_level = stock_level + $1, updated_at = NOW() WHERE id = $2',
-            [adj.quantityChange, adj.productId]
+            'UPDATE products SET stock_by_size = $1, stock_level = $2, updated_at = NOW() WHERE id = $3',
+            [stockBySize, totalStock, adj.productId]
           );
         } else if (adj.adjustmentType === 'correction') {
           await client.query(
-            'UPDATE products SET stock_level = $1, updated_at = NOW() WHERE id = $2',
-            [adj.newStock, adj.productId]
+            'UPDATE products SET stock_level = GREATEST(0, $1), updated_at = NOW() WHERE id = $2',
+            [Number(adj.newStock || 0), adj.productId]
+          );
+        } else {
+          await client.query(
+            'UPDATE products SET stock_level = GREATEST(0, stock_level + $1), updated_at = NOW() WHERE id = $2',
+            [qtyChange, adj.productId]
           );
         }
 
-        // Log the movement
+        // Log the movement using a CHECK-valid movement_type
         await client.query(
           `INSERT INTO inventory_movements (product_id, movement_type, quantity, size, note, created_by, created_at)
            VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
           [
             adj.productId,
-            adj.adjustmentType,
-            adj.quantityChange || 0,
+            movementType,
+            qtyChange,
             adj.size || null,
             adj.note || 'Offline adjustment',
             req.user.id
           ]
         );
 
+        await client.query(`RELEASE SAVEPOINT ${sp}`);
         results.push({ localId: adj.localId, status: 'synced' });
       } catch (itemError) {
+        await client.query(`ROLLBACK TO SAVEPOINT ${sp}`).catch(() => {});
+        await client.query(`RELEASE SAVEPOINT ${sp}`).catch(() => {});
         console.error('Error processing synced inventory adjustment:', itemError);
         results.push({ localId: adj.localId, status: 'failed', error: itemError.message });
       }

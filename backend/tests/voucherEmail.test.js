@@ -71,7 +71,7 @@ describe('the voucher email', () => {
     expect(html).toContain('>Balance</p>');
     expect(html).toContain('>Valid until</p>');
     expect(html).toContain('>Thu, Jul 1, 2027</p>');
-    expect(html).toContain('href="https://www.vonneex2x.store/public-booking"');
+    expect(html).toContain('href="https://www.vonnex2x.store/public-booking"');
     expect(html).toContain('>Book your appointment</a>');
     expect(html).toContain('>Good to know</p>');
     expect(html).toContain('>01</p>');
@@ -102,7 +102,7 @@ describe('the voucher email', () => {
     expect(html).toContain('.email-container > div { background-color: #ffffff !important;');
     expect(html).toContain('.vonne-voucher .vx-button { display: none !important; }');
     expect(html).toContain('class="vx-for-paper');
-    expect(html).toContain('Book online at www.vonneex2x.store/public-booking');
+    expect(html).toContain('Book online at www.vonnex2x.store/public-booking');
   });
 
   test('keeps what customers type as text', async () => {
@@ -189,7 +189,7 @@ describe('the voucher email', () => {
     await sendVoucherEmail('ada@example.test', gift);
 
     expect(lastEmail().text).toBe(
-      'Your Vonne X2X Digital Voucher (₦25,000.00)\nCode: VONNE-K7P2-9XQ4\nPrepaid Salon Gift Voucher\nValid until: Thu, Jul 1, 2027\nBook at: https://www.vonneex2x.store/public-booking'
+      'Your Vonne X2X Digital Voucher (₦25,000.00)\nCode: VONNE-K7P2-9XQ4\nPrepaid Salon Gift Voucher\nValid until: Thu, Jul 1, 2027\nBook at: https://www.vonnex2x.store/public-booking'
     );
   });
 

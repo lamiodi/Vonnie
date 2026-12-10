@@ -38,9 +38,19 @@ router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) 
     }
     
     if (action) {
-      paramCount++;
-      sql += ` AND al.action = $${paramCount}`;
-      params.push(action);
+      const actions = String(action)
+        .split(',')
+        .map((a) => a.trim())
+        .filter(Boolean);
+      if (actions.length === 1) {
+        paramCount++;
+        sql += ` AND al.action = $${paramCount}`;
+        params.push(actions[0]);
+      } else if (actions.length > 1) {
+        paramCount++;
+        sql += ` AND al.action = ANY($${paramCount})`;
+        params.push(actions);
+      }
     }
     
     if (start_date) {
@@ -51,7 +61,7 @@ router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) 
     
     if (end_date) {
       paramCount++;
-      sql += ` AND al.created_at <= $${paramCount}`;
+      sql += ` AND al.created_at < ($${paramCount}::date + INTERVAL '1 day')`;
       params.push(end_date);
     }
     

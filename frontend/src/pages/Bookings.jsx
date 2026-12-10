@@ -318,14 +318,14 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
 // ============================================
 
 const BookingsSummary = ({ bookings = [] }) => {
-  if (!bookings.length) return null;
-
   const summary = useMemo(() => ({
     total: bookings.length,
     revenue: bookings.reduce((sum, b) => sum + parseFloat(b.total_amount || 0), 0),
     scheduled: bookings.filter(b => b.status === 'scheduled').length,
     pending: bookings.filter(b => b.status === 'pending_confirmation').length
   }), [bookings]);
+
+  if (!bookings.length) return null;
 
   const StatCard = ({ title, value, color = 'gray' }) => {
     const colorClasses = {
@@ -370,6 +370,7 @@ const BookingsTable = ({
   onAssignWorker,
   onRemoveWorker,
   onViewNote,
+  onViewCustomerHistory,
   showQueueOrder = false,
   processingPayment = new Set(),
   onProcessPayment
@@ -676,9 +677,9 @@ const BookingsTable = ({
                       )}
                       
                       {/* Edit/Delete */}
-                      {booking.customer_email && (
+                      {booking.customer_email && onViewCustomerHistory && (
                         <button
-                          onClick={() => handleViewCustomerHistory(booking.customer_email)}
+                          onClick={() => onViewCustomerHistory(booking.customer_email)}
                           className="inline-flex items-center px-1.5 py-0.5 text-xs font-medium text-teal-700 border border-teal-300 rounded hover:bg-teal-50"
                           title="View customer history"
                         >
@@ -779,10 +780,10 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
 
       await apiPost(API_ENDPOINTS.BOOKING_ASSIGN_WORKERS(booking.id), { workers: assignmentWorkers });
 
-      // Auto-start if scheduled
+      // Auto-start if scheduled (use PATCH /bookings/:id which updates status safely)
       if (booking.status === 'scheduled') {
         try {
-          await apiPut(`/bookings/${booking.id}`, { status: 'in-progress' });
+          await apiPatch(`/bookings/${booking.id}`, { status: 'in-progress' });
           toast.success('Worker assigned and service started');
         } catch {
           toast.success('Worker assigned successfully');
@@ -795,7 +796,8 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
       onClose();
     } catch (err) {
       console.error('Error assigning workers:', err);
-      setError(err.response?.data?.error || 'Failed to assign workers');
+      const msg = err?.error?.message || err?.response?.data?.error?.message || err?.message || 'Failed to assign workers';
+      setError(typeof msg === 'string' ? msg : 'Failed to assign workers');
     } finally {
       setLoading(false);
     }
@@ -835,7 +837,7 @@ const WorkerAssignmentModal = ({ booking, onClose, onSuccess }) => {
             ) : workers.length === 0 ? (
               <div className="text-center py-4 text-gray-500">No workers available</div>
             ) : (
-              workers.filter(w => w.status !== 'inactive').map(worker => {
+              workers.filter(w => w.is_active !== false).map(worker => {
                 const isSelected = selectedWorkers.includes(worker.id);
                 const isCurrent = currentWorkers.some(cw => cw.worker_id === worker.id);
 
@@ -1198,31 +1200,24 @@ const Bookings = () => {
     setShowNoteModal(true);
   }, []);
 
-  const handleFormSubmit = useCallback(async (formData) => {
+  const handleFormSubmit = useCallback(async (submittedData) => {
     try {
-      const data = {
-        ...formData,
-        customer_type: formData.customer_type ? normalizeCustomerType(formData.customer_type) : undefined
-      };
-
-      if (editingBooking) {
-        if (isOnline) {
-          await updateBooking(editingBooking.id, data);
-          toast.success('Booking updated');
-        } else {
+      // BookingForm already persists when online and passes the saved booking object back.
+      // Only queue offline when the app is offline and no server ID was returned.
+      if (!isOnline && !submittedData?.id) {
+        const data = {
+          ...submittedData,
+          customer_type: submittedData?.customer_type ? normalizeCustomerType(submittedData.customer_type) : undefined
+        };
+        if (editingBooking) {
           toast.success('Booking edit saved offline — will sync when online');
-        }
-      } else {
-        if (isOnline) {
-          await createBooking(data);
-          toast.success('Booking created');
         } else {
-          // Offline: queue for sync
           await queueBooking({
             customerName: data.customer_name,
             customerEmail: data.customer_email,
             customerPhone: data.customer_phone,
-            serviceId: data.service_id,
+            serviceId: data.service_id || data.service_ids?.[0],
+            serviceIds: data.service_ids || (data.service_id ? [data.service_id] : []),
             scheduledTime: data.scheduled_time,
             status: 'scheduled',
             totalAmount: data.total_amount || 0,
@@ -1230,9 +1225,10 @@ const Bookings = () => {
             workerId: data.worker_id
           });
           toast.success('Booking saved offline — will sync when online');
-          // Add to local pending list with unique key
           setPendingOfflineBookings(prev => [...prev, { ...data, localId: crypto.randomUUID() }]);
         }
+      } else {
+        await refetch();
       }
 
       setShowForm(false);
@@ -1240,10 +1236,10 @@ const Bookings = () => {
       setFormKey(prev => prev + 1); // Force BookingForm remount to reset internal state
     } catch (err) {
       console.error('Error saving booking:', err);
-      toast.error(err.response?.data?.error || 'Failed to save booking');
+      toast.error(err?.error?.message || err?.message || 'Failed to save booking');
       throw err;
     }
-  }, [editingBooking, updateBooking, createBooking, isOnline, normalizeCustomerType]);
+  }, [editingBooking, isOnline, normalizeCustomerType, refetch]);
 
   const handleClearFilters = useCallback(() => {
     setSearchTerm('');
@@ -1353,6 +1349,7 @@ const Bookings = () => {
           onAssignWorker={handleAssignWorker}
           onRemoveWorker={handleAssignWorker}
           onViewNote={handleViewNote}
+          onViewCustomerHistory={handleViewCustomerHistory}
           showQueueOrder={true}
           processingPayment={processingPayment}
           onProcessPayment={handleProcessPayment}

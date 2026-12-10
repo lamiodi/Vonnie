@@ -76,8 +76,9 @@ const AdminAttendanceView = () => {
   });
 
   const checkedInWorkerIds = new Set(todayRecords.map(r => r.worker_id));
-  const presentWorkers = workers.filter(w => checkedInWorkerIds.has(w.id));
-  const absentWorkers = workers.filter(w => !checkedInWorkerIds.has(w.id) && w.status !== 'inactive');
+  const activeWorkers = workers.filter(w => w.is_active !== false);
+  const presentWorkers = activeWorkers.filter(w => checkedInWorkerIds.has(w.id));
+  const absentWorkers = activeWorkers.filter(w => !checkedInWorkerIds.has(w.id));
 
   const navigate = useNavigate();
 
@@ -89,7 +90,7 @@ const AdminAttendanceView = () => {
           <p className="text-sm sm:text-base text-gray-600">Track and monitor worker attendance records</p>
         </div>
         <button
-          onClick={() => window.open('https://vonneex2x.store/attendance-kiosk', '_blank', 'noopener,noreferrer')}
+          onClick={() => window.open(`${window.location.origin}/attendance-kiosk`, '_blank', 'noopener,noreferrer')}
           className="bg-[#1f1f1f] text-white px-5 py-2.5 rounded-lg hover:bg-black font-medium shadow-md flex items-center justify-center gap-2 transition-transform active:scale-95"
         >
           <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -102,7 +103,7 @@ const AdminAttendanceView = () => {
       {/* Today's Snapshot */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 text-center border-t-4 border-[#1f1f1f]">
-          <div className="text-2xl sm:text-3xl font-bold text-[#1f1f1f]">{workers.filter(w => w.status !== 'inactive').length}</div>
+          <div className="text-2xl sm:text-3xl font-bold text-[#1f1f1f]">{activeWorkers.length}</div>
           <div className="text-xs sm:text-sm text-gray-600 mt-1">Total Workers</div>
         </div>
         <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 text-center border-t-4 border-green-500">
@@ -125,11 +126,11 @@ const AdminAttendanceView = () => {
       <div className="bg-white rounded-lg shadow-md p-3 sm:p-4 md:p-6 mb-6">
         <h2 className="text-base sm:text-lg md:text-xl font-semibold text-gray-800 mb-4">Today's Worker Status</h2>
 
-        {workers.filter(w => w.status !== 'inactive').length === 0 ? (
+        {activeWorkers.length === 0 ? (
           <p className="text-gray-500 text-sm">No workers found.</p>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-            {workers.filter(w => w.status !== 'inactive').map(worker => {
+            {activeWorkers.map(worker => {
               const record = todayRecords.find(r => r.worker_id === worker.id);
               const isPresent = !!record;
               const hasCheckedOut = record?.check_out_time;
@@ -390,6 +391,8 @@ const AdminAttendanceView = () => {
 // Time-Off & Correction Request Management
 // ============================================
 const RequestManagement = () => {
+  const { user, hasRole } = useAuth();
+  const canManage = hasRole('admin') || hasRole('manager');
   const [activeRequestTab, setActiveRequestTab] = useState('time-off');
   const [timeOffRequests, setTimeOffRequests] = useState([]);
   const [correctionRequests, setCorrectionRequests] = useState([]);
@@ -399,16 +402,18 @@ const RequestManagement = () => {
   const [workers, setWorkers] = useState([]);
 
   const [timeOffForm, setTimeOffForm] = useState({
-    worker_id: '', start_date: '', end_date: '', reason: '', type: 'time_off'
+    worker_id: canManage ? '' : (user?.id || ''), start_date: '', end_date: '', reason: '', type: 'time_off'
   });
   const [correctionForm, setCorrectionForm] = useState({
-    worker_id: '', date: '', requested_check_in: '', requested_check_out: '', reason: ''
+    worker_id: canManage ? '' : (user?.id || ''), date: '', requested_check_in: '', requested_check_out: '', reason: ''
   });
 
   useEffect(() => {
-    fetchWorkers();
+    if (canManage) {
+      fetchWorkers();
+    }
     fetchRequests();
-  }, []);
+  }, [canManage]);
 
   const fetchWorkers = async () => {
     try {
@@ -433,26 +438,34 @@ const RequestManagement = () => {
   const handleTimeOffSubmit = async (e) => {
     e.preventDefault();
     try {
-      await apiPost(API_ENDPOINTS.ATTENDANCE_TIME_OFF, timeOffForm);
+      const payload = {
+        ...timeOffForm,
+        worker_id: canManage ? timeOffForm.worker_id : user?.id
+      };
+      await apiPost(API_ENDPOINTS.ATTENDANCE_TIME_OFF, payload);
       toast.success('Time-off request submitted');
       setShowTimeOffForm(false);
-      setTimeOffForm({ worker_id: '', start_date: '', end_date: '', reason: '', type: 'time_off' });
+      setTimeOffForm({ worker_id: canManage ? '' : (user?.id || ''), start_date: '', end_date: '', reason: '', type: 'time_off' });
       fetchRequests();
     } catch (err) {
-      toast.error('Failed: ' + (err.response?.data?.error || err.message));
+      toast.error('Failed: ' + (err?.error?.message || err?.response?.data?.error || err?.message || 'Unknown error'));
     }
   };
 
   const handleCorrectionSubmit = async (e) => {
     e.preventDefault();
     try {
-      await apiPost(API_ENDPOINTS.ATTENDANCE_CORRECTION, correctionForm);
+      const payload = {
+        ...correctionForm,
+        worker_id: canManage ? correctionForm.worker_id : user?.id
+      };
+      await apiPost(API_ENDPOINTS.ATTENDANCE_CORRECTION, payload);
       toast.success('Correction request submitted');
       setShowCorrectionForm(false);
-      setCorrectionForm({ worker_id: '', date: '', requested_check_in: '', requested_check_out: '', reason: '' });
+      setCorrectionForm({ worker_id: canManage ? '' : (user?.id || ''), date: '', requested_check_in: '', requested_check_out: '', reason: '' });
       fetchRequests();
     } catch (err) {
-      toast.error('Failed: ' + (err.response?.data?.error || err.message));
+      toast.error('Failed: ' + (err?.error?.message || err?.response?.data?.error || err?.message || 'Unknown error'));
     }
   };
 
@@ -462,7 +475,7 @@ const RequestManagement = () => {
       toast.success(`Request ${status}`);
       fetchRequests();
     } catch (err) {
-      toast.error('Failed: ' + (err.response?.data?.error || err.message));
+      toast.error('Failed: ' + (err?.error?.message || err?.response?.data?.error || err?.message || 'Unknown error'));
     }
   };
 
@@ -472,7 +485,7 @@ const RequestManagement = () => {
       toast.success(`Request ${status}`);
       fetchRequests();
     } catch (err) {
-      toast.error('Failed: ' + (err.response?.data?.error || err.message));
+      toast.error('Failed: ' + (err?.error?.message || err?.response?.data?.error || err?.message || 'Unknown error'));
     }
   };
 
@@ -511,13 +524,15 @@ const RequestManagement = () => {
             {showTimeOffForm && (
               <form onSubmit={handleTimeOffSubmit} className="bg-gray-50 rounded-lg p-4 mb-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Worker</label>
-                    <select value={timeOffForm.worker_id} onChange={e => setTimeOffForm(p => ({...p, worker_id: e.target.value}))} required className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
-                      <option value="">Select worker</option>
-                      {workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                  </div>
+                  {canManage && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Worker</label>
+                      <select value={timeOffForm.worker_id} onChange={e => setTimeOffForm(p => ({...p, worker_id: e.target.value}))} required className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
+                        <option value="">Select worker</option>
+                        {workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">Type</label>
                     <select value={timeOffForm.type} onChange={e => setTimeOffForm(p => ({...p, type: e.target.value}))} className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
@@ -568,7 +583,7 @@ const RequestManagement = () => {
                       <p className="text-sm text-gray-600">{req.start_date} → {req.end_date}</p>
                       <p className="text-xs text-gray-500 mt-1">{req.reason}</p>
                     </div>
-                    {req.status === 'pending' && (
+                    {canManage && req.status === 'pending' && (
                       <div className="flex gap-2 flex-shrink-0">
                         <button onClick={() => handleTimeOffReview(req.id, 'approved')} className="px-3 py-1 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700">Approve</button>
                         <button onClick={() => handleTimeOffReview(req.id, 'rejected')} className="px-3 py-1 bg-red-600 text-white text-xs rounded-lg hover:bg-red-700">Reject</button>
@@ -596,13 +611,15 @@ const RequestManagement = () => {
             {showCorrectionForm && (
               <form onSubmit={handleCorrectionSubmit} className="bg-gray-50 rounded-lg p-4 mb-4 space-y-3">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block text-xs font-medium text-gray-700 mb-1">Worker</label>
-                    <select value={correctionForm.worker_id} onChange={e => setCorrectionForm(p => ({...p, worker_id: e.target.value}))} required className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
-                      <option value="">Select worker</option>
-                      {workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-                    </select>
-                  </div>
+                  {canManage && (
+                    <div>
+                      <label className="block text-xs font-medium text-gray-700 mb-1">Worker</label>
+                      <select value={correctionForm.worker_id} onChange={e => setCorrectionForm(p => ({...p, worker_id: e.target.value}))} required className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm">
+                        <option value="">Select worker</option>
+                        {workers.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
+                      </select>
+                    </div>
+                  )}
                   <div>
                     <label className="block text-xs font-medium text-gray-700 mb-1">Date</label>
                     <input type="date" value={correctionForm.date} onChange={e => setCorrectionForm(p => ({...p, date: e.target.value}))} required className="w-full px-3 py-2 border border-gray-300 rounded-md text-sm" />
@@ -649,7 +666,7 @@ const RequestManagement = () => {
                       {req.requested_check_in && <p className="text-xs text-[#1f1f1f] font-medium">Requested: In {req.requested_check_in} / Out {req.requested_check_out}</p>}
                       <p className="text-xs text-gray-500 mt-1">{req.reason}</p>
                     </div>
-                    {req.status === 'pending' && (
+                    {canManage && req.status === 'pending' && (
                       <div className="flex gap-2 flex-shrink-0">
                         <button onClick={() => handleCorrectionReview(req.id, 'approved')} className="px-3 py-1 bg-green-600 text-white text-xs rounded-lg hover:bg-green-700">Approve</button>
                         <button onClick={() => handleCorrectionReview(req.id, 'rejected')} className="px-3 py-1 bg-red-600 text-white text-xs rounded-lg hover:bg-red-700">Reject</button>
@@ -847,14 +864,14 @@ const WorkerAttendanceView = () => {
 
               {todayAttendance.check_out_time && (
                 <div className="bg-gray-50 p-3 rounded-md">
-                  <span className="text-gray-600 text-xs sm:text:s block mb-1">Check-out:</span>
-                  <p className="font-semibold text-sm sm:text:base text-gray-900">{formatTime(todayAttendance.check_out_time)}</p>
+                  <span className="text-gray-600 text-xs sm:text-sm block mb-1">Check-out:</span>
+                  <p className="font-semibold text-sm sm:text-base text-gray-900">{formatTime(todayAttendance.check_out_time)}</p>
                 </div>
               )}
             </div>
           </div>
         ) : (
-          <p className="text-gray-500 text-xs sm:text:s md:text:base">No attendance record for today</p>
+          <p className="text-gray-500 text-xs sm:text-sm md:text-base">No attendance record for today</p>
         )}
 
         {/* Action Buttons */}
@@ -863,10 +880,10 @@ const WorkerAttendanceView = () => {
             <>
               {/* Kiosk Link - check in/out via the fingerprint kiosk */}
               <a
-                href="https://vonneex2x.store/attendance-kiosk"
+                href={`${window.location.origin}/attendance-kiosk`}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="w-full bg-[#1f1f1f] text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-black flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform"
+                className="w-full bg-[#1f1f1f] text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-black flex items-center justify-center text-sm sm:text-base font-medium shadow-sm active:scale-95 transition-transform"
               >
                 Check In via Kiosk
               </a>
@@ -876,7 +893,7 @@ const WorkerAttendanceView = () => {
                 <button
                   onClick={handleFingerprintCheckIn}
                   disabled={checkingIn}
-                  className="w-full bg-gray-700 text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-[#1f1f1f] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform mt-2"
+                  className="w-full bg-gray-700 text-white px-4 py-2.5 sm:py-3 rounded-lg hover:bg-[#1f1f1f] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center text-sm sm:text-base font-medium shadow-sm active:scale-95 transition-transform mt-2"
                 >
                   Scan Fingerprint (Shop PC)
                 </button>
@@ -888,7 +905,7 @@ const WorkerAttendanceView = () => {
             <button
               onClick={handleCheckOut}
               disabled={checkingOut || !!todayAttendance.check_out_time}
-              className={`w-full text-white px-4 py-2.5 sm:py-3 rounded-lg flex items-center justify-center text-sm sm:text:base font-medium shadow-sm active:scale-95 transition-transform ${todayAttendance.check_out_time
+              className={`w-full text-white px-4 py-2.5 sm:py-3 rounded-lg flex items-center justify-center text-sm sm:text-base font-medium shadow-sm active:scale-95 transition-transform ${todayAttendance.check_out_time
                 ? 'bg-gray-400 cursor-not-allowed'
                 : 'bg-green-600 hover:bg-green-700'
                 }`}
@@ -908,7 +925,7 @@ const WorkerAttendanceView = () => {
         <h2 className="text-base sm:text-lg md:text-xl font-semibold text-gray-800 mb-3 sm:mb-4">Filters</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
           <div>
-            <label className="block text-xs sm:text:s font-medium text-gray-700 mb-1.5">Start Date</label>
+            <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1.5">Start Date</label>
             <input
               type="date"
               value={filters.startDate}
@@ -917,7 +934,7 @@ const WorkerAttendanceView = () => {
             />
           </div>
           <div>
-            <label className="block text-xs sm:text:s font-medium text-gray-700 mb-1.5">End Date</label>
+            <label className="block text-xs sm:text-sm font-medium text-gray-700 mb-1.5">End Date</label>
             <input
               type="date"
               value={filters.endDate}
@@ -1027,6 +1044,11 @@ const WorkerAttendanceView = () => {
             </div>
           </>
         )}
+      </div>
+
+      {/* Time-Off & Correction Requests */}
+      <div className="mt-6">
+        <RequestManagement />
       </div>
     </div>
   );

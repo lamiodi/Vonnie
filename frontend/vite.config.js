@@ -8,6 +8,9 @@ export default ({ mode }) => {
   const target = apiUrl ? new URL(apiUrl).origin : undefined
 
   return defineConfig({
+    define: {
+      'process.env.VITE_API_URL': JSON.stringify(env.VITE_API_URL || '')
+    },
     plugins: [
       react(),
       VitePWA({
@@ -47,10 +50,10 @@ export default ({ mode }) => {
               }
             },
             {
-              urlPattern: /\/api\/products/i,
+              urlPattern: /\/api\/inventory/i,
               handler: 'StaleWhileRevalidate',
               options: {
-                cacheName: 'api-products-cache',
+                cacheName: 'api-inventory-cache',
                 expiration: { maxEntries: 100, maxAgeSeconds: 60 * 60 * 24 }
               }
             },

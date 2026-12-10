@@ -156,7 +156,12 @@ const Signup = () => {
         specialty // Override/set specialty field for backend
       };
 
-      await register(submitData);
+      const result = await register(submitData);
+      if (result && result.success === false) {
+        const message = result.error || result.message || 'Registration failed. Please try again.';
+        setError(message);
+        return;
+      }
       setSuccess('Account created successfully! Redirecting to login...');
 
       // Redirect to login after 2 seconds
@@ -164,7 +169,11 @@ const Signup = () => {
         navigate('/login');
       }, 2000);
     } catch (err) {
-      const message = err.response?.data?.error || 'Registration failed. Please try again.';
+      const rawErr = err?.error || err?.response?.data?.error;
+      const message =
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+        err?.message ||
+        'Registration failed. Please try again.';
       setError(message);
       handleError(err, message);
     } finally {
@@ -184,8 +193,7 @@ const Signup = () => {
                 alt="X2X Logo" 
                 className="h-full w-full object-contain"
                 onError={(e) => {
-                  e.target.onerror = null;
-                  e.target.src = 'https://via.placeholder.com/150?text=X2X';
+                  e.target.style.display = 'none';
                 }}
               />
             </div>

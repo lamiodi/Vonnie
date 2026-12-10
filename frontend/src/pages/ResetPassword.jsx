@@ -65,7 +65,13 @@ const ResetPassword = () => {
       setSuccess(true);
       setTimeout(() => navigate('/login'), 3000);
     } catch (err) {
-      setError(err.response?.data?.message || err.response?.data?.error || 'Failed to reset password. Please try again.');
+      const rawErr = err?.error || err?.response?.data?.error;
+      const message =
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to reset password. Please try again.';
+      setError(String(message));
     } finally {
       setLoading(false);
     }
@@ -100,8 +106,7 @@ const ResetPassword = () => {
               alt="X2X Logo" 
               className="h-full w-full object-contain"
               onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://via.placeholder.com/150?text=X2X';
+                e.target.style.display = 'none';
               }}
             />
           </div>

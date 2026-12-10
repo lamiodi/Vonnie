@@ -57,18 +57,30 @@ const getEmailWrapper = (content, { dark = false, tagline = 'Professional Servic
       <p style="margin: 0 0 8px 0; font-weight: 500;">&copy; ${new Date().getFullYear()} Vonne X2X. All rights reserved.</p>
       <p style="margin: 0;">${tagline}</p>
       <div style="margin-top: 16px;">
-        <a href="https://vonneex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Website</a>
+        <a href="https://www.vonnex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Website</a>
         <span style="color: ${dark ? '#2a2420' : '#d1d5db'};">|</span>
-        <a href="mailto:support@vonneex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Contact Support</a>
+        <a href="mailto:support@vonnex2x.store" style="color: ${dark ? '#c9a96e' : '#6b7280'}; text-decoration: none; margin: 0 8px;">Contact Support</a>
       </div>
     </div>
   </div>
 `;
 
-export const sendEmail = async (to, subject, text, html = null, attachments = []) => {
+export const sendEmail = async (to, subject, text, html = null, attachments = [], { bypassNotificationToggle = false } = {}) => {
   if (!to) {
     console.log('Skipping email sending: No recipient email provided');
     return { success: false, error: 'No recipient email provided' };
+  }
+  if (!bypassNotificationToggle && process.env.DATABASE_URL && process.env.NODE_ENV !== 'test') {
+    try {
+      const { getAdminSettingsCached } = await import('../utils/adminSettings.js');
+      const settings = await getAdminSettingsCached();
+      if (settings.enable_email_notifications === false) {
+        console.log('Skipping email sending: email notifications disabled in admin settings');
+        return { success: false, skipped: true, error: 'Email notifications are disabled' };
+      }
+    } catch {
+      // Fail open if settings check is unavailable
+    }
   }
   try {
     const resend = getResendClient();
@@ -76,7 +88,7 @@ export const sendEmail = async (to, subject, text, html = null, attachments = []
     const finalHtml = html ? `${FONT_IMPORTS}${html}` : html;
     
     const { data, error } = await resend.emails.send({
-      from: 'Vonne X2X <notifications@vonneex2x.store>',
+      from: 'Vonne X2X <notifications@vonnex2x.store>',
       to,
       subject,
       text,
@@ -170,7 +182,7 @@ export const sendBookingConfirmation = async (userEmail, bookingDetails) => {
         <!-- Contact info -->
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
           <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">Need to reschedule?</p>
-          <a href="mailto:support@vonneex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
+          <a href="mailto:support@vonnex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
         </div>
       </div>
   `;
@@ -237,7 +249,7 @@ export const sendBookingReminder = async (userEmail, bookingDetails) => {
         <!-- Contact info -->
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
           <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">Need to reschedule?</p>
-          <a href="mailto:support@vonneex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
+          <a href="mailto:support@vonnex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
         </div>
       </div>
   `;
@@ -319,7 +331,7 @@ export const sendPaymentConfirmation = async (email, bookingDetails, paymentCont
         <!-- Contact info -->
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
           <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">Questions about this charge?</p>
-          <a href="mailto:support@vonneex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
+          <a href="mailto:support@vonnex2x.store" style="display: inline-block; color: #9333ea; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
         </div>
       </div>
   `;
@@ -361,7 +373,7 @@ export const sendContactFormResponse = async (email, name, message, replyMessage
         
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
           <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">Need further assistance?</p>
-          <a href="mailto:support@vonneex2x.store" style="color: #4f46e5; text-decoration: none; font-weight: 700; font-size: 15px;">Reply to this email</a>
+          <a href="mailto:support@vonnex2x.store" style="color: #4f46e5; text-decoration: none; font-weight: 700; font-size: 15px;">Reply to this email</a>
         </div>
       </div>
   `;
@@ -374,9 +386,9 @@ export const sendPasswordResetEmail = async (email, resetToken) => {
   const subject = '🔒 Password Reset Request - Vonne X2X';
   
   // Use environment variable, but correct it if it's mistakenly set to the backend API URL
-  let frontendUrl = process.env.FRONTEND_URL || 'https://www.vonneex2x.store';
+  let frontendUrl = process.env.FRONTEND_URL || 'https://www.vonnex2x.store';
   if (frontendUrl.includes('/api') || frontendUrl.includes('vercel.app')) {
-    frontendUrl = 'https://www.vonneex2x.store';
+    frontendUrl = 'https://www.vonnex2x.store';
   }
   
   const resetLink = `${frontendUrl}/reset-password?token=${resetToken}`;
@@ -414,15 +426,15 @@ export const sendPasswordResetEmail = async (email, resetToken) => {
   `;
   
   const html = getEmailWrapper(content);
-  return await sendEmail(email, subject, '', html);
+  return await sendEmail(email, subject, '', html, [], { bypassNotificationToggle: true });
 };
 
 
 export const sendWebhookAlert = async (alertType, errorDetails, webhookData = null) => {
   const subject = `🚨 Vonne X2X Webhook Alert - ${alertType}`;
   
-  const adminEmail = process.env.ADMIN_EMAIL || 'admin@vonneex2x.store';
-  const supportEmail = process.env.SUPPORT_EMAIL || 'support@vonneex2x.store';
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@vonnex2x.store';
+  const supportEmail = process.env.SUPPORT_EMAIL || 'support@vonnex2x.store';
   
   const content = `
       <!-- Header -->
@@ -462,8 +474,8 @@ export const sendWebhookAlert = async (alertType, errorDetails, webhookData = nu
   
   const html = getEmailWrapper(content);
   // Send to both admin and support
-  await sendEmail(adminEmail, subject, '', html);
-  return await sendEmail(supportEmail, subject, '', html);
+  await sendEmail(adminEmail, subject, '', html, [], { bypassNotificationToggle: true });
+  return await sendEmail(supportEmail, subject, '', html, [], { bypassNotificationToggle: true });
 };
 
 export const sendInventoryAlert = async (alertDetails) => {
@@ -738,7 +750,7 @@ export const sendPOSTransactionEmail = async (email, transactionDetails) => {
         <!-- Footer Info -->
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
           <p style="margin: 0 0 8px 0; color: #6b7280; font-size: 14px;">Questions about this receipt?</p>
-          <a href="mailto:support@vonneex2x.store" style="display: inline-block; color: #2563eb; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
+          <a href="mailto:support@vonnex2x.store" style="display: inline-block; color: #2563eb; text-decoration: none; font-weight: 700; font-size: 15px;">Contact Support</a>
         </div>
       </div>
   `;
@@ -774,7 +786,7 @@ export const sendWeeklyReportEmail = async (email, period, attachments = []) => 
         </div>
         
         <div style="text-align: center; border-top: 1px solid #f3f4f6; padding-top: 32px;">
-          <a href="mailto:support@vonneex2x.store" style="color: #4f46e5; text-decoration: none; font-weight: 700; font-size: 15px;">System Support</a>
+          <a href="mailto:support@vonnex2x.store" style="color: #4f46e5; text-decoration: none; font-weight: 700; font-size: 15px;">System Support</a>
         </div>
       </div>
   `;
@@ -824,7 +836,7 @@ export const sendWorkerCredentials = async (email, workerName, password) => {
         </div>
         
         <div style="text-align: center; margin-top: 32px;">
-          <a href="https://vonneex2x.store/login" style="display: inline-block; background: #0ea5e9; color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(14, 165, 233, 0.2);">Login to Dashboard</a>
+          <a href="${(process.env.FRONTEND_URL || 'https://www.vonnex2x.store').replace(/\/$/, '')}/login" style="display: inline-block; background: #0ea5e9; color: white; text-decoration: none; padding: 14px 32px; border-radius: 8px; font-weight: 700; font-size: 16px; box-shadow: 0 4px 6px -1px rgba(14, 165, 233, 0.2);">Login to Dashboard</a>
         </div>
       </div>
   `;
@@ -942,7 +954,7 @@ export const sendVoucherEmail = async (recipientEmail, voucherDetails) => {
   const safeSender = senderName ? escapeHtml(senderName) : null;
   const safeMessage = personalMessage ? escapeHtml(personalMessage) : null;
   const safeService = serviceName ? escapeHtml(serviceName) : null;
-  const frontendUrl = process.env.FRONTEND_URL || 'https://www.vonneex2x.store';
+  const frontendUrl = process.env.FRONTEND_URL || 'https://www.vonnex2x.store';
   const bookingUrl = `${frontendUrl}/public-booking`;
   const expiryText = expiresAt ? formatLagosDate(expiresAt) : 'No expiry';
 

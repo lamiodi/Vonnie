@@ -114,11 +114,12 @@ const Inventory = () => {
     }
   };
 
-  const fetchMovements = async () => {
+  const fetchMovements = async (typeOverride) => {
     setMovementsLoading(true);
     try {
+      const effectiveType = typeof typeOverride === 'string' ? typeOverride : movementTypeFilter;
       let url = `${API_ENDPOINTS.INVENTORY_MOVEMENTS}?limit=50`;
-      if (movementTypeFilter) url += `&movement_type=${movementTypeFilter}`;
+      if (effectiveType) url += `&movement_type=${effectiveType}`;
       const response = await apiGet(url);
       setMovements(response.movements || response || []);
     } catch (error) {
@@ -128,6 +129,12 @@ const Inventory = () => {
       setMovementsLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (activeTab === 'movements') {
+      fetchMovements(movementTypeFilter);
+    }
+  }, [activeTab, movementTypeFilter]);
 
   useEffect(() => {
     if (products.length >= 0 && services.length >= 0) {
@@ -619,12 +626,14 @@ const Inventory = () => {
         setUseSizeStock(hasSizeStock);
         setFormData({
           name: product.name,
-          description: product.description,
+          description: product.description || '',
           sku: product.sku,
           price: product.price,
           category: product.category,
           stock_level: product.stock_level,
-          stock_by_size: hasSizeStock ? product.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 }
+          stock_by_size: hasSizeStock ? product.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 },
+          image_url: product.image_url || '',
+          images: Array.isArray(product.images) ? product.images : (product.image_url ? [product.image_url] : [])
         });
         setEditingItem(product);
         setShowAddForm(true);
@@ -1039,7 +1048,7 @@ const Inventory = () => {
                 <option value="return">Return</option>
               </select>
               <button
-                onClick={fetchMovements}
+                onClick={() => fetchMovements()}
                 className="px-3 py-1.5 bg-[#1f1f1f] text-white rounded-md text-sm hover:bg-black transition"
               >
                 Refresh

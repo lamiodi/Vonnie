@@ -244,6 +244,63 @@ const Reports = () => {
         });
         break;
       }
+      case 'expenses': {
+        pushSectionHeader('Expenses Summary');
+        pushRow(['Metric', 'Value']);
+        pushRow(['Total Expenses', formatCurrency(reportData.total_expenses || 0)]);
+        pushRow(['Expense Count', reportData.expense_count || 0]);
+        pushRow(['Average Expense', formatCurrency(reportData.expense_count > 0 ? (reportData.total_expenses || 0) / reportData.expense_count : 0)]);
+        if ((reportData.by_category || []).length > 0) {
+          lines.push('');
+          pushSectionHeader('Expenses by Category');
+          pushRow(['Category', 'Total', 'Count']);
+          reportData.by_category.forEach(item => {
+            pushRow([item.category || '', formatCurrency(item.total || 0), item.count || 0]);
+          });
+        }
+        if ((reportData.grouped_data || []).length > 0) {
+          lines.push('');
+          pushSectionHeader('Expense Trend');
+          pushRow(['Date', 'Total Expenses', 'Count']);
+          reportData.grouped_data.forEach(item => {
+            pushRow([formatDate(item.period), formatCurrency(item.total_expenses || 0), item.expense_count || 0]);
+          });
+        }
+        break;
+      }
+      case 'profit': {
+        const summary = reportData.summary || {};
+        pushSectionHeader('Profit & Loss Summary');
+        pushRow(['Metric', 'Value']);
+        pushRow(['Total Revenue', formatCurrency(summary.total_revenue || 0)]);
+        pushRow(['POS Sales', formatCurrency(summary.total_pos_sales || 0)]);
+        pushRow(['Booking Sales', formatCurrency(summary.total_booking_sales || 0)]);
+        pushRow(['Total Expenses', formatCurrency(summary.total_expenses || 0)]);
+        pushRow(['Net Profit', formatCurrency(summary.net_profit || 0)]);
+        pushRow(['Profit Margin', `${summary.profit_margin || 0}%`]);
+        if ((reportData.daily_trend || []).length > 0) {
+          lines.push('');
+          pushSectionHeader('Daily Profit Trend');
+          pushRow(['Date', 'Sales', 'Expenses', 'Net Profit']);
+          reportData.daily_trend.forEach(item => {
+            pushRow([
+              formatDate(item.date),
+              formatCurrency(item.sales || 0),
+              formatCurrency(item.expenses || 0),
+              formatCurrency(item.net_profit || 0)
+            ]);
+          });
+        }
+        break;
+      }
+      case 'missed_attendance': {
+        pushSectionHeader('Missed Attendance Report');
+        pushRow(['Date', 'Worker Name', 'Email', 'Status']);
+        (Array.isArray(reportData) ? reportData : []).forEach(record => {
+          pushRow([formatDate(record.date), record.name || '', record.email || '', 'Absent']);
+        });
+        break;
+      }
       default:
         break;
     }
@@ -551,7 +608,7 @@ const Reports = () => {
                     Coupon Code
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
-                    Discount Amount
+                    Discount
                   </th>
                   <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase tracking-wider">
                     Usage Count
@@ -571,7 +628,9 @@ const Reports = () => {
                       {item.code}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {formatCurrency(item.discount_amount)}
+                      {item.discount_type === 'percentage'
+                        ? `${item.discount_value || 0}%`
+                        : formatCurrency(item.discount_value || 0)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
                       {item.used_count}
@@ -586,7 +645,7 @@ const Reports = () => {
                         item.status === 'exhausted' ? 'bg-yellow-100 text-yellow-800' :
                         'bg-gray-100 text-gray-800'
                       }`}>
-                        {item.status.toUpperCase()}
+                        {(item.status || 'unknown').toUpperCase()}
                       </span>
                     </td>
                   </tr>

@@ -13,6 +13,17 @@ export async function ensureVoucherSchema() {
   if (schemaPromise) return schemaPromise;
 
   schemaPromise = (async () => {
+    const state = await query(`
+      SELECT to_regclass('vouchers') IS NOT NULL
+         AND to_regclass('voucher_transactions') IS NOT NULL
+         AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'vouchers' AND column_name = 'is_physical')
+         AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'vouchers' AND column_name = 'serial_number')
+         AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'pos_transactions' AND column_name = 'voucher_id')
+         AND EXISTS (SELECT 1 FROM information_schema.columns WHERE table_name = 'bookings' AND column_name = 'voucher_code')
+      AS ready
+    `);
+    if (state && state.rows && state.rows[0] && state.rows[0].ready) return;
+
     await query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"');
     await query(`
       CREATE TABLE IF NOT EXISTS vouchers (
@@ -34,9 +45,16 @@ export async function ensureVoucherSchema() {
         expires_at TIMESTAMP WITH TIME ZONE,
         email_sent_at TIMESTAMP WITH TIME ZONE,
         issued_by UUID REFERENCES users(id) ON DELETE SET NULL,
+        is_physical BOOLEAN NOT NULL DEFAULT FALSE,
+        serial_number VARCHAR(40),
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
         updated_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
       )
+    `);
+    await query(`
+      ALTER TABLE vouchers
+        ADD COLUMN IF NOT EXISTS is_physical BOOLEAN NOT NULL DEFAULT FALSE,
+        ADD COLUMN IF NOT EXISTS serial_number VARCHAR(40)
     `);
     await query(`
       CREATE TABLE IF NOT EXISTS voucher_transactions (
@@ -70,6 +88,8 @@ export async function ensureVoucherSchema() {
     await query('CREATE INDEX IF NOT EXISTS idx_vouchers_code ON vouchers(code)');
     await query('CREATE INDEX IF NOT EXISTS idx_vouchers_status ON vouchers(status)');
     await query('CREATE INDEX IF NOT EXISTS idx_vouchers_recipient_email ON vouchers(recipient_email)');
+    await query('CREATE INDEX IF NOT EXISTS idx_vouchers_is_physical ON vouchers(is_physical)');
+    await query('CREATE UNIQUE INDEX IF NOT EXISTS idx_vouchers_serial_number ON vouchers(serial_number) WHERE serial_number IS NOT NULL');
     await query('CREATE INDEX IF NOT EXISTS idx_voucher_transactions_voucher_id ON voucher_transactions(voucher_id)');
   })().catch((err) => {
     schemaPromise = null;

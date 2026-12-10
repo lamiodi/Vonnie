@@ -290,7 +290,7 @@ router.get('/', authenticate, async (req, res) => {
         u.name as worker_name,
         svc.service_names,
         svc.service_price,
-        (SELECT json_agg(json_build_object('name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
+        (SELECT json_agg(json_build_object('id', bmc.id, 'name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
         COALESCE(
           json_agg(
             json_build_object(
@@ -553,7 +553,7 @@ router.get('/:id', authenticate, async (req, res) => {
         u.name as worker_name,
         svc.service_names,
         svc.service_price,
-        (SELECT json_agg(json_build_object('name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
+        (SELECT json_agg(json_build_object('id', bmc.id, 'name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
         COALESCE(
           json_agg(
             json_build_object(
@@ -706,7 +706,7 @@ router.put('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
     // Fetch the updated booking with services
     const result = await query(
       `SELECT b.*, 
-        (SELECT json_agg(json_build_object('name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
+        (SELECT json_agg(json_build_object('id', bmc.id, 'name', bmc.name, 'amount', bmc.amount)) FROM booking_misc_charges bmc WHERE bmc.booking_id = b.id) as misc_charges,
         array_agg(${BOOKING_SERVICE_LABEL} ORDER BY ${BOOKING_SERVICE_LABEL}) as service_names
        FROM bookings b
        LEFT JOIN booking_services bs ON bs.booking_id = b.id
@@ -902,7 +902,7 @@ Thank you for your understanding.`;
           serviceName: updatedBooking.service_name,
           bookingDate: booking.scheduled_time,
           bookingTime: new Date(booking.scheduled_time).toLocaleTimeString('en-US', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }),
-          price: booking.service_price
+          price: booking.service_price ?? updatedBooking.total_amount ?? booking.total_amount
         }
       );
     } else {
@@ -1294,7 +1294,7 @@ router.post('/:id/approve', authenticate, authorize(['admin', 'manager']), async
         serviceName: serviceNames,
         bookingDate: booking.scheduled_time,
         bookingTime: new Date(booking.scheduled_time).toLocaleTimeString('en-US', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' }),
-        price: booking.service_price
+        price: booking.service_price ?? updatedBooking.total_amount ?? booking.total_amount
       }
     );
     
@@ -1661,7 +1661,7 @@ router.patch('/:id/payment-status', authenticate, authorize(['admin', 'manager']
         `Dear ${booking.customer_name},
 Your payment has been confirmed!
 Booking Number: ${booking.booking_number}
-Payment Amount: $${booking.total_amount}
+Payment Amount: ₦${Number(booking.total_amount || 0).toLocaleString('en-NG')}
 Payment Method: ${payment_method || 'Not specified'}
 Payment Status: Completed
 Your booking payment has been successfully processed. Thank you for your business!
@@ -1723,6 +1723,73 @@ router.get('/customer-history/:email', authenticate, async (req, res) => {
   } catch (error) {
     console.error('Get customer history error:', error);
     res.status(400).json(errorResponse(error.message, 'CUSTOMER_HISTORY_ERROR', 400));
+  }
+});
+
+// Delete a booking (admin/manager only)
+router.delete('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+  const { id } = req.params;
+  const client = await getClient();
+  try {
+    await client.query('BEGIN');
+
+    const bookingRes = await client.query('SELECT * FROM bookings WHERE id = $1 FOR UPDATE', [id]);
+    if (bookingRes.rows.length === 0) {
+      await client.query('ROLLBACK');
+      return res.status(404).json(notFoundResponse('Booking', id));
+    }
+
+    const booking = bookingRes.rows[0];
+    if (booking.payment_status === 'completed') {
+      await client.query('ROLLBACK');
+      return res.status(400).json(
+        errorResponse('Cannot delete a paid booking. Cancel or archive it instead.', 'CANNOT_DELETE_PAID_BOOKING', 400)
+      );
+    }
+
+    const assignedRes = await client.query(
+      'SELECT worker_id FROM booking_workers WHERE booking_id = $1 AND status = $2',
+      [id, 'active']
+    );
+    const workerIds = new Set(assignedRes.rows.map((r) => r.worker_id).filter(Boolean));
+    if (booking.worker_id) workerIds.add(booking.worker_id);
+
+    await client.query('DELETE FROM bookings WHERE id = $1', [id]);
+
+    for (const workerId of workerIds) {
+      const otherActive = await client.query(
+        `SELECT 1 FROM booking_workers bw JOIN bookings b ON b.id = bw.booking_id
+         WHERE bw.worker_id = $1 AND bw.status = 'active' AND b.status = 'in-progress' LIMIT 1`,
+        [workerId]
+      );
+      if (otherActive.rows.length === 0) {
+        await client.query(
+          `UPDATE users SET current_status = 'available', updated_at = CURRENT_TIMESTAMP
+           WHERE id = $1 AND current_status = 'busy'`,
+          [workerId]
+        );
+      }
+    }
+
+    await client.query(
+      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_values, ip_address)
+       VALUES ($1, 'delete', 'booking', $2, $3, $4)`,
+      [
+        req.user.id,
+        id,
+        JSON.stringify({ booking_number: booking.booking_number, customer_name: booking.customer_name, status: booking.status }),
+        req.ip || null
+      ]
+    ).catch(() => {});
+
+    await client.query('COMMIT');
+    res.json(successResponse({ id, booking_number: booking.booking_number }, 'Booking deleted successfully'));
+  } catch (error) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('Delete booking error:', error);
+    res.status(500).json(errorResponse('Failed to delete booking', 'BOOKING_DELETE_ERROR', 500));
+  } finally {
+    client.release();
   }
 });
 

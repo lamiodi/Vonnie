@@ -214,12 +214,12 @@ const AttendanceKiosk = () => {
         })
       });
       
+      const responseData = await response.json().catch(() => ({}));
       if (!response.ok) {
-        throw new Error(`Backend request failed: ${response.status} ${response.statusText}`);
+        const errMsg = responseData?.error?.message || responseData?.error || responseData?.message || `Backend request failed: ${response.status}`;
+        throw new Error(errMsg);
       }
-      
-      const responseData = await response.json();
-      
+
       setMessageType('success');
       let successMessage = `Success! ${responseData.worker_name} has been ${responseData.action === 'check_in' ? 'Checked In' : 'Checked Out'}.`;
       
@@ -228,6 +228,10 @@ const AttendanceKiosk = () => {
       }
       
       setMessage(successMessage);
+      // Immediately refresh kiosk attendance list so state isn't stale for 30s
+      if (typeof fetchAttendance === 'function') {
+        fetchAttendance();
+      }
       
       // Clear success message after 4 seconds
       setTimeout(() => setMessage(null), 4000);

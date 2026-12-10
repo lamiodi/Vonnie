@@ -207,7 +207,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
           <div className="flex items-center gap-2 flex-wrap">
             <Badge text={worker.role} className={roleClass} />
             <Badge text={worker.current_status === 'busy' ? 'Busy' : 'Available'} className={availabilityClass} />
-            {worker.fingerprint_template && <Badge text="Biometric Enrolled" className="bg-gray-200 text-[#1f1f1f]" />}
+            {(worker.biometric_enrolled || worker.fingerprint_template) && <Badge text="Biometric Enrolled" className="bg-gray-200 text-[#1f1f1f]" />}
           </div>
           <div className="grid grid-cols-1 gap-2 text-sm">
             <div className="text-gray-600">Email</div>
@@ -302,6 +302,7 @@ export default function Workers() {
   const [page, setPage] = useState(1);
   const [showCreate, setShowCreate] = useState(false);
   const [showEdit, setShowEdit] = useState(false);
+  const [editingWorkerId, setEditingWorkerId] = useState(null);
   const [profile, setProfile] = useState(null);
   const [changeLog, setChangeLog] = useState([]);
   const [form, setForm] = useState({ name: '', email: '', phone: '', role: 'staff', permissions: [], schedule: defaultSchedule });
@@ -345,20 +346,22 @@ export default function Workers() {
 
   const fetchProfileData = async (w) => {
     try {
-      const [perf, assigns] = await Promise.all([
-        apiGet('/reports/worker-performance', { worker_id: w.id }),
-        apiGet(API_ENDPOINTS.BOOKINGS, { worker_id: w.id }),
+      const [perf, assigns, schedRes] = await Promise.all([
+        canManage ? apiGet('/reports/worker-performance', { worker_id: w.id }).catch(() => []) : Promise.resolve([]),
+        apiGet(API_ENDPOINTS.BOOKINGS, { worker_id: w.id }).catch(() => []),
+        apiGet(`/workers/${w.id}/schedule`).catch(() => null),
       ]);
       const perfRows = Array.isArray(perf) ? perf : (perf?.worker_performance || []);
       const totalServices = perfRows.reduce((s, r) => s + parseInt(r.total_services_performed || 0), 0);
       const completed = perfRows.reduce((s, r) => s + parseInt(r.completed_services || 0), 0);
       const revenue = perfRows.reduce((s, r) => s + parseFloat(r.total_service_revenue || 0), 0);
       const completionRate = Math.round((completed / Math.max(1, totalServices)) * 100);
+      const scheduleRows = Array.isArray(schedRes) ? schedRes : schedRes?.schedule;
       setProfile({
         worker: w,
         metrics: { completionRate, totalServices, revenue, rating: null },
         assignments: Array.isArray(assigns?.data) ? assigns.data : Array.isArray(assigns) ? assigns : [],
-        schedule: defaultSchedule,
+        schedule: scheduleRows && scheduleRows.length > 0 ? scheduleRows : defaultSchedule,
       });
     } catch (e) {
       handleError(e, 'Failed to load profile');
@@ -376,12 +379,15 @@ export default function Workers() {
       setSubmitting(true);
       const created = await apiPost(API_ENDPOINTS.WORKERS, { name: form.name, email: form.email, phone: form.phone, role: form.role });
       const createdId = created?.data?.id || created?.id || created?.worker?.id;
+      const generatedPassword = created?.generatedPassword || created?.data?.generatedPassword;
       if (createdId) {
         try {
           await apiPut(`/workers/${createdId}/schedule`, { schedule: form.schedule });
-        } catch {}
+        } catch (scheduleErr) {
+          console.warn('Failed to save initial worker schedule:', scheduleErr);
+        }
       }
-      handleSuccess('Worker created');
+      handleSuccess(generatedPassword ? `Worker created. Temporary password: ${generatedPassword}` : 'Worker created');
       setChangeLog((l) => [...l, { action: `Created ${form.name}`, ts: Date.now() }]);
       setShowCreate(false);
       setForm({ name: '', email: '', phone: '', role: 'staff', permissions: [], schedule: defaultSchedule });
@@ -407,6 +413,7 @@ export default function Workers() {
       console.warn('Failed to fetch worker schedule, using default:', e);
     }
     
+    setEditingWorkerId(w.id);
     setForm({ 
       name: w.name || '', 
       email: w.email || '', 
@@ -423,14 +430,21 @@ export default function Workers() {
     e.preventDefault();
     try {
       setSubmitting(true);
-      const id = workers.find((x) => x.email === form.email)?.id;
+      const id = editingWorkerId || workers.find((x) => x.email === form.email)?.id;
+      if (!id) {
+        handleError(null, 'Could not determine worker ID');
+        return;
+      }
       await apiPut(`${API_ENDPOINTS.WORKERS}/${id}`, { name: form.name, email: form.email, phone: form.phone, role: form.role });
       try {
         await apiPut(`/workers/${id}/schedule`, { schedule: form.schedule });
-      } catch {}
+      } catch (scheduleErr) {
+        console.warn('Failed to save worker schedule:', scheduleErr);
+      }
       handleSuccess('Worker updated');
       setChangeLog((l) => [...l, { action: `Updated ${form.name}`, ts: Date.now() }]);
       setShowEdit(false);
+      setEditingWorkerId(null);
       await fetchWorkers();
     } catch (e) {
       handleError(e, 'Failed to update worker');

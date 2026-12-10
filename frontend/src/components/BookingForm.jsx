@@ -26,6 +26,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
 
   // New UI State for Simplification
   const [useExistingCustomer, setUseExistingCustomer] = useState(false);
+  const [customerSearchTerm, setCustomerSearchTerm] = useState('');
 
   const [formData, setFormData] = useState({
     service_ids: [],
@@ -53,6 +54,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       fetchServices();
     } else {
       setServices(propServices);
+      setFilteredServices(propServices);
+      setCategories(['All', ...new Set(propServices.map(s => s.category || 'Other'))]);
       setServicesLoading(false);
     }
 
@@ -72,9 +75,21 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       const scheduledDate = new Date(booking.scheduled_time);
       const timeString = scheduledDate.toTimeString().slice(0, 5); // HH:MM format
 
+      // Preserve selected service options when editing an existing booking
+      const existingServiceOptions = {};
+      if (booking.service_options && typeof booking.service_options === 'object') {
+        Object.assign(existingServiceOptions, booking.service_options);
+      } else if (Array.isArray(booking.booking_services)) {
+        booking.booking_services.forEach((bs) => {
+          if (bs.service_id && bs.service_option_id) {
+            existingServiceOptions[String(bs.service_id)] = String(bs.service_option_id);
+          }
+        });
+      }
+
       setFormData({
         service_ids: booking.service_ids || (booking.service_id ? [booking.service_id] : []),
-        service_options: {},
+        service_options: existingServiceOptions,
         workers: booking.workers || (booking.worker_id ? [{ worker_id: booking.worker_id }] : []),
         worker_id: booking.worker_id || (booking.workers?.[0]?.worker_id || ''),
         booking_date: scheduledDate,
@@ -474,7 +489,11 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         });
       }
     } catch (error) {
-      const message = error.response?.data?.error || 'Error saving booking. Please try again.';
+      const rawErr = error?.error || error?.response?.data?.error;
+      const message =
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+        error?.message ||
+        'Error saving booking. Please try again.';
       handleError(error, message);
     } finally {
       setLoading(false);
@@ -500,7 +519,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
         <div className="flex justify-between items-center mb-8">
           <div>
             <h2 className="text-2xl sm:text-3xl font-extrabold text-gray-900 tracking-tight" id="booking-form-title">
-              {isEditing ? 'Edit Booking' : 'New Walk-in'}
+              {isEditing ? 'Edit Booking' : (isWalkInMode ? 'New Walk-in' : 'New Booking')}
             </h2>
             <p className="text-gray-500 mt-1 text-sm sm:text-base">
               {isEditing ? 'Update the details for this appointment' : 'Capture details for a new service'}
@@ -550,19 +569,18 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
               </div>
 
               {useExistingCustomer ? (
-                <div className="bg-gray-50 p-4 rounded-md border border-gray-200">
-                  <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-2">
-                    Search Customer
+                <div className="bg-gray-50 p-4 rounded-md border border-gray-200 space-y-2">
+                  <label htmlFor="existing-customer-search" className="block text-xs font-bold text-gray-700 uppercase tracking-wider">
+                    Search Existing Customer
                   </label>
                   <div className="relative">
                     <input
+                      id="existing-customer-search"
                       type="text"
-                      placeholder="Type name or phone to search..."
+                      value={customerSearchTerm}
+                      placeholder="Type name, phone, or email..."
                       className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] bg-white"
-                      onChange={(e) => {
-                        // Simulating search - In real app, this would query API
-                        handleInputChange(e);
-                      }}
+                      onChange={(e) => setCustomerSearchTerm(e.target.value)}
                     />
                     <div className="absolute right-2 top-2 text-gray-400">
                       <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -570,9 +588,61 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                       </svg>
                     </div>
                   </div>
-                  <p className="text-xs text-gray-600 mt-2">
-                    ℹ️ Start typing to find customers. (Functionality placeholder)
-                  </p>
+                  {(() => {
+                    const q = customerSearchTerm.trim().toLowerCase();
+                    const seen = new Map();
+                    (Array.isArray(bookings) ? bookings : []).forEach((b) => {
+                      const key = (b.customer_phone || b.customer_email || b.customer_name || '').toLowerCase();
+                      if (key && !seen.has(key) && b.customer_name) {
+                        seen.set(key, {
+                          name: b.customer_name,
+                          phone: b.customer_phone || '',
+                          email: b.customer_email || ''
+                        });
+                      }
+                    });
+                    const matches = Array.from(seen.values())
+                      .filter(
+                        (c) =>
+                          !q ||
+                          c.name.toLowerCase().includes(q) ||
+                          c.phone.toLowerCase().includes(q) ||
+                          c.email.toLowerCase().includes(q)
+                      )
+                      .slice(0, 6);
+
+                    if (matches.length === 0) {
+                      return (
+                        <p className="text-xs text-gray-500">
+                          No matching customers found. Switch to New Customer to enter details manually.
+                        </p>
+                      );
+                    }
+                    return (
+                      <div className="divide-y divide-gray-200 border border-gray-200 rounded-md bg-white max-h-44 overflow-y-auto">
+                        {matches.map((c, idx) => (
+                          <button
+                            key={`${c.phone || c.email || c.name}-${idx}`}
+                            type="button"
+                            onClick={() => {
+                              setFormData((prev) => ({
+                                ...prev,
+                                customer_name: c.name,
+                                customer_phone: c.phone,
+                                customer_email: c.email
+                              }));
+                              setUseExistingCustomer(false);
+                              setCustomerSearchTerm('');
+                            }}
+                            className="w-full text-left px-3 py-2 hover:bg-gray-50 text-xs flex items-center justify-between gap-2"
+                          >
+                            <span className="font-semibold text-gray-900">{c.name}</span>
+                            <span className="text-gray-500 truncate">{c.phone || c.email}</span>
+                          </button>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               ) : (
                 <>
@@ -975,7 +1045,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
               aria-describedby="submit-status"
             >
               {loading ? (isEditing ? 'Updating...' : 'Adding...') :
-                (isEditing ? 'Update Booking' : 'Add Walk-in Customer')}
+                (isEditing ? 'Update Booking' : (isWalkInMode ? 'Add Walk-in Customer' : 'Create Booking'))}
             </button>
           </div>
           <div id="submit-status" className="sr-only" role="status" aria-live="polite">

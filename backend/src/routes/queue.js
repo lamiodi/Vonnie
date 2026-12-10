@@ -167,15 +167,15 @@ router.patch('/:id/status', authenticate, authorize(['admin', 'manager', 'staff'
       return res.status(400).json(validationErrorResponse(validation.missingFields, 'Missing required fields'));
     }
     
-    // Validate status value
-    const validStatuses = ['scheduled', 'in-progress', 'completed', 'cancelled', 'no-show'];
+    // Validate status value (matches bookings_status_check constraint)
+    const validStatuses = ['scheduled', 'in-progress', 'completed', 'cancelled'];
     if (!validStatuses.includes(status)) {
-      return res.status(400).json(errorResponse('Invalid status. Must be one of: scheduled, in-progress, completed, cancelled, no-show', 'INVALID_STATUS', 400));
+      return res.status(400).json(errorResponse('Invalid status. Must be one of: scheduled, in-progress, completed, cancelled', 'INVALID_STATUS', 400));
     }
     
     // Get current booking details
     const currentBooking = await query(
-      'SELECT status, customer_email, customer_name, booking_number, scheduled_time, service_id FROM bookings WHERE id = $1',
+      'SELECT status, customer_email, customer_name, booking_number, scheduled_time, worker_id FROM bookings WHERE id = $1',
       [id]
     );
 
@@ -185,20 +185,43 @@ router.patch('/:id/status', authenticate, authorize(['admin', 'manager', 'staff'
 
     const booking = currentBooking.rows[0];
     
-    // Update booking status with notes and timestamp
+    // Update booking status with optional note and timestamp
     const result = await query(
       `UPDATE bookings 
        SET status = $1, 
-           manager_notes = COALESCE(manager_notes || '\n' || $3, $3),
+           notes = CASE WHEN $3 <> '' THEN COALESCE(NULLIF(notes, '') || E'\n' || $3, $3) ELSE notes END,
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $2 
        RETURNING *,
-       (SELECT name FROM services WHERE id = service_id) as service_name,
+       (SELECT string_agg(s.name, ', ') FROM booking_services bs JOIN services s ON s.id = bs.service_id WHERE bs.booking_id = bookings.id) as service_name,
        (SELECT email FROM users WHERE id = worker_id) as worker_email`,
-      [status, id, notes || '']
+      [status, id, notes ? String(notes).trim() : '']
     );
 
     const updatedBooking = result.rows[0];
+
+    if (status === 'completed' || status === 'cancelled') {
+      const released = await query(
+        `UPDATE booking_workers SET status = $1 WHERE booking_id = $2 AND status = 'active' RETURNING worker_id`,
+        [status === 'completed' ? 'completed' : 'cancelled', id]
+      );
+      const workerIds = new Set(released.rows.map((r) => r.worker_id).filter(Boolean));
+      if (booking.worker_id) workerIds.add(booking.worker_id);
+      for (const workerId of workerIds) {
+        const busyOther = await query(
+          `SELECT 1 FROM booking_workers bw JOIN bookings b ON b.id = bw.booking_id
+           WHERE bw.worker_id = $1 AND bw.status = 'active' AND b.id != $2 AND b.status = 'in-progress' LIMIT 1`,
+          [workerId, id]
+        );
+        if (busyOther.rows.length === 0) {
+          await query(
+            `UPDATE users SET current_status = 'available', updated_at = CURRENT_TIMESTAMP
+             WHERE id = $1 AND current_status = 'busy'`,
+            [workerId]
+          );
+        }
+      }
+    }
 
     // Send status update notification asynchronously (non-blocking)
     if ((status === 'in-progress' || status === 'completed') && booking.customer_email) {

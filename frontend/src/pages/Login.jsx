@@ -42,10 +42,15 @@ const Login = () => {
     setError('');
 
     try {
-      await login(formData.email, formData.password);
+      const result = await login(formData.email, formData.password);
+      if (result && result.success === false) {
+        const message = result.error || result.message || 'Login failed. Please check your credentials and try again.';
+        setError(message);
+        return;
+      }
       navigate('/dashboard');
     } catch (err) {
-      const message = err.error?.message || err.message || 'Login failed. Please check your credentials and try again.';
+      const message = err?.error?.message || err?.message || 'Login failed. Please check your credentials and try again.';
       setError(message);
       handleError(err, message);
     } finally {
@@ -88,8 +93,7 @@ const Login = () => {
               alt="X2X Logo" 
               className="h-full w-full object-contain"
               onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://via.placeholder.com/150?text=X2X';
+                e.target.style.display = 'none';
               }}
             />
           </div>

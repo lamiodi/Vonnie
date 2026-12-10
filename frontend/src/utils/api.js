@@ -322,9 +322,9 @@ export async function apiBatch(requests) {
  */
 export const API_ENDPOINTS = {
   // Auth
-  LOGIN: '/api/auth/login',
-  REGISTER: '/api/auth/register',
-  PROFILE: '/api/auth/profile',
+  LOGIN: '/auth/login',
+  REGISTER: '/auth/register',
+  VERIFY: '/auth/verify',
   
   // Upload
   UPLOAD_IMAGE: '/upload/image',
@@ -351,12 +351,12 @@ export const API_ENDPOINTS = {
   
   // Bookings
   BOOKINGS: '/bookings',
-  BOOKING_SLOTS: '/api/bookings/available-slots',
-  PUBLIC_BOOKING_SLOTS: '/api/public/bookings/available-slots',
+  BOOKING_SLOTS: '/bookings/available-slots',
+  PUBLIC_BOOKING_SLOTS: '/public/bookings/available-slots',
   BOOKING_ASSIGN: (id) => `/bookings/${id}/assign-worker`,
   BOOKING_ASSIGN_WORKERS: (id) => `/bookings/${id}/assign-workers`,
   BOOKING_PAYMENT_STATUS: (id) => `/bookings/${id}/payment-status`,
-  BOOKING_WAIT_TIME: (id) => `/bookings/${id}/wait-time`,
+  BOOKING_WAIT_TIME: (id) => `/bookings/${id}/check-wait-time`,
   BOOKING_WORKERS: (id) => `/bookings/${id}/workers`,
   BOOKING_APPROVE: (id) => `/bookings/${id}/approve`,
   CUSTOMER_HISTORY: (email) => `/bookings/customer-history/${encodeURIComponent(email)}`,
@@ -390,24 +390,21 @@ export const API_ENDPOINTS = {
   // Reports
   REPORTS_SALES: '/reports/sales',
   REPORTS_INVENTORY: '/reports/inventory',
-  REPORTS_ATTENDANCE: '/reports/attendance',
+  REPORTS_ATTENDANCE: '/reports/missed-attendance',
   REPORTS_BOOKINGS: '/reports/bookings',
   REPORTS_COUPONS: '/reports/coupons',
   REPORTS_CUSTOMERS: '/reports/customers',
-  
-  // Analytics
-  ANALYTICS_DASHBOARD: '/analytics/dashboard',
-  ANALYTICS_EXPORT: '/analytics/export',
 
   // Coupons
   COUPONS: '/coupons',
-  COUPON_VALIDATE: (code) => `/coupons/validate/${code}`,
+  COUPON_VALIDATE: '/coupons/validate',
   COUPON_USE: '/coupons/use',
   COUPON_DEACTIVATE: (id) => `/coupons/${id}/deactivate`,
   COUPON_USAGE_HISTORY: '/coupons/usage-history',
 
   // Vouchers
   VOUCHERS: '/vouchers',
+  VOUCHERS_PHYSICAL_BATCH: '/vouchers/physical/batch',
   VOUCHER_DETAIL: (id) => `/vouchers/${id}`,
   VOUCHER_VALIDATE: '/vouchers/validate',
   VOUCHER_STATUS: (id) => `/vouchers/${id}/status`,
@@ -435,7 +432,7 @@ export const API_ENDPOINTS = {
 
   // Payment and Booking Confirmation
   PAYMENT_VERIFY: '/public/payment/verify',
-  BOOKING_CONFIRMATION: '/public/bookings/confirmation',
+  BOOKING_CONFIRMATION: (bookingNumber) => `/public/bookings/by-number/${encodeURIComponent(bookingNumber)}`,
 
   // Offline Sync
   SYNC_STATUS: '/sync/status',

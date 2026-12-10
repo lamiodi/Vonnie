@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom';
 import AuthContext from '../contexts/AuthContext';
 import SyncStatus from '../components/SyncStatus';
 import { apiGet, apiPut, API_ENDPOINTS } from '../utils/api';
-import { handleError } from '../utils/errorHandler';
 import { createNigeriaISOString } from '../utils/formatters';
 import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
@@ -93,11 +92,15 @@ const Dashboard = () => {
     );
   }
 
+  const getLagosDateStr = (value = new Date()) => {
+    const parsed = new Date(value);
+    if (Number.isNaN(parsed.getTime())) return '';
+    return parsed.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
+  };
+
   const fetchDashboardData = async () => {
+    const loadingToast = toast.loading('Loading dashboard data...');
     try {
-      // Show loading toast
-      const loadingToast = toast.loading('Loading dashboard data...');
-      
       const requests = [apiGet(API_ENDPOINTS.BOOKINGS)];
       
       // Only fetch inventory, coupons, and expenses data if user is admin or manager
@@ -109,14 +112,14 @@ const Dashboard = () => {
       
       const responses = await Promise.allSettled(requests);
       
-      const bookingsResponse = responses[0].status === 'fulfilled' ? { data: responses[0].value } : { data: [] };
-      const inventoryResponse = responses[1]?.status === 'fulfilled' ? { data: responses[1].value } : { data: { low_stock_items: 0 } };
-      const couponsResponse = responses[2]?.status === 'fulfilled' ? { data: responses[2].value } : { data: { active_coupons: 0 } };
-      const expensesResponse = responses[3]?.status === 'fulfilled' ? { data: responses[3].value } : { data: { total: 0, count: 0 } };
+      const bookingsResponse = responses[0].status === 'fulfilled' ? { data: Array.isArray(responses[0].value) ? responses[0].value : [] } : { data: [] };
+      const inventoryResponse = responses[1]?.status === 'fulfilled' ? { data: responses[1].value || {} } : { data: { low_stock_items: 0 } };
+      const couponsResponse = responses[2]?.status === 'fulfilled' ? { data: responses[2].value || {} } : { data: { active_coupons: 0 } };
+      const expensesResponse = responses[3]?.status === 'fulfilled' ? { data: responses[3].value || {} } : { data: { total: 0, count: 0 } };
 
-      const today = new Date().toISOString().split('T')[0];
+      const today = getLagosDateStr();
       const todayBookings = bookingsResponse.data.filter(booking => {
-        const bookingDate = new Date(booking.scheduled_time || booking.created_at || booking.booking_date).toISOString().split('T')[0];
+        const bookingDate = getLagosDateStr(booking.scheduled_time || booking.created_at || booking.booking_date);
         return bookingDate === today;
       });
 
@@ -149,8 +152,8 @@ const Dashboard = () => {
 
       const unprocessedPast = bookingsResponse.data.filter(booking => {
         if (!booking.scheduled_time && !booking.created_at && !booking.booking_date) return false;
-        const bookingDate = new Date(booking.scheduled_time || booking.created_at || booking.booking_date).toISOString().split('T')[0];
-        const isPast = bookingDate < today;
+        const bookingDate = getLagosDateStr(booking.scheduled_time || booking.created_at || booking.booking_date);
+        const isPast = bookingDate && bookingDate < today;
         const isUnprocessed = ['scheduled', 'in-progress', 'pending_confirmation'].includes(booking.status);
         const hasWorker = booking.worker_id || (booking.workers && booking.workers.length > 0);
         return isPast && isUnprocessed && hasWorker;
@@ -163,13 +166,18 @@ const Dashboard = () => {
       toast.success('Dashboard loaded successfully!', { id: loadingToast });
     } catch (error) {
       console.error('Dashboard data fetch error:', error);
-      const errorMsg = error.response?.data?.error || error.message || 'Failed to load dashboard data';
-      toast.error(errorMsg);
-      handleError(error, 'Failed to load dashboard data');
-      // Set default values to prevent white screen
+      const errorMsg =
+        error?.error?.message ||
+        error?.response?.data?.error ||
+        error?.message ||
+        'Failed to load dashboard data';
+      toast.error(errorMsg, { id: loadingToast });
+      // Set default values to prevent white screen or ₦NaN
       setStats({
         todayBookings: 0,
         todayRevenue: 0,
+        todayExpenses: 0,
+        todayNetProfit: 0,
         lowStockItems: 0,
         activeCoupons: 0
       });
@@ -303,19 +311,19 @@ const Dashboard = () => {
         default: 'Good morning',
         admin: 'Good morning, Captain',
         manager: 'Good morning, Manager',
-        worker: 'Good morning, Team Member'
+        staff: 'Good morning, Team Member'
       },
       afternoon: {
         default: 'Good afternoon',
         admin: 'Good afternoon, Captain',
         manager: 'Good afternoon, Manager', 
-        worker: 'Good afternoon, Team Member'
+        staff: 'Good afternoon, Team Member'
       },
       evening: {
         default: 'Good evening',
         admin: 'Good evening, Captain',
         manager: 'Good evening, Manager',
-        worker: 'Good evening, Team Member'
+        staff: 'Good evening, Team Member'
       }
     };
     
@@ -356,13 +364,22 @@ const Dashboard = () => {
     ];
 
     if (user?.role === 'admin' || user?.role === 'manager') {
-      return [
+      const managementActions = [
         ...baseActions,
         { to: '/expenses', label: 'Expenses', icon: '💸', description: 'Track shop costs', color: 'from-red-500 to-red-600' },
         { to: '/inventory', label: 'Inventory', icon: '📦', description: 'Manage products', color: 'from-yellow-500 to-yellow-600' },
         { to: '/reports', label: 'Reports', icon: '📊', description: 'View analytics', color: 'from-purple-500 to-purple-600' },
-        { to: '/fraud-review', label: 'Fraud Review', icon: '🛡️', description: 'Suspicious activity', color: 'from-orange-500 to-orange-600' },
       ];
+      if (user?.role === 'admin') {
+        managementActions.push({
+          to: '/fraud-review',
+          label: 'Fraud Review',
+          icon: '🛡️',
+          description: 'Suspicious activity',
+          color: 'from-orange-500 to-orange-600'
+        });
+      }
+      return managementActions;
     }
 
     return baseActions;
@@ -605,9 +622,9 @@ const Dashboard = () => {
                 <p className="text-sm text-gray-500">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
                 <p className="text-xs text-gray-400">{new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
                 <div className="mt-2">
-                  <div className="inline-flex items-center px-2 py-1 bg-green-100 text-green-800 text-xs rounded-full">
-                    <div className="w-2 h-2 bg-green-500 rounded-full mr-1 animate-pulse"></div>
-                    System Online
+                  <div className={`inline-flex items-center px-2 py-1 text-xs rounded-full ${isOnline ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
+                    <div className={`w-2 h-2 rounded-full mr-1 ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`}></div>
+                    {isOnline ? 'System Online' : 'Offline Mode'}
                   </div>
                 </div>
               </div>
@@ -797,8 +814,7 @@ const Dashboard = () => {
               <Link
                 key={action.to}
                 to={action.to}
-                className="group relative overflow-hidden bg-gradient-to-br p-1 md:p-1 rounded-xl transition-all duration-500 transform hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-offset-2 shadow-lg hover:shadow-xl touch-hover"
-                style={{ background: `linear-gradient(135deg, ${action.color}, ${action.color.replace('500', '600')})` }}
+                className={`group relative overflow-hidden bg-gradient-to-br ${action.color} p-1 md:p-1 rounded-xl transition-all duration-500 transform hover:-translate-y-1 focus:outline-none focus:ring-2 focus:ring-offset-2 shadow-lg hover:shadow-xl touch-hover`}
                 aria-label={action.label}
               >
                 {/* Animated background overlay */}
@@ -899,7 +915,7 @@ const Dashboard = () => {
                         <div>
                           <div className="text-gray-500 mb-1">Date &amp; Time</div>
                           <div className="text-gray-900">{formatDate(booking.scheduled_time)}</div>
-                          <div className="text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
+                          <div className="text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
                         </div>
                         <div>
                           <div className="text-gray-500 mb-1">Status</div>
@@ -982,7 +998,7 @@ const Dashboard = () => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm text-gray-900">{formatDate(booking.scheduled_time)}</div>
-                            <div className="text-xs text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-PH', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
+                            <div className="text-xs text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${getStatusColor(booking.status)}`}>

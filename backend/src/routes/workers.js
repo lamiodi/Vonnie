@@ -38,20 +38,19 @@ router.get('/', authenticate, async (req, res) => {
       console.error('Worker status auto-correction failed:', cleanupError);
     }
 
-    // 2. Mark workers as 'absent' if they haven't checked in today
+    // 2. Sync Lagos-date attendance status without overwriting workers who already checked out ('offline')
     try {
-      const today = new Date().toISOString().split('T')[0];
+      const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
       await query(`
         UPDATE users u
         SET current_status = 'absent'
         WHERE role IN ('staff', 'manager')
-        AND u.current_status != 'busy' -- Don't touch busy workers (edge case where they worked overnight?)
+        AND u.current_status NOT IN ('busy', 'offline')
         AND NOT EXISTS (
            SELECT 1 FROM attendance a 
            WHERE a.worker_id = u.id 
            AND a.date = $1 
-           AND a.check_in_time IS NOT NULL 
-           AND a.check_out_time IS NULL
+           AND a.check_in_time IS NOT NULL
         )
       `, [today]);
       
@@ -74,7 +73,10 @@ router.get('/', authenticate, async (req, res) => {
       console.error('Worker attendance status sync failed:', attendanceError);
     }
 
-    let sql = 'SELECT id, name, email, phone, role, is_active, current_status, created_at, updated_at FROM users WHERE role IN ($1, $2)';
+    let sql = `SELECT id, name, email, phone, role, specialty, is_active, current_status,
+                      (fingerprint_template IS NOT NULL) AS biometric_enrolled,
+                      created_at, updated_at
+               FROM users WHERE role IN ($1, $2)`;
     const params = ['staff', 'manager'];
     if (req.user.role !== 'admin') {
       sql += ' AND is_active = true';

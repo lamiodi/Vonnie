@@ -83,7 +83,7 @@ export async function syncAll() {
 }
 
 /**
- * Sync expenses in batches
+ * Sync expenses in batches (only mark items whose per-item server result is 'synced')
  */
 async function syncExpenses(expenses) {
   const result = { success: 0, failed: 0, conflicts: 0 };
@@ -92,13 +92,18 @@ async function syncExpenses(expenses) {
   for (const batch of batches) {
     try {
       const response = await apiPost('/api/sync/batch-expenses', { expenses: batch });
-      // apiPost resolves to the inner payload of successResponse (no `success`
-      // key) and only resolves on HTTP success, so a resolved response is enough
-      if (response) {
+      const itemResults = Array.isArray(response?.results) ? response.results : null;
+      if (itemResults) {
+        const resultMap = new Map(itemResults.map((r) => [r.localId, r]));
         for (const expense of batch) {
-          await markExpenseSynced(expense.localId);
+          const itemRes = resultMap.get(expense.localId);
+          if (itemRes?.status === 'synced') {
+            await markExpenseSynced(expense.localId);
+            result.success += 1;
+          } else {
+            result.failed += 1;
+          }
         }
-        result.success += batch.length;
       } else {
         result.failed += batch.length;
       }
@@ -121,13 +126,18 @@ async function syncInventoryAdjustments(adjustments) {
   for (const batch of batches) {
     try {
       const response = await apiPost('/api/sync/batch-inventory', { adjustments: batch });
-      // apiPost resolves to the inner payload of successResponse (no `success`
-      // key) and only resolves on HTTP success, so a resolved response is enough
-      if (response) {
+      const itemResults = Array.isArray(response?.results) ? response.results : null;
+      if (itemResults) {
+        const resultMap = new Map(itemResults.map((r) => [r.localId, r]));
         for (const adj of batch) {
-          await markInventoryAdjustmentSynced(adj.localId);
+          const itemRes = resultMap.get(adj.localId);
+          if (itemRes?.status === 'synced') {
+            await markInventoryAdjustmentSynced(adj.localId);
+            result.success += 1;
+          } else {
+            result.failed += 1;
+          }
         }
-        result.success += batch.length;
       } else {
         result.failed += batch.length;
       }
@@ -150,13 +160,18 @@ async function syncBookings(bookings) {
   for (const batch of batches) {
     try {
       const response = await apiPost('/api/sync/batch-bookings', { bookings: batch });
-      // apiPost resolves to the inner payload of successResponse (no `success`
-      // key) and only resolves on HTTP success, so a resolved response is enough
-      if (response) {
+      const itemResults = Array.isArray(response?.results) ? response.results : null;
+      if (itemResults) {
+        const resultMap = new Map(itemResults.map((r) => [r.localId, r]));
         for (const booking of batch) {
-          await markBookingSynced(booking.localId);
+          const itemRes = resultMap.get(booking.localId);
+          if (itemRes?.status === 'synced') {
+            await markBookingSynced(booking.localId);
+            result.success += 1;
+          } else {
+            result.failed += 1;
+          }
         }
-        result.success += batch.length;
       } else {
         result.failed += batch.length;
       }
@@ -171,7 +186,7 @@ async function syncBookings(bookings) {
 
 /**
  * Sync POS transactions in batches
- * Handles conflict resolution for stock issues
+ * Handles conflict resolution for stock issues — never deletes conflicted or failed rows from IndexedDB
  */
 async function syncTransactions(transactions) {
   const result = { success: 0, failed: 0, conflicts: 0 };
@@ -180,20 +195,24 @@ async function syncTransactions(transactions) {
   for (const batch of batches) {
     try {
       const response = await apiPost('/api/sync/batch-transactions', { transactions: batch });
-      // apiPost resolves to the inner payload of successResponse (no `success`
-      // key) and only resolves on HTTP success, so a resolved response is enough
-      if (response) {
-        for (let i = 0; i < batch.length; i++) {
-          const serverTxnNumber = response.results?.[i]?.serverTransactionNumber || batch[i].transactionNumber;
-          await markTransactionSynced(batch[i].localId, serverTxnNumber);
+      const itemResults = Array.isArray(response?.results) ? response.results : [];
+      const itemConflicts = Array.isArray(response?.conflicts) ? response.conflicts : [];
+      const resultMap = new Map(itemResults.map((r) => [r.localId, r]));
+      const conflictSet = new Set(itemConflicts.map((c) => c.localId));
+
+      for (const txn of batch) {
+        if (conflictSet.has(txn.localId)) {
+          result.conflicts += 1;
+          continue;
         }
-        result.success += batch.length;
-        // Handle conflicts (e.g., stock issues flagged for review)
-        if (response.conflicts && response.conflicts.length > 0) {
-          result.conflicts = response.conflicts.length;
+        const itemRes = resultMap.get(txn.localId);
+        if (itemRes?.status === 'synced' || itemRes?.status === 'duplicate') {
+          const serverTxnNumber = itemRes.serverTransactionNumber || txn.transactionNumber;
+          await markTransactionSynced(txn.localId, serverTxnNumber);
+          result.success += 1;
+        } else {
+          result.failed += 1;
         }
-      } else {
-        result.failed += batch.length;
       }
     } catch (error) {
       console.error('Sync transactions batch error:', error);

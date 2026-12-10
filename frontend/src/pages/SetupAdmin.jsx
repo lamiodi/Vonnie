@@ -69,8 +69,13 @@ const SetupAdmin = () => {
       }, 2000);
     } catch (err) {
       console.error('Setup error:', err);
-      const message = err.response?.data?.error || 'Failed to create admin account. An admin may already exist.';
-      setError(message);
+      const rawErr = err?.response?.data?.error || err?.error;
+      const message =
+        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
+        err?.response?.data?.message ||
+        err?.message ||
+        'Failed to create admin account. An admin may already exist.';
+      setError(String(message));
     } finally {
       setLoading(false);
     }
@@ -86,8 +91,7 @@ const SetupAdmin = () => {
               alt="X2X Logo"
               className="h-full w-full object-contain"
               onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://via.placeholder.com/150?text=X2X';
+                e.target.style.display = 'none';
               }}
             />
           </div>

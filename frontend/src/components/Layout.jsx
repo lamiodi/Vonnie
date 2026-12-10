@@ -46,6 +46,7 @@ const Layout = () => {
   }, [sidebarOpen]);
 
   const isAdmin = hasRole && hasRole('admin');
+  const isManagerOrAdmin = isAdmin || (hasRole && hasRole('manager'));
 
   const navigation = [
     { name: 'Dashboard', href: '/dashboard', icon: HomeIcon },
@@ -56,9 +57,9 @@ const Layout = () => {
     { name: 'Attendance', href: '/attendance', icon: ClockIcon },
     { name: 'Coupons', href: '/coupons', icon: TicketIcon },
     { name: 'Vouchers', href: '/vouchers', icon: GiftIcon },
-    { name: 'Reports', href: '/reports', icon: DocumentReportIcon },
+    ...(isManagerOrAdmin ? [{ name: 'Reports', href: '/reports', icon: DocumentReportIcon }] : []),
     { name: 'Transactions', href: '/transactions', icon: DocumentReportIcon },
-    { name: 'Expenses', href: '/expenses', icon: CurrencyDollarIcon },
+    ...(isManagerOrAdmin ? [{ name: 'Expenses', href: '/expenses', icon: CurrencyDollarIcon }] : []),
     ...(isAdmin ? [{ name: 'Admin Settings', href: '/admin-settings', icon: CogIcon }] : []),
     ...(isAdmin ? [{ name: 'Fraud Review', href: '/fraud-review', icon: ShieldCheckIcon }] : []),
   ];

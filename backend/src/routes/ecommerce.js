@@ -1,15 +1,31 @@
 import express from 'express';
+import crypto from 'crypto';
 import { query, getClient } from '../config/db.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
-import { authenticate } from '../middleware/auth.js';
+import { authenticate, authorize } from '../middleware/auth.js';
 
 const router = express.Router();
+
+// Accept either WordPress server-to-server API key OR standard JWT auth
+const authenticateWordPressOrUser = (req, res, next) => {
+  const apiKey = req.header('X-API-Key') || req.header('x-wordpress-api-key');
+  const expected = process.env.WORDPRESS_API_KEY;
+  if (apiKey && expected) {
+    const a = Buffer.from(String(apiKey), 'utf8');
+    const b = Buffer.from(String(expected), 'utf8');
+    if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
+      req.user = { id: null, role: 'wordpress' };
+      return next();
+    }
+  }
+  return authenticate(req, res, next);
+};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // POST /api/v1/ecommerce/checkout
 // Receive order from WordPress, validate stock, initialize Paystack
 // ─────────────────────────────────────────────────────────────────────────────
-router.post('/checkout', authenticate, async (req, res) => {
+router.post('/checkout', authenticateWordPressOrUser, async (req, res) => {
   try {
     const {
       wp_order_id,
@@ -17,35 +33,42 @@ router.post('/checkout', authenticate, async (req, res) => {
       customer_phone,
       customer_name,
       shipping_address,
-      items,
-      total_amount
+      items
     } = req.body;
 
     // ─────────────────────────────────────────────────────────────
     // STEP 1: Validate required fields
     // ─────────────────────────────────────────────────────────────
-    if (!customer_email || !items || items.length === 0 || !total_amount) {
+    if (!customer_email || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json(
-        errorResponse('Missing required fields: email, items, or total_amount', 'CHECKOUT_VALIDATION_ERROR', 400)
+        errorResponse('Missing required fields: email or items', 'CHECKOUT_VALIDATION_ERROR', 400)
       );
     }
 
     // ─────────────────────────────────────────────────────────────
-    // STEP 2: Validate stock availability (YOUR DATABASE)
+    // STEP 2: Validate stock availability & compute authoritative total from DB
     // ─────────────────────────────────────────────────────────────
     const stockErrors = [];
+    let computedTotalAmount = 0;
     for (const item of items) {
+      const qty = parseInt(item.quantity, 10);
+      if (!Number.isInteger(qty) || qty <= 0) {
+        stockErrors.push(`Invalid quantity for product ${item.product_id}`);
+        continue;
+      }
       const product = await query(
-        'SELECT id, name, stock_level FROM products WHERE id = $1 AND is_active = true',
+        'SELECT id, name, price, stock_level FROM products WHERE id = $1 AND is_active = true',
         [item.product_id]
       );
 
       if (product.rows.length === 0) {
         stockErrors.push(`Product ID ${item.product_id} not found or inactive`);
-      } else if (product.rows[0].stock_level < item.quantity) {
+      } else if (product.rows[0].stock_level < qty) {
         stockErrors.push(
-          `Insufficient stock for "${product.rows[0].name}". Available: ${product.rows[0].stock_level}, Requested: ${item.quantity}`
+          `Insufficient stock for "${product.rows[0].name}". Available: ${product.rows[0].stock_level}, Requested: ${qty}`
         );
+      } else {
+        computedTotalAmount += Number(product.rows[0].price) * qty;
       }
     }
 
@@ -56,6 +79,8 @@ router.post('/checkout', authenticate, async (req, res) => {
         stock_errors: stockErrors
       });
     }
+
+    const total_amount = Number(computedTotalAmount.toFixed(2));
 
     // ─────────────────────────────────────────────────────────────
     // STEP 3: Create order in YOUR database
@@ -196,7 +221,7 @@ router.get('/order-by-reference/:reference', authenticate, async (req, res) => {
 // GET /api/v1/ecommerce/orders
 // List all ecommerce orders (admin only)
 // ─────────────────────────────────────────────────────────────────────────────
-router.get('/orders', authenticate, async (req, res) => {
+router.get('/orders', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     const { page = 1, limit = 20, status } = req.query;
     const offset = (parseInt(page) - 1) * parseInt(limit);
@@ -245,7 +270,7 @@ router.get('/orders', authenticate, async (req, res) => {
 // PUT /api/v1/ecommerce/orders/:id/status
 // Update order status (for manual updates)
 // ─────────────────────────────────────────────────────────────────────────────
-router.put('/orders/:id/status', authenticate, async (req, res) => {
+router.put('/orders/:id/status', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     const { status, payment_reference } = req.body;
 
