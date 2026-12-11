@@ -6,6 +6,7 @@ const mockGetClient = jest.fn();
 const mockSendEmail = jest.fn();
 const mockGenerateUniqueBookingNumber = jest.fn().mockResolvedValue('BK-12345');
 const mockGenerateBookingNumberWithName = jest.fn().mockResolvedValue('TEST-12345');
+const mockIsTimeAvailable = jest.fn().mockResolvedValue(true);
 
 jest.unstable_mockModule('../src/config/db.js', () => ({
   query: mockQuery,
@@ -19,6 +20,11 @@ jest.unstable_mockModule('../src/services/email.js', () => ({
 jest.unstable_mockModule('../src/utils/bookingUtils.js', () => ({
   generateUniqueBookingNumber: mockGenerateUniqueBookingNumber,
   generateBookingNumberWithName: mockGenerateBookingNumberWithName
+}));
+
+jest.unstable_mockModule('../src/utils/slotAvailability.js', () => ({
+  isTimeAvailable: mockIsTimeAvailable,
+  BLOCKING_BOOKING_STATUSES: ['pending_confirmation', 'scheduled', 'in-progress', 'confirmed']
 }));
 
 // Dynamic import after mocking
@@ -62,6 +68,8 @@ describe('BookingService', () => {
     await ensureVoucherSchema();
     await ensureServiceOptionsSchema();
     mockQuery.mockReset();
+    mockIsTimeAvailable.mockReset();
+    mockIsTimeAvailable.mockResolvedValue(true);
   });
 
   describe('createBooking', () => {
@@ -257,6 +265,54 @@ describe('BookingService', () => {
           scheduled_time: futureLagosSlot(0, '18:30')
         })
       ).rejects.toMatchObject({ status: 400, code: 'EXCEEDS_CLOSING_TIME' });
+    });
+
+    it('rejects a scheduled unassigned booking with 409 SLOT_UNAVAILABLE when the slot is full', async () => {
+      mockIsTimeAvailable.mockResolvedValueOnce(false);
+
+      await expect(
+        createBooking({
+          ...validBookingData,
+          customer_type: 'pre_booked',
+          service_ids: [],
+          scheduled_time: futureLagosSlot(3, '11:00')
+        })
+      ).rejects.toMatchObject({ status: 409, code: 'SLOT_UNAVAILABLE' });
+
+      expect(mockIsTimeAvailable).toHaveBeenCalled();
+      expect(mockGetClient).not.toHaveBeenCalled();
+    });
+
+    it('allows immediate walk-in ("Service Now") into the queue even when slots are full', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-16T10:00:00Z')); // Wed 11:00 Lagos
+      try {
+        mockIsTimeAvailable.mockResolvedValue(false);
+        mockClient.query
+          .mockResolvedValueOnce() // BEGIN
+          .mockResolvedValueOnce({
+            rows: [{
+              id: 'walkin-now-1',
+              booking_number: 'TEST-12345',
+              customer_name: 'Walk-in Guest',
+              status: 'pending_confirmation',
+              total_amount: 0
+            }]
+          })
+          .mockResolvedValueOnce(); // COMMIT
+
+        const result = await createBooking({
+          customer_name: 'Walk-in Guest',
+          customer_phone: '08012345678',
+          customer_type: 'walk_in',
+          service_ids: [],
+          scheduled_time: '2026-12-16T11:00:00+01:00'
+        });
+
+        expect(result).toHaveProperty('id', 'walkin-now-1');
+        expect(mockIsTimeAvailable).not.toHaveBeenCalled();
+      } finally {
+        jest.useRealTimers();
+      }
     });
 
     it('should rollback transaction on error', async () => {

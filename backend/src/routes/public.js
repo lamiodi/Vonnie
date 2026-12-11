@@ -19,6 +19,7 @@ import {
   lagosTimeToUTC,
   formatSlotTime
 } from '../utils/lagosTime.js';
+import { computeAvailableSlots } from '../utils/slotAvailability.js';
 
 const router = express.Router();
 
@@ -151,7 +152,7 @@ router.get('/bookings/available-slots', async (req, res) => {
     }
 
     // Current Lagos wall-clock time (handles ICU hour === '24' safely via getLagosParts)
-    const { date: todayLagos, hour: lHour, minute: lMinute } = getLagosParts();
+    const { date: todayLagos } = getLagosParts();
 
     // Closed day (Tuesday) or past Lagos calendar date -> no available slots
     if (isShopClosedDay(parsedDate.dayOfWeek) || parsedDate.dateStr < todayLagos) {
@@ -184,83 +185,16 @@ router.get('/bookings/available-slots', async (req, res) => {
       }
     }
 
-    // Resolve target workers
-    let workerIds = [];
-    if (worker_id && String(worker_id).trim() !== '') {
-      workerIds = [String(worker_id).trim()];
-    } else {
-      const workersResult = await query(
-        `SELECT id FROM users
-         WHERE role IN ('staff', 'manager') AND is_active = true`
-      );
-      workerIds = workersResult.rows.map(row => row.id);
+    // Requested workers (comma-separated) narrow the choice; otherwise any free worker will do
+    const workerIds = worker_id
+      ? String(worker_id).split(',').map(id => id.trim()).filter(id => id !== '')
+      : [];
 
-      if (workerIds.length === 0) {
-        return res.status(404).json(errorResponse('No available workers found', 'NO_AVAILABLE_WORKERS', 404));
-      }
-    }
-
-    // Query existing active bookings within the Lagos calendar day bounds
-    const { startUTC, endUTC } = lagosDayBoundsUTC(parsedDate.dateStr);
-    const bookingsResult = await query(
-      `SELECT b.scheduled_time,
-              COALESCE(NULLIF(b.duration, 0), 60) AS duration,
-              COALESCE(bw.worker_id, b.worker_id) AS worker_id
-       FROM bookings b
-       LEFT JOIN booking_workers bw ON b.id = bw.booking_id AND bw.status = 'active'
-       WHERE COALESCE(bw.worker_id, b.worker_id) = ANY($1)
-         AND b.scheduled_time >= $2
-         AND b.scheduled_time < $3
-         AND b.status IN ('scheduled', 'in-progress', 'confirmed')`,
-      [workerIds, startUTC.toISOString(), endUTC.toISOString()]
-    );
-
-    const bookingsByWorker = {};
-    bookingsResult.rows.forEach(row => {
-      const wid = row.worker_id;
-      const dur = parseInt(row.duration, 10) || 60;
-      if (!bookingsByWorker[wid]) bookingsByWorker[wid] = [];
-      bookingsByWorker[wid].push({
-        start: new Date(row.scheduled_time),
-        duration: dur
-      });
+    // Counts every active booking of the day, including ones not yet given a worker
+    const availableSlots = await computeAvailableSlots({ query }, parsedDate, {
+      durationMinutes: totalDuration,
+      workerIds
     });
-
-    const isToday = parsedDate.dateStr === todayLagos;
-    const nowMinutes = lHour * 60 + lMinute;
-    const slotInterval = 30; // minutes
-    const availableSlots = [];
-
-    const overlaps = (slotStart, slotDuration, bookedStart, bookedDuration) => {
-      const slotEnd = new Date(slotStart.getTime() + slotDuration * 60000);
-      const bookedEnd = new Date(bookedStart.getTime() + bookedDuration * 60000);
-      return (slotStart < bookedEnd && slotEnd > bookedStart);
-    };
-
-    // Walk 30-minute slots in Lagos wall-clock minutes within shop operating hours
-    for (
-      let slotMinutes = shopHours.open.minutes;
-      slotMinutes + totalDuration <= shopHours.close.minutes;
-      slotMinutes += slotInterval
-    ) {
-      if (isToday && slotMinutes < nowMinutes) {
-        continue;
-      }
-
-      const hour = Math.floor(slotMinutes / 60);
-      const minute = slotMinutes % 60;
-      const slotTime = lagosTimeToUTC(parsedDate.dateStr, hour, minute);
-
-      const isAvailable = workerIds.some(wid => {
-        const bookings = bookingsByWorker[wid] || [];
-        return !bookings.some(b => overlaps(slotTime, totalDuration, b.start, b.duration));
-      });
-
-      if (isAvailable) {
-        availableSlots.push(formatSlotTime(hour, minute));
-      }
-    }
-
     res.json(availableSlots);
   } catch (error) {
     console.error('Error fetching available slots:', error);

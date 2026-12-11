@@ -19,6 +19,7 @@ import {
   formatLagosDateTime,
   validateBookingShopHours
 } from '../utils/lagosTime.js';
+import { computeAvailableSlots } from '../utils/slotAvailability.js';
 const router = express.Router();
 
 // ============================================
@@ -71,7 +72,7 @@ router.get('/available-slots', async (req, res) => {
     }
 
     // Current Lagos wall-clock time; reject closed day (Tuesday) and past Lagos dates
-    const { date: todayLagos, hour: lHour, minute: lMinute } = getLagosParts();
+    const { date: todayLagos } = getLagosParts();
     if (isShopClosedDay(parsedDate.dayOfWeek) || parsedDate.dateStr < todayLagos) {
       return res.json([]);
     }
@@ -93,138 +94,17 @@ router.get('/available-slots', async (req, res) => {
       }
     }
 
-    // Determine target workers
-    let targetWorkerIds = [];
-    if (worker_id) {
-      targetWorkerIds = String(worker_id).split(',').map(id => id.trim()).filter(id => id !== '');
-    }
+    // Requested workers (comma-separated) narrow the choice; otherwise any free worker will do
+    const targetWorkerIds = worker_id
+      ? String(worker_id).split(',').map(id => id.trim()).filter(id => id !== '')
+      : [];
 
-    // If no specific workers requested, get all active staff/managers
-    if (targetWorkerIds.length === 0) {
-      const workersResult = await query("SELECT id FROM users WHERE role IN ('staff', 'manager') AND is_active = true");
-      targetWorkerIds = workersResult.rows.map(w => w.id);
-    }
-
-    if (targetWorkerIds.length === 0) {
-      return res.json([]); // No workers available in system
-    }
-
-    // Fetch per-worker schedules for this day of week; workers without explicit rows
-    // fall back to shop operating hours, and explicit rows are clamped within shop hours.
-    const schedulesResult = await query(
-      'SELECT worker_id, start_time, end_time, is_available FROM worker_schedules WHERE worker_id = ANY($1) AND day_of_week = $2',
-      [targetWorkerIds, parsedDate.dayOfWeek]
-    );
-
-    const explicitSchedules = new Map();
-    schedulesResult.rows.forEach(sch => {
-      explicitSchedules.set(String(sch.worker_id), sch);
+    // Counts every active booking of the day, including public/walk-in bookings
+    // that have not been given a worker yet
+    const availableSlots = await computeAvailableSlots({ query }, parsedDate, {
+      durationMinutes: serviceDuration,
+      workerIds: targetWorkerIds
     });
-
-    const effectiveShifts = new Map();
-    for (const wid of targetWorkerIds) {
-      const row = explicitSchedules.get(String(wid));
-      if (row) {
-        if (row.is_available === false) continue;
-        const parsedStart = parseHHMM(row.start_time);
-        const parsedEnd = parseHHMM(row.end_time);
-        const startMin = Math.max(parsedStart ? parsedStart.minutes : shopHours.open.minutes, shopHours.open.minutes);
-        const endMin = Math.min(parsedEnd ? parsedEnd.minutes : shopHours.close.minutes, shopHours.close.minutes);
-        if (startMin < endMin) {
-          effectiveShifts.set(String(wid), { startMin, endMin });
-        }
-      } else {
-        effectiveShifts.set(String(wid), {
-          startMin: shopHours.open.minutes,
-          endMin: shopHours.close.minutes
-        });
-      }
-    }
-
-    if (effectiveShifts.size === 0) {
-      return res.json([]); // No workers scheduled/available for this day
-    }
-
-    // Get existing active bookings for ALL target workers within this Lagos calendar day
-    const { startUTC, endUTC } = lagosDayBoundsUTC(parsedDate.dateStr);
-    const bookingsResult = await query(
-      `SELECT
-         COALESCE(bw.worker_id, b.worker_id) AS worker_id,
-         b.scheduled_time,
-         COALESCE(NULLIF(b.duration, 0), NULLIF(svc.total_duration, 0), 60) AS duration
-       FROM bookings b
-       LEFT JOIN booking_workers bw ON b.id = bw.booking_id AND bw.status = 'active'
-       LEFT JOIN LATERAL (
-         SELECT SUM(${BOOKING_SERVICE_DURATION} * COALESCE(bs.quantity, 1)) AS total_duration
-         FROM booking_services bs
-         JOIN services s ON s.id = bs.service_id
-         ${BOOKING_OPTION_JOIN}
-         WHERE bs.booking_id = b.id
-       ) svc ON TRUE
-       WHERE COALESCE(bw.worker_id, b.worker_id) = ANY($1)
-         AND b.scheduled_time >= $2
-         AND b.scheduled_time < $3
-         AND b.status IN ('scheduled', 'in-progress', 'confirmed')`,
-      [targetWorkerIds, startUTC.toISOString(), endUTC.toISOString()]
-    );
-
-    // Group bookings by worker
-    const bookingsByWorker = {};
-    bookingsResult.rows.forEach(booking => {
-      const wid = String(booking.worker_id);
-      if (!bookingsByWorker[wid]) {
-        bookingsByWorker[wid] = [];
-      }
-      bookingsByWorker[wid].push({
-        start: new Date(booking.scheduled_time),
-        duration: parseInt(booking.duration, 10) || 60
-      });
-    });
-
-    const isToday = parsedDate.dateStr === todayLagos;
-    const nowMinutes = lHour * 60 + lMinute;
-    const slotInterval = 30;
-    const availableSlots = [];
-
-    // Iterate 30-minute slots in Lagos wall-clock time within shop hours
-    for (
-      let slotMinutes = shopHours.open.minutes;
-      slotMinutes + serviceDuration <= shopHours.close.minutes;
-      slotMinutes += slotInterval
-    ) {
-      if (isToday && slotMinutes < nowMinutes) {
-        continue;
-      }
-
-      const hour = Math.floor(slotMinutes / 60);
-      const minute = slotMinutes % 60;
-      const slotStart = lagosTimeToUTC(parsedDate.dateStr, hour, minute);
-      const slotEnd = new Date(slotStart.getTime() + serviceDuration * 60000);
-
-      let isAnyWorkerAvailable = false;
-      for (const workerId of targetWorkerIds) {
-        const shift = effectiveShifts.get(String(workerId));
-        if (!shift) continue;
-
-        if (slotMinutes >= shift.startMin && slotMinutes + serviceDuration <= shift.endMin) {
-          const workerBookings = bookingsByWorker[String(workerId)] || [];
-          const hasConflict = workerBookings.some(booking => {
-            const bookingEnd = new Date(booking.start.getTime() + booking.duration * 60000);
-            return (slotStart < bookingEnd && slotEnd > booking.start);
-          });
-
-          if (!hasConflict) {
-            isAnyWorkerAvailable = true;
-            break;
-          }
-        }
-      }
-
-      if (isAnyWorkerAvailable) {
-        availableSlots.push(formatSlotTime(hour, minute));
-      }
-    }
-
     res.json(availableSlots);
   } catch (error) {
     console.error('Get available slots error:', error);

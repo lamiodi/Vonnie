@@ -17,6 +17,7 @@ import {
   BOOKING_SERVICE_PRICE,
   BOOKING_SERVICE_DURATION
 } from '../utils/serviceOptions.js';
+import { isTimeAvailable, BLOCKING_BOOKING_STATUSES } from '../utils/slotAvailability.js';
 
 // Escape customer-supplied values before interpolating into HTML emails
 const escapeHtml = (value) =>
@@ -164,6 +165,23 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     };
   }
 
+  // Enforce chair availability for scheduled bookings without a specific worker.
+  // Immediate in-salon walk-ins ("Service Now") can still enter the waiting queue.
+  const isImmediateWalkIn =
+    customer_type === 'walk_in' &&
+    Math.abs(scheduledDateObj.getTime() - Date.now()) <= 60 * 60 * 1000;
+  if (!worker_id && !isImmediateWalkIn) {
+    const slotAvailable = await isTimeAvailable({ query }, scheduledDateObj, totalDuration);
+    if (!slotAvailable) {
+      throw {
+        success: false,
+        code: 'SLOT_UNAVAILABLE',
+        message: 'This time slot is no longer available. Please choose another time.',
+        status: 409
+      };
+    }
+  }
+
   // Generate server-side booking number (ignore frontend-provided number to prevent conflicts)
   const bookingNumber = await generateBookingNumberWithName(customer_name);
 
@@ -187,10 +205,10 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     const conflictResult = await query(
       `SELECT id FROM bookings 
        WHERE (worker_id = $1 OR id IN (SELECT booking_id FROM booking_workers WHERE worker_id = $1 AND status = 'active'))
-       AND status IN ('scheduled', 'in-progress')
+       AND status = ANY($4)
        AND scheduled_time < ($2::timestamptz + ($3 || ' minutes')::interval)
        AND (scheduled_time + (COALESCE(duration, 60) || ' minutes')::interval) > $2::timestamptz`,
-      [worker_id, formattedScheduledTime, newDuration]
+      [worker_id, formattedScheduledTime, newDuration, BLOCKING_BOOKING_STATUSES]
     );
 
     if (conflictResult.rows.length > 0) {
