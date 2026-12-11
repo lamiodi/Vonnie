@@ -171,11 +171,45 @@ const POS = () => {
   const [applyingCoupon, setApplyingCoupon] = useState(false);
   const [applyingVoucher, setApplyingVoucher] = useState(false);
 
+  // Brief add-to-cart visual confirmation on item cards
+  const [justAddedKey, setJustAddedKey] = useState(null);
+  const justAddedTimerRef = useRef(null);
+
   // Ref to track mounted state for async effects
   const mountedRef = useRef(true);
   useEffect(() => {
     mountedRef.current = true;
-    return () => { mountedRef.current = false; };
+    return () => {
+      mountedRef.current = false;
+      if (justAddedTimerRef.current) {
+        clearTimeout(justAddedTimerRef.current);
+      }
+    };
+  }, []);
+
+  const cartQtyByKey = useMemo(() => {
+    const map = new Map();
+    cart.forEach((item) => {
+      const key = `${item.type}-${item.id}`;
+      map.set(key, (map.get(key) || 0) + (Number(item.quantity) || 1));
+    });
+    return map;
+  }, [cart]);
+
+  const notifyItemAdded = useCallback((type, item, extraLabel, nextQty) => {
+    const key = `${type}-${item.id}`;
+    setJustAddedKey(key);
+    if (justAddedTimerRef.current) {
+      clearTimeout(justAddedTimerRef.current);
+    }
+    justAddedTimerRef.current = setTimeout(() => {
+      setJustAddedKey((prev) => (prev === key ? null : prev));
+    }, 900);
+
+    toast.success(
+      `Added ${item.name}${extraLabel ? ` (${extraLabel})` : ''} — ${nextQty} in cart`,
+      { id: 'pos-cart-add', duration: 1500 }
+    );
   }, []);
 
   // Helper function to format prices without showing .00
@@ -426,17 +460,20 @@ const POS = () => {
 
     if (type === 'service') {
       if (existingItem) {
+        const nextQty = existingItem.quantity + 1;
         setCart(cart.map(cartItem =>
           cartItem.cartItemId === cartItemId && cartItem.type === type
-            ? { ...cartItem, quantity: cartItem.quantity + 1 }
+            ? { ...cartItem, quantity: nextQty }
             : cartItem
         ));
+        notifyItemAdded('service', item, option?.name || null, nextQty);
       } else {
         // An option has its own price and time
         const line = option
           ? { ...item, price: Number(option.price) || 0, duration: option.duration, option_id: option.id, option_name: option.name }
           : item;
         setCart([...cart, { ...line, quantity: 1, type: 'service', cartItemId }]);
+        notifyItemAdded('service', item, option?.name || null, 1);
       }
     } else {
       let availableStock = item.stock_level;
@@ -451,19 +488,22 @@ const POS = () => {
 
       if (existingItem) {
         if (existingItem.quantity < availableStock) {
+          const nextQty = existingItem.quantity + 1;
           setCart(cart.map(cartItem =>
             cartItem.cartItemId === cartItemId && cartItem.type === type
-              ? { ...cartItem, quantity: cartItem.quantity + 1 }
+              ? { ...cartItem, quantity: nextQty }
               : cartItem
           ));
+          notifyItemAdded('product', item, size ? `Size ${size}` : null, nextQty);
         } else {
           handleError(null, 'Not enough stock available');
         }
       } else {
         setCart([...cart, { ...item, quantity: 1, type: 'product', size, cartItemId }]);
+        notifyItemAdded('product', item, size ? `Size ${size}` : null, 1);
       }
     }
-  }, [cart, paymentConfirmed]);
+  }, [cart, paymentConfirmed, notifyItemAdded]);
 
   const updateQuantity = useCallback((cartItemId, newQuantity, itemType = 'product') => {
     if (newQuantity === 0) {
@@ -1264,11 +1304,19 @@ const POS = () => {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {filteredServices.map(service => {
                     const optionCount = activeOptions(service).length;
+                    const inCartQty = cartQtyByKey.get(`service-${service.id}`) || 0;
+                    const isJustAdded = justAddedKey === `service-${service.id}`;
                     return (
                     <div
                       key={service.id}
                       onClick={() => addToCart(service, 'service')}
-                      className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 hover:shadow-lg hover:border-gray-400 transition-all cursor-pointer group"
+                      className={`rounded-xl shadow-sm border p-4 hover:shadow-lg transition-all cursor-pointer group ${
+                        isJustAdded
+                          ? 'border-emerald-500 ring-2 ring-emerald-500 bg-emerald-50/40'
+                          : inCartQty > 0
+                            ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/30'
+                            : 'bg-white border-gray-200 hover:border-gray-400'
+                      }`}
                     >
                       <div className="flex items-start justify-between mb-3">
                         <div className="w-12 h-12 bg-gray-100 rounded-lg flex items-center justify-center overflow-hidden border border-gray-200 group-hover:scale-105 transition flex-shrink-0">
@@ -1282,9 +1330,16 @@ const POS = () => {
                             <span className="text-xl">🔧</span>
                           )}
                         </div>
-                        <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full">
-                          {service.duration}{service.max_duration && service.max_duration !== service.duration ? `–${service.max_duration}` : ''} min
-                        </span>
+                        <div className="flex flex-col items-end gap-1">
+                          <span className="px-2 py-1 bg-gray-100 text-gray-700 text-xs font-medium rounded-full">
+                            {service.duration}{service.max_duration && service.max_duration !== service.duration ? `–${service.max_duration}` : ''} min
+                          </span>
+                          {inCartQty > 0 && (
+                            <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full">
+                              In cart ×{inCartQty}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{service.name}</h3>
                       <p className="text-xs text-gray-500 mb-3">
@@ -1295,10 +1350,21 @@ const POS = () => {
                         <span className="text-lg font-bold text-[#1f1f1f]">
                           {optionCount > 0 ? 'from ' : ''}₦{formatPrice(service.price)}
                         </span>
-                        <button className="w-8 h-8 bg-[#1f1f1f] text-white rounded-lg flex items-center justify-center hover:bg-black transition">
-                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                          </svg>
+                        <button
+                          type="button"
+                          className={`h-8 rounded-lg flex items-center justify-center transition-all ${
+                            isJustAdded
+                              ? 'bg-emerald-600 text-white px-2.5 text-xs font-semibold gap-1'
+                              : 'w-8 bg-[#1f1f1f] text-white hover:bg-black'
+                          }`}
+                        >
+                          {isJustAdded ? (
+                            <span>✓ Added</span>
+                          ) : (
+                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                            </svg>
+                          )}
                         </button>
                       </div>
                       {service.description && (
@@ -1314,15 +1380,22 @@ const POS = () => {
             {/* Products Grid */}
             {activeTab === 'products' && (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
-                {filteredProducts.map(product => (
+                {filteredProducts.map(product => {
+                  const inCartQty = cartQtyByKey.get(`product-${product.id}`) || 0;
+                  const isJustAdded = justAddedKey === `product-${product.id}`;
+                  return (
                   <div
                     key={product.id}
                     onClick={() => addToCart(product, 'product')}
-                    className={`bg-white rounded-xl shadow-sm border p-4 hover:shadow-lg transition-all cursor-pointer group ${product.stock_level <= 0
-                      ? 'border-red-200 opacity-60 cursor-not-allowed'
-                      : product.stock_level <= 5
-                        ? 'border-yellow-200 hover:border-yellow-300'
-                        : 'border-gray-200 hover:border-gray-400'
+                    className={`rounded-xl shadow-sm border p-4 hover:shadow-lg transition-all cursor-pointer group ${product.stock_level <= 0
+                      ? 'bg-white border-red-200 opacity-60 cursor-not-allowed'
+                      : isJustAdded
+                        ? 'border-emerald-500 ring-2 ring-emerald-500 bg-emerald-50/40'
+                        : inCartQty > 0
+                          ? 'bg-white border-emerald-500 ring-1 ring-emerald-500/30'
+                          : product.stock_level <= 5
+                            ? 'bg-white border-yellow-200 hover:border-yellow-300'
+                            : 'bg-white border-gray-200 hover:border-gray-400'
                       }`}
                   >
                     <div className="flex items-start justify-between mb-3">
@@ -1337,30 +1410,49 @@ const POS = () => {
                           <span className="text-xl">📦</span>
                         )}
                       </div>
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${product.stock_level <= 0
-                        ? 'bg-red-100 text-red-700'
-                        : product.stock_level <= 5
-                          ? 'bg-yellow-100 text-yellow-700'
-                          : 'bg-gray-100 text-gray-600'
-                        }`}>
-                        {product.stock_level <= 0 ? 'Out of Stock' : `${product.stock_level} in stock`}
-                      </span>
+                      <div className="flex flex-col items-end gap-1">
+                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${product.stock_level <= 0
+                          ? 'bg-red-100 text-red-700'
+                          : product.stock_level <= 5
+                            ? 'bg-yellow-100 text-yellow-700'
+                            : 'bg-gray-100 text-gray-600'
+                          }`}>
+                          {product.stock_level <= 0 ? 'Out of Stock' : `${product.stock_level} in stock`}
+                        </span>
+                        {inCartQty > 0 && (
+                          <span className="px-2 py-0.5 bg-emerald-100 text-emerald-800 text-[11px] font-semibold rounded-full">
+                            In cart ×{inCartQty}
+                          </span>
+                        )}
+                      </div>
                     </div>
                     <h3 className="font-semibold text-gray-900 mb-1 line-clamp-2">{product.name}</h3>
                     <p className="text-xs text-gray-500 mb-3">{product.sku}</p>
                     <div className="flex items-center justify-between">
                       <span className="text-lg font-bold text-[#1f1f1f]">₦{formatPrice(product.price)}</span>
-                      <button className="w-8 h-8 bg-[#1f1f1f] text-white rounded-lg flex items-center justify-center hover:bg-black transition">
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
-                        </svg>
+                      <button
+                        type="button"
+                        className={`h-8 rounded-lg flex items-center justify-center transition-all ${
+                          isJustAdded
+                            ? 'bg-emerald-600 text-white px-2.5 text-xs font-semibold gap-1'
+                            : 'w-8 bg-[#1f1f1f] text-white hover:bg-black'
+                        }`}
+                      >
+                        {isJustAdded ? (
+                          <span>✓ Added</span>
+                        ) : (
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4v16m8-8H4" />
+                          </svg>
+                        )}
                       </button>
                     </div>
                     {product.description && (
                       <p className="text-xs text-gray-400 mt-2 line-clamp-2">{product.description}</p>
                     )}
                   </div>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -1620,9 +1712,21 @@ const POS = () => {
                   )}
                 </div>
                 {appliedVoucher && (
-                  <div className="mt-1.5 text-xs text-emerald-700 font-medium">
-                    {appliedVoucher.is_physical ? 'Physical Voucher' : 'Voucher'} {appliedVoucher.code}
-                    {appliedVoucher.serial_number ? ` (${appliedVoucher.serial_number})` : ''} &middot; Balance ₦{formatPrice(appliedVoucher.remaining_balance)} (applying ₦{formatPrice(getVoucherApplied())})
+                  <div className="mt-2 space-y-1.5">
+                    <div className="text-xs text-emerald-700 font-medium">
+                      {appliedVoucher.is_physical ? 'Physical Voucher' : 'Voucher'} {appliedVoucher.code}
+                      {appliedVoucher.serial_number ? ` (${appliedVoucher.serial_number})` : ''} &middot; Balance ₦{formatPrice(appliedVoucher.remaining_balance)} (applying ₦{formatPrice(getVoucherApplied())})
+                    </div>
+                    {getTotal() > 0 && getVoucherApplied() > 0 && (
+                      <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 leading-relaxed">
+                        <span className="font-semibold">Split payment:</span> Voucher covers ₦{formatPrice(getVoucherApplied())} (balance drops to ₦0). Collect the remaining <span className="font-semibold">₦{formatPrice(getTotal())}</span> via Paystack or Bank Transfer / Physical POS below.
+                      </div>
+                    )}
+                    {getTotal() === 0 && getTotalBeforeVoucher() > 0 && (
+                      <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-2 text-xs text-emerald-900 leading-relaxed">
+                        <span className="font-semibold">Full coverage:</span> Voucher covers the full ₦{formatPrice(getVoucherApplied())} charge (remaining voucher balance after checkout: ₦{formatPrice(Math.max(0, Number(appliedVoucher.remaining_balance || 0) - getVoucherApplied()))}).
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -1703,7 +1807,9 @@ const POS = () => {
                             <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                             </svg>
-                            Pay with Paystack (Online)
+                            {getVoucherApplied() > 0
+                              ? `Pay Remaining ₦${formatPrice(getTotal())} with Paystack`
+                              : 'Pay with Paystack (Online)'}
                           </span>
                         )}
                       </button>
@@ -1733,7 +1839,9 @@ const POS = () => {
                         ) : (
                           <span className="flex items-center gap-2">
                             <span className="text-lg">🏦</span>
-                            Bank Transfer / Physical POS
+                            {getVoucherApplied() > 0
+                              ? `Pay Remaining ₦${formatPrice(getTotal())} · Transfer / Physical POS`
+                              : 'Bank Transfer / Physical POS'}
                           </span>
                         )}
                       </button>
