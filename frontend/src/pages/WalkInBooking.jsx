@@ -1,82 +1,109 @@
-import { useState, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
+import { useNavigate, Link } from 'react-router-dom';
 import axios from 'axios';
 import Calendar from 'react-calendar';
 import 'react-calendar/dist/Calendar.css';
+import {
+  Clock,
+  User,
+  Phone,
+  Mail,
+  ArrowLeft,
+  Zap,
+  Calendar as CalendarIcon,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  CheckCircle2,
+} from 'lucide-react';
 import { API_BASE_URL } from '../utils/api';
 import { handleError, handleSuccess } from '../utils/errorHandler';
-import { validatePhoneFormat } from '../utils/phone';
+import { validatePhoneFormat, sanitizePhone } from '../utils/phone';
+import { useAuth } from '../contexts/AuthContext';
+import '../components/public-booking/theme.css';
 import {
   getLagosTodayDate,
   getInitialBookingDate,
   formatCalendarDateStr,
   getLagosNowISO,
-  startOfCalendarDay
+  startOfCalendarDay,
+  isTuesdayDate,
 } from '../utils/lagosTime';
-import '@fontsource/patrick-hand';
-import '@fontsource/unifrakturcook';
 
 const endpoints = {
   availableSlots: `${API_BASE_URL}/public/bookings/available-slots`,
-  createBooking: `${API_BASE_URL}/public/bookings`
+  createBooking: `${API_BASE_URL}/public/bookings`,
 };
 
-// Helper function to safely extract time and label from any slot format
+const addDays = (date, days) => {
+  const next = new Date(date.getFullYear(), date.getMonth(), date.getDate() + days);
+  next.setHours(0, 0, 0, 0);
+  return next;
+};
+
+const formatTime12h = (timeStr) => {
+  if (!timeStr || typeof timeStr !== 'string') return '';
+  const [rawH, rawM] = timeStr.split(':');
+  const hour = Number.parseInt(rawH, 10);
+  const minute = Number.parseInt(rawM, 10);
+  if (Number.isNaN(hour) || Number.isNaN(minute)) return timeStr;
+  const period = hour >= 12 ? 'PM' : 'AM';
+  const displayHour = hour % 12 === 0 ? 12 : hour % 12;
+  return `${displayHour}:${String(minute).padStart(2, '0')} ${period}`;
+};
+
 const parseSlot = (slot) => {
-  let time = null;
-  let label = null;
-
-  // Case 1: Slot is a simple string like "10:00"
   if (typeof slot === 'string') {
-    time = slot;
-    label = slot;
-    return { time, label, isValid: true };
+    return {
+      time: slot,
+      display: formatTime12h(slot),
+      available: true,
+    };
+  }
+  const time = slot?.time || '';
+  return {
+    time,
+    display: slot?.display || formatTime12h(time),
+    available: slot?.available !== false,
+  };
+};
+
+const getQuickDateOptions = () => {
+  const today = getLagosTodayDate();
+  const todayStr = formatCalendarDateStr(today);
+  const tomorrowStr = formatCalendarDateStr(addDays(today, 1));
+  const options = [];
+  let offset = 0;
+
+  while (options.length < 3 && offset < 10) {
+    const candidate = addDays(today, offset);
+    offset += 1;
+    if (isTuesdayDate(candidate)) continue;
+    const dateStr = formatCalendarDateStr(candidate);
+    let label;
+    if (dateStr === todayStr) {
+      label = 'Today';
+    } else if (dateStr === tomorrowStr) {
+      label = 'Tomorrow';
+    } else {
+      label = candidate.toLocaleDateString('en-US', {
+        weekday: 'short',
+        month: 'short',
+        day: 'numeric',
+      });
+    }
+    options.push({ date: candidate, dateStr, label });
   }
 
-  // Case 2: Slot is an object
-  if (typeof slot === 'object' && slot !== null) {
-    // Extract time - handle deeply nested objects
-    let extractedTime = slot.time;
-    while (typeof extractedTime === 'object' && extractedTime !== null) {
-      extractedTime = extractedTime.time;
-    }
-    time = extractedTime;
-
-    // Extract label - handle deeply nested objects
-    let extractedLabel = slot.label;
-    while (typeof extractedLabel === 'object' && extractedLabel !== null) {
-      extractedLabel = extractedLabel.label;
-    }
-    label = extractedLabel;
-
-    // If label couldn't be extracted, try to get it from nested time object
-    if (!label && typeof slot.time === 'object' && slot.time !== null) {
-      let nestedLabel = slot.time.label;
-      while (typeof nestedLabel === 'object' && nestedLabel !== null) {
-        nestedLabel = nestedLabel.label;
-      }
-      if (nestedLabel) label = nestedLabel;
-    }
-
-    // If we still don't have a label, use time as label
-    if (!label && time) {
-      label = time;
-    }
-
-    // Validate: time must be a non-empty string
-    const isValid = typeof time === 'string' && time.trim() !== '';
-
-    return { time, label, isValid };
-  }
-
-  // Invalid slot format
-  return { time: null, label: null, isValid: false };
+  return options;
 };
 
 const WalkInBooking = () => {
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const slotsAbortRef = useRef(null);
 
-  // Form State
+  const [timingMode, setTimingMode] = useState('now'); // 'now' | 'slot'
   const [formData, setFormData] = useState({
     customer_name: '',
     customer_phone: '',
@@ -84,121 +111,132 @@ const WalkInBooking = () => {
     instagram_handle: '',
     booking_date: getInitialBookingDate(),
     booking_time: '',
-    notes: ''
+    notes: '',
   });
-
-  // UI State
-  const [timingMode, setTimingMode] = useState('now'); // 'now' or 'slot'
-  const [loading, setLoading] = useState(false);
   const [showOptionalFields, setShowOptionalFields] = useState(false);
   const [availableSlots, setAvailableSlots] = useState([]);
-  const [slotsLoading, setSlotsLoading] = useState(false);
-  const [slotsError, setSlotsError] = useState(null);
+  const [loadingSlots, setLoadingSlots] = useState(false);
+  const [slotsError, setSlotsError] = useState('');
   const [validationErrors, setValidationErrors] = useState({});
-  const slotsControllerRef = useRef(null);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Fetch available slots when date changes (only if in 'slot' mode)
+  const quickDates = useMemo(() => getQuickDateOptions(), []);
+  const selectedDateStr = useMemo(
+    () => formatCalendarDateStr(formData.booking_date),
+    [formData.booking_date]
+  );
+
+  const groupedSlots = useMemo(() => {
+    const groups = [
+      { key: 'morning', label: 'Morning', slots: [] },
+      { key: 'afternoon', label: 'Afternoon', slots: [] },
+      { key: 'evening', label: 'Evening', slots: [] },
+    ];
+
+    availableSlots.forEach((slot) => {
+      const hour = Number.parseInt(String(slot.time).split(':')[0], 10);
+      if (!Number.isNaN(hour) && hour < 12) {
+        groups[0].slots.push(slot);
+      } else if (!Number.isNaN(hour) && hour >= 17) {
+        groups[2].slots.push(slot);
+      } else {
+        groups[1].slots.push(slot);
+      }
+    });
+
+    return groups.filter((group) => group.slots.length > 0);
+  }, [availableSlots]);
+
+  const fetchAvailableSlots = async (dateObj) => {
+    if (!dateObj) return;
+    if (slotsAbortRef.current) {
+      slotsAbortRef.current.abort();
+    }
+    const controller = new AbortController();
+    slotsAbortRef.current = controller;
+
+    const dateStr = formatCalendarDateStr(dateObj);
+    setLoadingSlots(true);
+    setSlotsError('');
+
+    try {
+      const response = await axios.get(`${endpoints.availableSlots}?date=${dateStr}`, {
+        signal: controller.signal,
+        timeout: 15000,
+      });
+      const rawSlots = Array.isArray(response.data)
+        ? response.data
+        : response.data?.available_slots || response.data?.slots || [];
+      const parsed = rawSlots
+        .map(parseSlot)
+        .filter((s) => s.time && s.available !== false);
+      setAvailableSlots(parsed);
+    } catch (err) {
+      if (axios.isCancel(err) || err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
+        return;
+      }
+      setAvailableSlots([]);
+      setSlotsError('Could not load available times. Please try another date.');
+    } finally {
+      setLoadingSlots(false);
+    }
+  };
+
   useEffect(() => {
-    if (timingMode !== 'slot') return;
-    const fetchAvailableSlots = async () => {
-      if (slotsControllerRef.current) {
-        try { slotsControllerRef.current.abort(); } catch (e) { /* ignore */ }
-      }
-
-      setSlotsLoading(true);
-      setSlotsError(null);
-      setFormData(prev => ({ ...prev, booking_time: '' })); // Reset time selection
-
-      const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      if (controller) {
-        slotsControllerRef.current = controller;
-      }
-
-      try {
-        const dateStr = formatCalendarDateStr(formData.booking_date);
-        // We don't send service_ids anymore, backend defaults to 60 mins duration
-        const url = `${endpoints.availableSlots}?date=${dateStr}`;
-
-        const response = await axios.get(url, { signal: controller?.signal, timeout: 15000 });
-
-        let slots = [];
-        if (Array.isArray(response.data)) {
-          slots = response.data;
-        } else if (response.data && typeof response.data === 'object') {
-          slots = response.data.available_slots || response.data.slots || [];
-        }
-
-        setAvailableSlots(slots);
-        setSlotsLoading(false);
-      } catch (error) {
-        if (axios.isCancel(error)) return;
-        console.error('Error fetching slots:', error);
-        setSlotsError('Could not load available times. Please try another date.');
-        setSlotsLoading(false);
-      }
-    };
-
-    if (formData.booking_date) {
-      fetchAvailableSlots();
+    if (timingMode === 'slot') {
+      fetchAvailableSlots(formData.booking_date);
     }
     return () => {
-      if (slotsControllerRef.current) {
-        slotsControllerRef.current.abort();
+      if (slotsAbortRef.current) {
+        slotsAbortRef.current.abort();
       }
     };
-  }, [formData.booking_date, timingMode]);
+  }, [timingMode, formData.booking_date]);
 
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData(prev => ({
-      ...prev,
-      [name]: value
-    }));
-
-    // Clear validation error when user types
-    if (validationErrors[name]) {
-      setValidationErrors(prev => ({ ...prev, [name]: null }));
+  const handleFieldChange = (field, value) => {
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (validationErrors[field]) {
+      setValidationErrors((prev) => ({ ...prev, [field]: '' }));
     }
   };
 
-  const handleDateChange = (date) => {
-    setFormData(prev => ({
+  const handleDateChange = (nextDate) => {
+    const normalized = startOfCalendarDay(nextDate);
+    setFormData((prev) => ({
       ...prev,
-      booking_date: startOfCalendarDay(date)
-    }));
-  };
-
-  const handleTimeSelect = (time, label) => {
-    setFormData(prev => ({
-      ...prev,
-      booking_time: time
+      booking_date: normalized,
+      booking_time: '',
     }));
     if (validationErrors.booking_time) {
-      setValidationErrors(prev => ({ ...prev, booking_time: null }));
+      setValidationErrors((prev) => ({ ...prev, booking_time: '' }));
     }
   };
 
   const validateForm = () => {
     const errors = {};
-    const sanitizedPhone = formData.customer_phone.replace(/[\s\-\(\)]/g, '');
+    if (!formData.customer_name.trim()) {
+      errors.customer_name = 'Name is required';
+    }
 
-    if (!formData.customer_name.trim()) errors.customer_name = 'Name is required';
-    if (!formData.customer_phone.trim()) {
+    const sanitizedPhone = sanitizePhone(formData.customer_phone);
+    if (!sanitizedPhone) {
       errors.customer_phone = 'Phone number is required';
     } else {
       const phoneError = validatePhoneFormat(sanitizedPhone);
-      if (phoneError) errors.customer_phone = phoneError;
+      if (phoneError) {
+        errors.customer_phone = phoneError;
+      }
     }
 
-    if (timingMode === 'slot') {
-      if (!formData.booking_date) errors.booking_date = 'Date is required';
-      if (!formData.booking_time) errors.booking_time = 'Time is required';
+    if (formData.customer_email.trim()) {
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(formData.customer_email.trim())) {
+        errors.customer_email = 'Please enter a valid email address';
+      }
     }
 
-    // Email is now optional, validate only if provided
-    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-    if (formData.customer_email && formData.customer_email.trim() && !emailRegex.test(formData.customer_email)) {
-      errors.customer_email = 'Please enter a valid email address';
+    if (timingMode === 'slot' && !formData.booking_time) {
+      errors.booking_time = 'Time is required';
     }
 
     setValidationErrors(errors);
@@ -207,371 +245,464 @@ const WalkInBooking = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-
     if (!validateForm()) {
-      handleError(null, 'Please fill in all required fields');
       return;
     }
 
-    setLoading(true);
-
+    setIsSubmitting(true);
     try {
-      const sanitizedPhone = formData.customer_phone.replace(/[\s\-\(\)]/g, '');
-      let scheduledTime;
-
-      if (timingMode === 'now') {
-        scheduledTime = getLagosNowISO().iso;
-      } else {
-        const dateStr = formatCalendarDateStr(formData.booking_date);
-        scheduledTime = `${dateStr}T${formData.booking_time}:00+01:00`;
-      }
+      const sanitizedPhone = sanitizePhone(formData.customer_phone);
+      const scheduledTime =
+        timingMode === 'now'
+          ? getLagosNowISO().iso
+          : `${formatCalendarDateStr(formData.booking_date)}T${formData.booking_time}:00+01:00`;
 
       const payload = {
-        customer_name: formData.customer_name,
+        customer_name: formData.customer_name.trim(),
         customer_phone: sanitizedPhone,
-        customer_email: formData.customer_email || undefined,
-        instagram_handle: formData.instagram_handle || undefined,
+        customer_email: formData.customer_email.trim() || undefined,
+        instagram_handle: formData.instagram_handle.trim() || undefined,
         scheduled_time: scheduledTime,
-        notes: formData.notes,
+        notes: formData.notes.trim(),
         customer_type: 'walk_in',
         service_now: timingMode === 'now',
-        service_ids: [] // Walk-in doesn't select services upfront
+        service_ids: [],
       };
 
       const response = await axios.post(endpoints.createBooking, payload);
-
       handleSuccess('Booking created successfully!');
-
-      // Navigate to confirmation page
       navigate('/booking-confirmation', {
-        state: {
-          bookingData: response.data.data || response.data
-        }
+        state: { bookingData: response.data?.data || response.data },
       });
-
     } catch (error) {
-      console.error('Booking error:', error);
-      const rawErr = error?.response?.data?.error || error?.error;
-      const errorMessage =
-        (typeof rawErr === 'object' ? rawErr?.message : rawErr) ||
-        error?.response?.data?.message ||
-        error?.message ||
-        'Failed to create booking. Please try again.';
-      handleError(error, errorMessage);
+      handleError(error, 'Failed to create walk-in booking');
     } finally {
-      setLoading(false);
+      setIsSubmitting(false);
     }
   };
 
-  // Helper to get day class for calendar
-  const tileClassName = ({ date, view }) => {
-    if (view === 'month') {
-      const today = getLagosTodayDate();
-      if (date < today) return 'opacity-50 cursor-not-allowed';
-      if (date.getDay() === 0) return 'text-red-500'; // Sunday styling
-    }
-    return '';
-  };
+  const selectedDateIsTuesday = isTuesdayDate(formData.booking_date);
 
   return (
-    <div className="min-h-screen p-6" style={{ backgroundColor: '#f0f1f2', fontFamily: '"Patrick Hand", cursive' }}>
-      <style>
-        {`
-          @import url('https://fonts.googleapis.com/css2?family=Patrick+Hand&family=UnifrakturCook:wght@700&display=swap');
-          
-          /* Custom Calendar Styles */
-          .react-calendar {
-            width: 100%;
-            border: none;
-            background: white;
-            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
-          }
-        `}
-      </style>
-
-      <div className="max-w-6xl mx-auto bg-white rounded-3xl shadow-2xl overflow-hidden border-4 border-[#1f1f1f]">
-        <div className="grid grid-cols-1 lg:grid-cols-2">
-
-          {/* Left Panel - Branding & Info */}
-          <div className="bg-[#1f1f1f] p-8 text-white relative overflow-hidden flex flex-col justify-between min-h-[400px] lg:min-h-full">
-            {/* Background Pattern */}
-            <div className="absolute inset-0 opacity-10"
-              style={{ backgroundImage: 'radial-gradient(circle at 2px 2px, white 1px, transparent 0)', backgroundSize: '30px 30px' }}>
-            </div>
-
-            <div className="relative z-10">
-              <div className="mb-6 flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => navigate('/public-booking')}
-                  className="flex items-center text-gray-400 hover:text-white transition-colors font-sans text-sm font-bold uppercase tracking-wider"
-                >
-                  <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10 19l-7-7m0 0l7-7m-7 7h18" />
-                  </svg>
-                  Back to Booking
-                </button>
-                <div className="h-12 px-3 rounded-xl bg-white/10 ring-1 ring-white/20 flex items-center justify-center">
-                  <img src="/logo.png" alt="Vonne X2X Logo" className="h-9 w-auto object-contain" />
-                </div>
-              </div>
-
-              <h1 className="text-5xl mb-4" style={{ fontFamily: '"UnifrakturCook", cursive', letterSpacing: '2px' }}>
-                Walk-In<br />Booking
-              </h1>
-              <div className="w-20 h-1 bg-white mb-6"></div>
-              <p className="text-xl opacity-90 font-light">
-                Quick booking for walk-in customers.
-              </p>
-            </div>
-
-            <div className="relative z-10 mt-12">
-              <div className="space-y-4 font-sans">
-                <div className="flex items-center">
-                  <span className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center mr-3 border border-gray-700">1</span>
-                  <p>Enter Customer Details</p>
-                </div>
-                <div className="flex items-center">
-                  <span className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center mr-3 border border-gray-700">2</span>
-                  <p>Select Date & Time</p>
-                </div>
-                <div className="flex items-center">
-                  <span className="w-8 h-8 rounded-full bg-gray-800 flex items-center justify-center mr-3 border border-gray-700">3</span>
-                  <p>Confirm Booking</p>
-                </div>
-              </div>
-            </div>
+    <div className="vonne-booking-root min-h-screen bg-vb-bg text-vb-ink">
+      {/* Studio Header */}
+      <header className="sticky top-0 z-30 border-b border-vb-border bg-vb-bg/95 backdrop-blur-md">
+        <div className="mx-auto flex max-w-4xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-3">
+            <Link
+              to="/public-booking"
+              className="inline-flex items-center gap-1.5 rounded-full border border-vb-border bg-vb-surface px-3 py-1.5 text-xs font-medium text-vb-ink transition-colors hover:border-vb-gold hover:text-vb-gold"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" />
+              Back to Booking
+            </Link>
+            {user && (
+              <Link
+                to="/bookings"
+                className="hidden sm:inline-flex items-center rounded-full border border-vb-border px-3 py-1.5 text-xs font-medium text-vb-soft transition-colors hover:border-vb-ink hover:text-vb-ink"
+              >
+                Dashboard
+              </Link>
+            )}
           </div>
 
-          {/* Right Panel - Booking Form */}
-          <div className="p-8 lg:p-12 bg-white">
-            <form onSubmit={handleSubmit} className="space-y-8">
+          <div className="flex items-center gap-3">
+            <p className="hidden md:block text-xs text-vb-soft">
+              Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm
+            </p>
+            <img
+              src="/logo.png"
+              alt="Vonne X2x Studio"
+              className="h-8 w-auto object-contain"
+              onError={(e) => {
+                e.currentTarget.style.display = 'none';
+              }}
+            />
+          </div>
+        </div>
+      </header>
 
-              {/* Customer Details */}
-              <section>
-                <h3 className="text-2xl font-bold mb-6 flex items-center text-gray-800" style={{ fontFamily: '"UnifrakturCook", cursive' }}>
-                  <span className="w-8 h-8 rounded-full bg-black text-white text-sm flex items-center justify-center mr-3 font-sans">1</span>
-                  Customer Info
-                </h3>
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4 font-sans">
-                  <div>
-                    <label htmlFor="walkin-customer-name" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Name *</label>
-                    <input
-                      id="walkin-customer-name"
-                      type="text"
-                      name="customer_name"
-                      value={formData.customer_name}
-                      onChange={handleInputChange}
-                      className={`w-full p-3 bg-gray-50 border ${validationErrors.customer_name ? 'border-red-500' : 'border-gray-200'} rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all`}
-                      placeholder="Jane Doe"
-                    />
-                    {validationErrors.customer_name && <p className="text-red-500 text-xs mt-1">{validationErrors.customer_name}</p>}
-                  </div>
-                  <div>
-                    <label htmlFor="walkin-customer-phone" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Phone *</label>
-                    <input
-                      id="walkin-customer-phone"
-                      type="tel"
-                      name="customer_phone"
-                      value={formData.customer_phone}
-                      onChange={handleInputChange}
-                      className={`w-full p-3 bg-gray-50 border ${validationErrors.customer_phone ? 'border-red-500' : 'border-gray-200'} rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all`}
-                      placeholder="08012345678"
-                    />
-                    {validationErrors.customer_phone && <p className="text-red-500 text-xs mt-1">{validationErrors.customer_phone}</p>}
-                  </div>
+      {/* Main Content */}
+      <main className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-10">
+        <div className="mb-6 text-center sm:text-left">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-vb-gold/40 bg-vb-gold/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-vb-gold">
+            <Zap className="h-3 w-3" />
+            Fast Check-in
+          </span>
+          <h1 className="vonne-font-display mt-3 text-3xl font-bold tracking-tight text-vb-ink sm:text-4xl">
+            Walk-In Booking
+          </h1>
+          <p className="mt-2 text-sm text-vb-soft">
+            In the studio right now or stopping by later today? Check in in under 30 seconds.
+          </p>
+          <p className="mt-1.5 text-xs text-vb-soft md:hidden">
+            Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm
+          </p>
+        </div>
 
-                  <div className="col-span-1 md:col-span-2">
-                    <button
-                      type="button"
-                      onClick={() => setShowOptionalFields(!showOptionalFields)}
-                      className="text-sm text-gray-500 underline hover:text-black transition-colors flex items-center"
-                    >
-                      {showOptionalFields ? 'Hide Optional Details' : 'Add Email or Instagram (Optional)'}
-                      <svg className={`w-4 h-4 ml-1 transform transition-transform ${showOptionalFields ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 9l-7 7-7-7" />
-                      </svg>
-                    </button>
-                  </div>
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="rounded-2xl border border-vb-border bg-vb-surface p-5 shadow-xl sm:p-7 space-y-6"
+        >
+          {/* Step 1: Timing Selection */}
+          <section aria-labelledby="walkin-timing-heading" className="space-y-4">
+            <div className="flex items-center justify-between">
+              <h2
+                id="walkin-timing-heading"
+                className="text-sm font-semibold uppercase tracking-wider text-vb-gold"
+              >
+                1. When do you need service?
+              </h2>
+            </div>
 
-                  {showOptionalFields && (
-                    <>
-                      <div>
-                        <label htmlFor="walkin-customer-email" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Email <span className="font-normal text-gray-400">(Optional)</span></label>
-                        <input
-                          id="walkin-customer-email"
-                          type="email"
-                          name="customer_email"
-                          value={formData.customer_email}
-                          onChange={handleInputChange}
-                          className={`w-full p-3 bg-gray-50 border ${validationErrors.customer_email ? 'border-red-500' : 'border-gray-200'} rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all`}
-                          placeholder="jane@example.com"
-                        />
-                        {validationErrors.customer_email && <p className="text-red-500 text-xs mt-1">{validationErrors.customer_email}</p>}
-                      </div>
-                      <div>
-                        <label htmlFor="walkin-instagram" className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Instagram <span className="font-normal text-gray-400">(Optional)</span></label>
-                        <input
-                          id="walkin-instagram"
-                          type="text"
-                          name="instagram_handle"
-                          value={formData.instagram_handle}
-                          onChange={handleInputChange}
-                          className="w-full p-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all"
-                          placeholder="@janedoe"
-                        />
-                      </div>
-                    </>
-                  )}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setTimingMode('now');
+                  if (validationErrors.booking_time) {
+                    setValidationErrors((prev) => ({ ...prev, booking_time: '' }));
+                  }
+                }}
+                aria-pressed={timingMode === 'now'}
+                className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
+                  timingMode === 'now'
+                    ? 'border-vb-gold bg-vb-gold/15 ring-1 ring-vb-gold'
+                    : 'border-vb-border bg-vb-field hover:border-vb-ink/40'
+                }`}
+              >
+                <div
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    timingMode === 'now' ? 'bg-vb-gold text-vb-bg' : 'bg-vb-raise text-vb-soft'
+                  }`}
+                >
+                  <Zap className="h-4 w-4" />
                 </div>
-              </section>
+                <div>
+                  <div className="text-sm font-semibold text-vb-ink">⚡ Service Now</div>
+                  <p className="mt-0.5 text-xs text-vb-soft">
+                    Immediate queue / In-salon customer
+                  </p>
+                </div>
+              </button>
 
-              {/* Date & Time Selection */}
-              <section>
-                <h3 className="text-2xl font-bold mb-4 flex items-center text-gray-800" style={{ fontFamily: '"UnifrakturCook", cursive' }}>
-                  <span className="w-8 h-8 rounded-full bg-black text-white text-sm flex items-center justify-center mr-3 font-sans">2</span>
-                  Service Timing
-                </h3>
+              <button
+                type="button"
+                onClick={() => setTimingMode('slot')}
+                aria-pressed={timingMode === 'slot'}
+                className={`flex items-start gap-3 rounded-xl border p-4 text-left transition-all ${
+                  timingMode === 'slot'
+                    ? 'border-vb-gold bg-vb-gold/15 ring-1 ring-vb-gold'
+                    : 'border-vb-border bg-vb-field hover:border-vb-ink/40'
+                }`}
+              >
+                <div
+                  className={`mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-lg ${
+                    timingMode === 'slot' ? 'bg-vb-gold text-vb-bg' : 'bg-vb-raise text-vb-soft'
+                  }`}
+                >
+                  <CalendarIcon className="h-4 w-4" />
+                </div>
+                <div>
+                  <div className="text-sm font-semibold text-vb-ink">📅 Schedule Slot</div>
+                  <p className="mt-0.5 text-xs text-vb-soft">
+                    Pick a time today or upcoming
+                  </p>
+                </div>
+              </button>
+            </div>
 
-                {/* Timing Preference Selector */}
-                <div className="grid grid-cols-2 gap-3 mb-6 font-sans">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTimingMode('now');
-                      setValidationErrors(prev => ({ ...prev, booking_time: null, booking_date: null }));
-                    }}
-                    className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between ${
-                      timingMode === 'now'
-                        ? 'border-black bg-gray-900 text-white shadow-md'
-                        : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-400'
-                    }`}
-                  >
-                    <span className="text-xl mb-1">⚡ Service Now</span>
-                    <span className="text-xs opacity-80">Immediate queue / In-salon customer</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setTimingMode('slot')}
-                    className={`p-4 rounded-xl border-2 text-left transition-all flex flex-col justify-between ${
-                      timingMode === 'slot'
-                        ? 'border-black bg-gray-900 text-white shadow-md'
-                        : 'border-gray-200 bg-gray-50 text-gray-700 hover:border-gray-400'
-                    }`}
-                  >
-                    <span className="text-xl mb-1">📅 Schedule Slot</span>
-                    <span className="text-xs opacity-80">Book for later today or future date</span>
-                  </button>
+            {timingMode === 'now' ? (
+              <div className="flex items-start gap-3 rounded-xl border border-emerald-500/30 bg-emerald-500/10 p-3.5 text-xs text-emerald-200">
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+                <div>
+                  <p className="font-medium text-emerald-100">
+                    You&apos;ll join today&apos;s walk-in queue immediately.
+                  </p>
+                  <p className="mt-0.5 text-emerald-200/80">
+                    No slot selection required — our front desk is notified right away.
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4 rounded-xl border border-vb-border bg-vb-field p-4">
+                {/* Quick date pills */}
+                <div>
+                  <p className="mb-2 text-xs font-medium text-vb-soft">Quick Select Day</p>
+                  <div className="flex flex-wrap gap-2">
+                    {quickDates.map((item) => {
+                      const active = item.dateStr === selectedDateStr;
+                      return (
+                        <button
+                          key={item.dateStr}
+                          type="button"
+                          onClick={() => handleDateChange(item.date)}
+                          className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${
+                            active
+                              ? 'border-vb-gold bg-vb-gold text-vb-bg'
+                              : 'border-vb-border bg-vb-surface text-vb-ink hover:border-vb-gold/60'
+                          }`}
+                        >
+                          {item.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
 
-                {timingMode === 'now' ? (
-                  <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 font-sans flex items-center gap-3">
-                    <div className="w-3 h-3 rounded-full bg-emerald-500 animate-pulse flex-shrink-0"></div>
-                    <p className="text-sm">
-                      Customer is in the salon right now. They will be immediately checked into today's queue upon submission.
-                    </p>
+                {/* Calendar */}
+                <div className="rounded-xl border border-vb-border bg-vb-surface p-2.5">
+                  <Calendar
+                    onChange={handleDateChange}
+                    value={formData.booking_date}
+                    className="vonne-calendar"
+                    minDate={getLagosTodayDate()}
+                    tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
+                  />
+                </div>
+
+                {/* Time Slots */}
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-medium text-vb-ink">
+                      <Clock className="h-3.5 w-3.5 text-vb-gold" />
+                      Available Times
+                    </span>
+                    {formData.booking_time && (
+                      <span className="text-xs font-medium text-vb-gold">
+                        Selected: {formatTime12h(formData.booking_time)}
+                      </span>
+                    )}
                   </div>
-                ) : (
-                  <>
-                    <div className="mb-6 font-sans">
-                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Select Date *</label>
-                      <div className="border border-gray-200 rounded-xl overflow-hidden p-4 bg-gray-50">
-                        <Calendar
-                          onChange={handleDateChange}
-                          value={formData.booking_date}
-                          minDate={getLagosTodayDate()}
-                          tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
-                          tileClassName={tileClassName}
-                          className="w-full border-none bg-transparent"
-                        />
-                      </div>
-                    </div>
 
-                    <div className="font-sans">
-                      <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-2">Select Time *</label>
-
-                  {slotsLoading ? (
-                    <div className="p-8 text-center text-gray-500 bg-gray-50 rounded-lg">
-                      <div className="animate-spin inline-block w-6 h-6 border-2 border-current border-t-transparent rounded-full mb-2"></div>
-                      <p>Loading slots...</p>
+                  {loadingSlots ? (
+                    <div className="flex items-center justify-center gap-2 py-6 text-xs text-vb-soft">
+                      <Loader2 className="h-4 w-4 animate-spin text-vb-gold" />
+                      Loading available times...
                     </div>
                   ) : slotsError ? (
-                    <div className="p-4 bg-red-50 text-red-600 rounded-lg text-sm border border-red-100">
+                    <p className="rounded-lg border border-red-500/30 bg-red-500/10 px-3 py-2.5 text-xs text-red-300">
                       {slotsError}
-                    </div>
+                    </p>
                   ) : availableSlots.length === 0 ? (
-                    <div className="p-4 bg-yellow-50 text-yellow-700 rounded-lg text-sm border border-yellow-100">
-                      No available slots for this date. Please select another day.
-                    </div>
+                    <p className="rounded-lg border border-vb-border bg-vb-surface px-3 py-2.5 text-xs text-vb-soft">
+                      {selectedDateIsTuesday
+                        ? "We're closed on Tuesdays. Please choose Today, Tomorrow, or another open day."
+                        : 'No available slots for this date. Please select another day.'}
+                    </p>
                   ) : (
-                    <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-                      {availableSlots.map((slot, index) => {
-                        // Use the robust parseSlot helper to extract time and label
-                        const { time, label, isValid } = parseSlot(slot);
-
-                        // Skip invalid slots
-                        if (!isValid) {
-                          console.warn('Skipping invalid slot:', slot);
-                          return null;
-                        }
-
-                        // Ensure label is a valid renderable value
-                        const displayLabel = String(label || time);
-
-                        return (
-                          <button
-                            key={`slot-${index}-${time}`}
-                            type="button"
-                            onClick={() => handleTimeSelect(time, label)}
-                            className={`
-                              py-2 px-3 text-sm rounded-lg border transition-all duration-200
-                              ${formData.booking_time === time 
-                                ? 'bg-black text-white border-black shadow-lg transform scale-105' 
-                                : 'bg-white text-gray-700 border-gray-200 hover:border-gray-400 hover:bg-gray-50'
-                              }
-                            `}
-                          >
-                            {displayLabel}
-                          </button>
-                        );
-                      })}
+                    <div className="space-y-3">
+                      {groupedSlots.map((group) => (
+                        <div key={group.key}>
+                          <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-wider text-vb-soft">
+                            {group.label}
+                          </p>
+                          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4">
+                            {group.slots.map((slot) => {
+                              const isSelected = formData.booking_time === slot.time;
+                              return (
+                                <button
+                                  key={slot.time}
+                                  type="button"
+                                  onClick={() => {
+                                    handleFieldChange('booking_time', slot.time);
+                                  }}
+                                  className={`rounded-lg border px-2.5 py-2 text-xs font-medium transition-all ${
+                                    isSelected
+                                      ? 'bg-black text-white border-black ring-2 ring-vb-gold'
+                                      : 'border-vb-border bg-vb-surface text-vb-ink hover:border-vb-gold/60'
+                                  }`}
+                                >
+                                  {slot.display}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      ))}
                     </div>
                   )}
-                  {validationErrors.booking_time && <p className="text-red-500 text-xs mt-1">{validationErrors.booking_time}</p>}
+
+                  {validationErrors.booking_time && (
+                    <p className="text-xs text-vb-error error-message">
+                      {validationErrors.booking_time}
+                    </p>
+                  )}
                 </div>
-              </>
+              </div>
             )}
           </section>
 
-              {/* Notes */}
-              <section>
-                <div className="font-sans">
-                  <label className="block text-xs font-bold text-gray-500 uppercase tracking-wider mb-1">Notes</label>
-                  <textarea
-                    name="notes"
-                    value={formData.notes}
-                    onChange={handleInputChange}
-                    rows="3"
-                    className="w-full p-3 bg-gray-50 border border-gray-200 rounded-lg focus:ring-2 focus:ring-black focus:border-transparent transition-all"
-                    placeholder="Any special requests?"
+          <hr className="border-vb-border" />
+
+          {/* Step 2: Customer Details */}
+          <section aria-labelledby="walkin-details-heading" className="space-y-4">
+            <h2
+              id="walkin-details-heading"
+              className="text-sm font-semibold uppercase tracking-wider text-vb-gold"
+            >
+              2. Your Details
+            </h2>
+
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="walkin-customer-name"
+                  className="mb-1.5 block text-xs font-medium text-vb-ink"
+                >
+                  Name *
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-vb-soft" />
+                  <input
+                    id="walkin-customer-name"
+                    type="text"
+                    value={formData.customer_name}
+                    onChange={(e) => handleFieldChange('customer_name', e.target.value)}
+                    placeholder="Full name"
+                    className={`w-full rounded-xl border bg-vb-field py-2.5 pl-9 pr-3 text-sm text-vb-ink placeholder:text-vb-soft/60 focus:outline-none focus:ring-2 focus:ring-vb-gold ${
+                      validationErrors.customer_name ? 'border-vb-error' : 'border-vb-border'
+                    }`}
                   />
                 </div>
-              </section>
+                {validationErrors.customer_name && (
+                  <p className="mt-1 text-xs text-vb-error error-message">
+                    {validationErrors.customer_name}
+                  </p>
+                )}
+              </div>
 
-              {/* Submit Button */}
+              <div>
+                <label
+                  htmlFor="walkin-customer-phone"
+                  className="mb-1.5 block text-xs font-medium text-vb-ink"
+                >
+                  Phone *
+                </label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-vb-soft" />
+                  <input
+                    id="walkin-customer-phone"
+                    type="tel"
+                    value={formData.customer_phone}
+                    onChange={(e) => handleFieldChange('customer_phone', e.target.value)}
+                    placeholder="08012345678"
+                    className={`w-full rounded-xl border bg-vb-field py-2.5 pl-9 pr-3 text-sm text-vb-ink placeholder:text-vb-soft/60 focus:outline-none focus:ring-2 focus:ring-vb-gold ${
+                      validationErrors.customer_phone ? 'border-vb-error' : 'border-vb-border'
+                    }`}
+                  />
+                </div>
+                <p className="mt-1 text-[11px] text-vb-soft">
+                  Nigerian or international numbers accepted (e.g. 08012345678 or +44...)
+                </p>
+                {validationErrors.customer_phone && (
+                  <p className="mt-1 text-xs text-vb-error error-message">
+                    {validationErrors.customer_phone}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {/* Optional Email / Instagram Accordion */}
+            <div className="rounded-xl border border-vb-border bg-vb-field/60 p-3">
               <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-black text-white font-bold py-4 rounded-xl hover:bg-gray-800 transition-all transform hover:-translate-y-1 shadow-xl disabled:opacity-50 disabled:cursor-not-allowed font-sans uppercase tracking-widest text-lg"
+                type="button"
+                onClick={() => setShowOptionalFields((prev) => !prev)}
+                aria-expanded={showOptionalFields}
+                className="flex w-full items-center justify-between text-xs font-medium text-vb-soft transition-colors hover:text-vb-ink"
               >
-                {loading ? 'Creating Booking...' : 'Confirm Booking'}
+                <span>Add Email or Instagram (Optional)</span>
+                {showOptionalFields ? (
+                  <ChevronUp className="h-4 w-4" />
+                ) : (
+                  <ChevronDown className="h-4 w-4" />
+                )}
               </button>
 
-            </form>
-          </div>
-        </div>
-      </div>
+              {showOptionalFields && (
+                <div className="mt-3 grid grid-cols-1 gap-3 border-t border-vb-border pt-3 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="walkin-customer-email"
+                      className="mb-1 block text-xs font-medium text-vb-ink"
+                    >
+                      Email (Optional)
+                    </label>
+                    <div className="relative">
+                      <Mail className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-vb-soft" />
+                      <input
+                        id="walkin-customer-email"
+                        type="email"
+                        value={formData.customer_email}
+                        onChange={(e) => handleFieldChange('customer_email', e.target.value)}
+                        placeholder="you@example.com"
+                        className={`w-full rounded-xl border bg-vb-surface py-2 pl-9 pr-3 text-sm text-vb-ink placeholder:text-vb-soft/60 focus:outline-none focus:ring-2 focus:ring-vb-gold ${
+                          validationErrors.customer_email ? 'border-vb-error' : 'border-vb-border'
+                        }`}
+                      />
+                    </div>
+                    {validationErrors.customer_email && (
+                      <p className="mt-1 text-xs text-vb-error error-message">
+                        {validationErrors.customer_email}
+                      </p>
+                    )}
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="walkin-instagram"
+                      className="mb-1 block text-xs font-medium text-vb-ink"
+                    >
+                      Instagram (Optional)
+                    </label>
+                    <input
+                      id="walkin-instagram"
+                      type="text"
+                      value={formData.instagram_handle}
+                      onChange={(e) => handleFieldChange('instagram_handle', e.target.value)}
+                      placeholder="@handle"
+                      className="w-full rounded-xl border border-vb-border bg-vb-surface px-3 py-2 text-sm text-vb-ink placeholder:text-vb-soft/60 focus:outline-none focus:ring-2 focus:ring-vb-gold"
+                    />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
+                htmlFor="walkin-notes"
+                className="mb-1.5 block text-xs font-medium text-vb-ink"
+              >
+                Service Notes (Optional)
+              </label>
+              <textarea
+                id="walkin-notes"
+                rows={2}
+                value={formData.notes}
+                onChange={(e) => handleFieldChange('notes', e.target.value)}
+                placeholder="Any style preference or note for the team..."
+                className="w-full rounded-xl border border-vb-border bg-vb-field px-3 py-2 text-sm text-vb-ink placeholder:text-vb-soft/60 focus:outline-none focus:ring-2 focus:ring-vb-gold"
+              />
+            </div>
+          </section>
+
+          <button
+            type="submit"
+            disabled={isSubmitting}
+            className="flex w-full items-center justify-center gap-2 rounded-xl bg-vb-accent px-5 py-3.5 text-sm font-semibold text-vb-on-accent shadow-lg transition-all hover:opacity-95 disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            {isSubmitting ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                Submitting...
+              </>
+            ) : (
+              'Confirm Booking'
+            )}
+          </button>
+        </form>
+      </main>
     </div>
   );
 };

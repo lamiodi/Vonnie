@@ -1076,9 +1076,20 @@ const PublicBooking = () => {
             ))}
           </ol>
 
-          <p className="mt-5 text-xs text-vb-soft sm:hidden">
-            Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm
-          </p>
+          <div className="mt-5 flex flex-wrap items-center gap-3">
+            <p className="text-xs text-vb-soft sm:hidden">
+              Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm
+            </p>
+            <div className="inline-flex items-center gap-2 rounded-full border border-vb-border bg-vb-surface/80 px-3 py-1.5 text-xs">
+              <span className="text-vb-soft">Already in the salon?</span>
+              <Link
+                to="/walk-in-booking"
+                className="font-semibold text-vb-gold hover:underline"
+              >
+                Quick Walk-in Check-in →
+              </Link>
+            </div>
+          </div>
         </div>
       </section>
 
@@ -1417,6 +1428,50 @@ const PublicBooking = () => {
                     </p>
                   )}
 
+                  {(() => {
+                    const today = getLagosTodayDate();
+                    const todayStr = formatCalendarDateStr(today);
+                    const tomorrowStr = formatCalendarDateStr(addDays(today, 1));
+                    const selectedStr = formatCalendarDateStr(formData.booking_date);
+                    const quickDates = [];
+                    let offset = 0;
+                    while (quickDates.length < 3 && offset < 10) {
+                      const d = addDays(today, offset);
+                      offset += 1;
+                      if (isTuesday(d)) continue;
+                      const dStr = formatCalendarDateStr(d);
+                      const label =
+                        dStr === todayStr
+                          ? 'Today'
+                          : dStr === tomorrowStr
+                            ? 'Tomorrow'
+                            : formatShortDate(d);
+                      quickDates.push({ date: d, dateStr: dStr, label });
+                    }
+                    return (
+                      <div className="mb-3 flex flex-wrap items-center gap-2">
+                        <span className="text-[11px] font-medium text-vb-soft">Quick pick:</span>
+                        {quickDates.map((item) => {
+                          const active = item.dateStr === selectedStr;
+                          return (
+                            <button
+                              key={item.dateStr}
+                              type="button"
+                              onClick={() => handleDateChange(item.date)}
+                              className={`rounded-full border px-3 py-1 text-xs font-medium transition-colors ${
+                                active
+                                  ? 'border-vb-gold bg-vb-gold text-vb-bg'
+                                  : 'border-vb-border bg-vb-surface text-vb-ink hover:border-vb-gold/60'
+                              }`}
+                            >
+                              {item.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+
                   <div className="rounded-xl border border-vb-border bg-vb-field p-3">
                     <Calendar
                       onChange={handleDateChange}
@@ -1579,6 +1634,9 @@ const PublicBooking = () => {
                       }`}
                     />
                   </div>
+                  <p className="mt-1 text-[11px] text-vb-soft">
+                    Nigerian or international numbers accepted (e.g. 08012345678 or +44...)
+                  </p>
                   {validationErrors.customer_phone && (
                     <p className="mt-1 text-xs text-vb-error error-message">{validationErrors.customer_phone}</p>
                   )}
