@@ -234,6 +234,7 @@ const WalkInBooking = () => {
         scheduled_time: scheduledTime,
         notes: formData.notes,
         customer_type: 'walk_in',
+        service_now: timingMode === 'now',
         service_ids: [] // Walk-in doesn't select services upfront
       };
 

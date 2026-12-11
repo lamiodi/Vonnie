@@ -315,6 +315,39 @@ describe('BookingService', () => {
       }
     });
 
+    it('uses server time and bypasses BEFORE_OPENING_TIME for Service Now walk-ins with skewed client time', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-16T07:30:00Z')); // Wed 08:30 Lagos (before 9 AM)
+      try {
+        mockClient.query
+          .mockResolvedValueOnce() // BEGIN
+          .mockResolvedValueOnce({
+            rows: [{
+              id: 'walkin-service-now-2',
+              booking_number: 'TEST-12345',
+              customer_name: 'Early Walk-in',
+              status: 'pending_confirmation',
+              total_amount: 0
+            }]
+          })
+          .mockResolvedValueOnce(); // COMMIT
+
+        const result = await createBooking({
+          customer_name: 'Early Walk-in',
+          customer_phone: '08012345678',
+          customer_type: 'walk_in',
+          service_now: true,
+          service_ids: [],
+          scheduled_time: '2026-12-16T06:00:00+01:00' // skewed client clock before opening
+        });
+
+        expect(result).toHaveProperty('id', 'walkin-service-now-2');
+        const insertCall = mockClient.query.mock.calls.find(([sql]) => sql.includes('INSERT INTO bookings'));
+        expect(insertCall[1]).toContain('2026-12-16T07:30:00.000Z');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('should rollback transaction on error', async () => {
       mockQuery.mockResolvedValueOnce({
         rows: [

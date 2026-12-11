@@ -348,13 +348,18 @@ export async function validateBookingData(bookingData, excludeBookingId = null) 
     const now = new Date();
     const minAdvanceTime = 30; // 30 minutes minimum advance notice
     const isWalkInBooking = bookingData.customer_type === 'walk_in';
+    const isImmediateWalkIn =
+      isWalkInBooking &&
+      (bookingData.service_now === true ||
+        (!Number.isNaN(scheduledTime.getTime()) &&
+          Math.abs(scheduledTime.getTime() - now.getTime()) <= 60 * 60 * 1000));
     const graceBoundary = new Date(now.getTime() - (isWalkInBooking ? 15 : 2) * 60 * 1000);
 
     if (Number.isNaN(scheduledTime.getTime())) {
       errors.push('Invalid scheduled time');
-    } else if (scheduledTime < graceBoundary) {
+    } else if (!isImmediateWalkIn && scheduledTime < graceBoundary) {
       errors.push('Scheduled time must be in the future');
-    } else {
+    } else if (!isImmediateWalkIn) {
       if (!isWalkInBooking && scheduledTime < new Date(now.getTime() + minAdvanceTime * 60 * 1000)) {
         warnings.push('Booking is scheduled with less than 30 minutes advance notice');
       }

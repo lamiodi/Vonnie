@@ -414,7 +414,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
           booking_date: dateStr,
           booking_time: timeStr, // HH:MM format in Lagos time
           notes: formData.notes || 'Walk-in customer',
-          customer_type: 'walk_in'
+          customer_type: 'walk_in',
+          service_now: true
           // booking_number removed - now generated server-side
         };
       } else {

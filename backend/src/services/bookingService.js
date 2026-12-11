@@ -40,6 +40,7 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     customer_email,
     customer_phone,
     customer_type,
+    service_now = false,
     scheduled_time,
     worker_id,
     service_ids,
@@ -70,8 +71,10 @@ export const createBooking = async (bookingData, skipNotification = false) => {
   // Sanitize customer phone number (remove spaces, hyphens, parentheses)
   const sanitizedCustomerPhone = customer_phone ? customer_phone.trim().replace(/[\s\-\(\)]/g, '') : customer_phone;
 
-  // Validate required fields (email is now optional)
-  if (!customer_name || !sanitizedCustomerPhone || !scheduled_time) {
+  const isServiceNowWalkIn = customer_type === 'walk_in' && service_now === true;
+
+  // Validate required fields (email is now optional; immediate Service Now walk-in can rely on server time)
+  if (!customer_name || !sanitizedCustomerPhone || (!scheduled_time && !isServiceNowWalkIn)) {
     throw {
       success: false,
       message: 'Missing required fields: customer_name, customer_phone, and scheduled_time are required',
@@ -82,34 +85,40 @@ export const createBooking = async (bookingData, skipNotification = false) => {
   // Validate and format scheduled_time
   let formattedScheduledTime;
   let scheduledDateObj;
-  try {
-    const dateObj = new Date(scheduled_time);
-    if (isNaN(dateObj.getTime())) {
-      throw new Error('Invalid date format');
-    }
+  if (isServiceNowWalkIn) {
+    // Immediate in-salon walk-in ("Service Now"): ignore client clock skew and use server time
+    scheduledDateObj = new Date();
+    formattedScheduledTime = scheduledDateObj.toISOString();
+  } else {
+    try {
+      const dateObj = new Date(scheduled_time);
+      if (isNaN(dateObj.getTime())) {
+        throw new Error('Invalid date format');
+      }
 
-    // Check if date is in the past (allow 15 min buffer for pre-booked, 60 min for walk-ins)
-    const now = new Date();
-    const bufferMinutes = customer_type === 'walk_in' ? 60 : 15;
-    const bufferTime = new Date(now.getTime() - bufferMinutes * 60000); 
-    
-    if (dateObj < bufferTime) {
+      // Check if date is in the past (allow 15 min buffer for pre-booked, 60 min for walk-ins)
+      const now = new Date();
+      const bufferMinutes = customer_type === 'walk_in' ? 60 : 15;
+      const bufferTime = new Date(now.getTime() - bufferMinutes * 60000); 
+      
+      if (dateObj < bufferTime) {
+        throw {
+          success: false,
+          message: 'Cannot create a booking in the past. Please select a current or future time.',
+          status: 400
+        };
+      }
+
+      scheduledDateObj = dateObj;
+      formattedScheduledTime = dateObj.toISOString();
+    } catch (error) {
+      if (error.success === false) throw error; // Re-throw validation error
       throw {
         success: false,
-        message: 'Cannot create a booking in the past. Please select a current or future time.',
+        message: `Invalid scheduled_time format: ${scheduled_time}. Please use ISO 8601 format (YYYY-MM-DDTHH:mm:ss)`,
         status: 400
       };
     }
-
-    scheduledDateObj = dateObj;
-    formattedScheduledTime = dateObj.toISOString();
-  } catch (error) {
-    if (error.success === false) throw error; // Re-throw validation error
-    throw {
-      success: false,
-      message: `Invalid scheduled_time format: ${scheduled_time}. Please use ISO 8601 format (YYYY-MM-DDTHH:mm:ss)`,
-      status: 400
-    };
   }
 
   // Validate customer type
@@ -152,24 +161,29 @@ export const createBooking = async (bookingData, skipNotification = false) => {
     }
   }
 
-  // Enforce Lagos shop operating hours and Tuesday closure
-  const hoursCheck = validateBookingShopHours(scheduledDateObj, totalDuration, {
-    isWalkIn: customer_type === 'walk_in'
-  });
-  if (!hoursCheck.isValid) {
-    throw {
-      success: false,
-      code: hoursCheck.code,
-      message: hoursCheck.message,
-      status: 400
-    };
+  // Immediate in-salon walk-ins ("Service Now") can enter the queue regardless of
+  // client clock skew or booking-slot opening/closing cutoffs.
+  const isImmediateWalkIn =
+    customer_type === 'walk_in' &&
+    (isServiceNowWalkIn || Math.abs(scheduledDateObj.getTime() - Date.now()) <= 60 * 60 * 1000);
+
+  // Enforce Lagos shop operating hours and Tuesday closure for scheduled bookings
+  if (!isImmediateWalkIn) {
+    const hoursCheck = validateBookingShopHours(scheduledDateObj, totalDuration, {
+      isWalkIn: customer_type === 'walk_in'
+    });
+    if (!hoursCheck.isValid) {
+      throw {
+        success: false,
+        code: hoursCheck.code,
+        message: hoursCheck.message,
+        status: 400
+      };
+    }
   }
 
   // Enforce chair availability for scheduled bookings without a specific worker.
   // Immediate in-salon walk-ins ("Service Now") can still enter the waiting queue.
-  const isImmediateWalkIn =
-    customer_type === 'walk_in' &&
-    Math.abs(scheduledDateObj.getTime() - Date.now()) <= 60 * 60 * 1000;
   if (!worker_id && !isImmediateWalkIn) {
     const slotAvailable = await isTimeAvailable({ query }, scheduledDateObj, totalDuration);
     if (!slotAvailable) {

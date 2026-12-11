@@ -296,6 +296,7 @@ router.post('/walk-in', async (req, res) => {
       customer_email,
       customer_phone,
       customer_type: 'walk_in',
+      service_now: true,
       scheduled_time: new Date().toISOString(),
       worker_id: worker_id || null,
       service_ids: finalServiceIds,
