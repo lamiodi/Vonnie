@@ -46,6 +46,7 @@ router.get('/', authenticate, async (req, res) => {
         UPDATE users u
         SET current_status = 'absent'
         WHERE role IN ('staff', 'manager')
+        AND u.is_active = true
         AND u.current_status NOT IN ('busy', 'offline')
         AND NOT EXISTS (
            SELECT 1 FROM attendance a 
@@ -60,6 +61,7 @@ router.get('/', authenticate, async (req, res) => {
         UPDATE users u
         SET current_status = 'available'
         WHERE role IN ('staff', 'manager')
+        AND u.is_active = true
         AND u.current_status = 'absent'
         AND EXISTS (
            SELECT 1 FROM attendance a 
@@ -79,7 +81,8 @@ router.get('/', authenticate, async (req, res) => {
                       created_at, updated_at
                FROM users WHERE role IN ($1, $2)`;
     const params = ['staff', 'manager'];
-    if (req.user.role !== 'admin') {
+    const includeInactive = req.user.role === 'admin' && req.query.include_inactive === 'true';
+    if (!includeInactive) {
       sql += ' AND is_active = true';
     }
     sql += ' ORDER BY name';

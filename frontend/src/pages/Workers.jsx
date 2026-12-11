@@ -296,7 +296,7 @@ export default function Workers() {
   const [loading, setLoading] = useState(true);
   const [query, setQuery] = useState('');
   const [roleFilter, setRoleFilter] = useState('all');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('active');
   const [availabilityFilter, setAvailabilityFilter] = useState('all');
   const [pageSize, setPageSize] = useState(pageSizeOptions[0]);
   const [page, setPage] = useState(1);
@@ -334,7 +334,8 @@ export default function Workers() {
   const fetchWorkers = async () => {
     try {
       setLoading(true);
-      const data = await apiGet(API_ENDPOINTS.WORKERS);
+      const url = user?.role === 'admin' ? `${API_ENDPOINTS.WORKERS}?include_inactive=true` : API_ENDPOINTS.WORKERS;
+      const data = await apiGet(url);
       setWorkers(Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []);
     } catch (e) {
       handleError(e, 'Failed to load workers');
@@ -547,7 +548,8 @@ export default function Workers() {
             <tbody className="bg-white divide-y divide-gray-200">
               {paginated.map((w) => {
                 const roleClass = w.role === 'manager' ? 'bg-gray-200 text-gray-800' : w.role === 'admin' ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-800';
-                const availabilityClass = w.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+                const availabilityText = !w.is_active ? 'Archived' : (w.current_status === 'busy' ? 'Busy' : 'Available');
+                const availabilityClass = !w.is_active ? 'bg-gray-200 text-gray-600' : (w.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800');
                 return (
                   <tr key={w.id}>
                     <td className="px-6 py-3 text-sm font-medium text-gray-900">
@@ -560,7 +562,7 @@ export default function Workers() {
                       <Badge text={w.role} className={roleClass} />
                     </td>
                     <td className="px-6 py-3 hidden sm:table-cell">
-                      <Badge text={w.current_status === 'busy' ? 'Busy' : 'Available'} className={availabilityClass} />
+                      <Badge text={availabilityText} className={availabilityClass} />
                     </td>
                     <td className="px-6 py-3 text-sm">
                       <button onClick={() => openProfile(w)} className="text-[#1f1f1f] hover:text-black font-medium mr-3">View</button>

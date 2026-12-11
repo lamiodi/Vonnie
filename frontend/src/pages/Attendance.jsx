@@ -28,7 +28,7 @@ const AdminAttendanceView = () => {
     try {
       const response = await apiGet(API_ENDPOINTS.WORKERS);
       const workerList = Array.isArray(response) ? response : (response.data || []);
-      setWorkers(workerList.filter(w => w.role !== 'admin'));
+      setWorkers(workerList.filter(w => w.role !== 'admin' && w.is_active !== false));
     } catch (error) {
       console.error('Failed to fetch workers:', error);
     }
@@ -418,7 +418,8 @@ const RequestManagement = () => {
   const fetchWorkers = async () => {
     try {
       const res = await apiGet(API_ENDPOINTS.WORKERS);
-      setWorkers(Array.isArray(res) ? res : (res.data || []));
+      const list = Array.isArray(res) ? res : (res.data || []);
+      setWorkers(list.filter(w => w.is_active !== false));
     } catch (e) { console.error('Failed to fetch workers:', e); }
   };
 

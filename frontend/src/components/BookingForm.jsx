@@ -166,7 +166,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       // Ensure data is an array, fallback to empty array if not
       const workersData = Array.isArray(data) ? data :
         (data && Array.isArray(data.workers) ? data.workers : []);
-      setWorkers(workersData);
+      setWorkers(workersData.filter(w => w.is_active !== false));
     } catch (error) {
       handleError(error, 'Failed to load workers');
       setWorkers([]); // Ensure workers is always an array on error
@@ -858,7 +858,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                 </div>
               ) : (
                 <div className="grid grid-cols-1 gap-2 max-h-64 overflow-y-auto border border-gray-100 rounded-2xl p-2 bg-gray-50/50">
-                  {Array.isArray(workers) && workers.map(worker => {
+                  {Array.isArray(workers) && workers.filter(w => w.is_active !== false).map(worker => {
                     const isSelected = Array.isArray(formData.workers) && formData.workers.some(w => w.worker_id === worker.id);
                     const statusColor = {
                       'available': 'bg-green-100 text-green-700',
