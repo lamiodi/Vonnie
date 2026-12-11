@@ -28,6 +28,7 @@ import {
   getLagosNowISO,
   startOfCalendarDay,
   isTuesdayDate,
+  isPastLagosSlot,
 } from '../utils/lagosTime';
 
 const endpoints = {
@@ -134,6 +135,7 @@ const WalkInBooking = () => {
     ];
 
     availableSlots.forEach((slot) => {
+      if (isPastLagosSlot(selectedDateStr, slot.time)) return;
       const hour = Number.parseInt(String(slot.time).split(':')[0], 10);
       if (!Number.isNaN(hour) && hour < 12) {
         groups[0].slots.push(slot);
@@ -145,7 +147,7 @@ const WalkInBooking = () => {
     });
 
     return groups.filter((group) => group.slots.length > 0);
-  }, [availableSlots]);
+  }, [availableSlots, selectedDateStr]);
 
   const fetchAvailableSlots = async (dateObj) => {
     if (!dateObj) return;
@@ -169,7 +171,7 @@ const WalkInBooking = () => {
         : response.data?.available_slots || response.data?.slots || [];
       const parsed = rawSlots
         .map(parseSlot)
-        .filter((s) => s.time && s.available !== false);
+        .filter((s) => s.time && s.available !== false && !isPastLagosSlot(dateStr, s.time));
       setAvailableSlots(parsed);
     } catch (err) {
       if (axios.isCancel(err) || err.name === 'CanceledError' || err.code === 'ERR_CANCELED') {
@@ -452,7 +454,7 @@ const WalkInBooking = () => {
                 </div>
 
                 {/* Calendar */}
-                <div className="rounded-xl border border-vb-border bg-vb-surface p-2.5">
+                <div className="rounded-xl border border-vb-gold/30 bg-[#181614] p-3.5 shadow-inner">
                   <Calendar
                     onChange={handleDateChange}
                     value={formData.booking_date}
@@ -460,6 +462,16 @@ const WalkInBooking = () => {
                     minDate={getLagosTodayDate()}
                     tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                   />
+                  <div className="mt-3 flex items-center justify-between border-t border-vb-border/80 pt-2.5 text-xs">
+                    <span className="text-vb-soft">Tuesdays: studio closed</span>
+                    <span className="font-semibold text-vb-gold tabular-nums">
+                      {formData.booking_date.toLocaleDateString('en-US', {
+                        weekday: 'short',
+                        month: 'short',
+                        day: 'numeric',
+                      })}
+                    </span>
+                  </div>
                 </div>
 
                 {/* Time Slots */}

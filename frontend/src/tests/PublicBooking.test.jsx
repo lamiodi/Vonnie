@@ -74,7 +74,15 @@ describe('PublicBooking Component', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    jest.setSystemTime(new Date('2026-12-11T08:00:00+01:00'));
     axios.get.mockResolvedValue({ data: mockSlots });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   const renderComponent = () => {

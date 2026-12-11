@@ -130,3 +130,19 @@ export function formatTime12h(hhmm) {
   const h12 = hour % 12 || 12;
   return `${h12}:${minute}${period}`;
 }
+
+/**
+ * Returns true if the given Lagos date ('YYYY-MM-DD') + 24h time ('HH:MM')
+ * has already passed relative to current Lagos wall-clock time.
+ */
+export function isPastLagosSlot(dateStr, timeStr, now = new Date()) {
+  if (!dateStr || !timeStr) return false;
+  const { dateStr: todayStr, hour, minute } = getLagosNowParts(now);
+  if (dateStr < todayStr) return true;
+  if (dateStr > todayStr) return false;
+  const match = /^(\d{1,2}):(\d{2})/.exec(String(timeStr).trim());
+  if (!match) return false;
+  const slotMinutes = Number(match[1]) * 60 + Number(match[2]);
+  const nowMinutes = hour * 60 + minute;
+  return slotMinutes <= nowMinutes;
+}

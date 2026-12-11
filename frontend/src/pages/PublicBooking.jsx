@@ -12,7 +12,8 @@ import {
   getLagosTodayDate,
   getInitialBookingDate,
   formatCalendarDateStr,
-  formatTime12h
+  formatTime12h,
+  isPastLagosSlot
 } from '../utils/lagosTime';
 import { useAuth } from '../contexts/AuthContext';
 import ImageManagerModal from '../components/ImageManagerModal';
@@ -402,6 +403,11 @@ const PublicBooking = () => {
         } else if (response.data && typeof response.data === 'object') {
           slots = response.data.available_slots || response.data.slots || [];
         }
+
+        slots = slots.filter((slot) => {
+          const time = typeof slot === 'string' ? slot : slot?.time;
+          return !isPastLagosSlot(dateStr, time);
+        });
 
         setAvailableSlots(slots);
         setSlotsLoading(false);
@@ -895,80 +901,6 @@ const PublicBooking = () => {
         }
         .vb-rise {
           animation: vb-rise 380ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
-        }
-
-        /* Custom React Calendar Overrides for Editorial Studio Theme */
-        .vonne-calendar.react-calendar {
-          width: 100%;
-          background: transparent;
-          border: none;
-          box-shadow: none;
-          font-family: 'Figtree', sans-serif;
-        }
-        .vonne-calendar .react-calendar__navigation {
-          display: flex;
-          margin-bottom: 0.5rem;
-          height: 36px;
-          padding: 0;
-          background: transparent;
-          border: none;
-        }
-        .vonne-calendar .react-calendar__navigation button {
-          min-width: 36px;
-          background: none;
-          font-weight: 600;
-          color: rgb(var(--vb-ink));
-          border-radius: 8px;
-          font-size: 0.95rem;
-        }
-        .vonne-calendar .react-calendar__navigation button:enabled:hover,
-        .vonne-calendar .react-calendar__navigation button:enabled:focus {
-          background-color: rgb(var(--vb-raise));
-        }
-        .vonne-calendar .react-calendar__month-view__weekdays {
-          text-align: center;
-          text-transform: uppercase;
-          font-weight: 600;
-          font-size: 0.68rem;
-          letter-spacing: 0.06em;
-          color: rgb(var(--vb-soft));
-          margin-bottom: 0.2rem;
-          background: transparent;
-          border: none;
-        }
-        .vonne-calendar .react-calendar__month-view__weekdays__weekday abbr {
-          text-decoration: none;
-        }
-        .vonne-calendar .react-calendar__tile {
-          padding: 0.5rem 0.2rem;
-          border-radius: 999px;
-          font-size: 0.85rem;
-          font-weight: 500;
-          color: rgb(var(--vb-ink));
-          font-variant-numeric: tabular-nums;
-          transition: background-color 150ms ease, color 150ms ease;
-        }
-        .vonne-calendar .react-calendar__tile:enabled:hover,
-        .vonne-calendar .react-calendar__tile:enabled:focus {
-          background-color: rgb(var(--vb-raise));
-          color: rgb(var(--vb-ink));
-        }
-        .vonne-calendar .react-calendar__tile--now {
-          background: rgb(var(--vb-raise));
-          font-weight: 700;
-          color: rgb(var(--vb-ink));
-        }
-        .vonne-calendar .react-calendar__tile--active,
-        .vonne-calendar .react-calendar__tile--active:enabled:hover,
-        .vonne-calendar .react-calendar__tile--active:enabled:focus {
-          background: rgb(var(--vb-accent)) !important;
-          color: rgb(var(--vb-on-accent)) !important;
-          font-weight: 600;
-        }
-        .vonne-calendar .react-calendar__tile:disabled {
-          background-color: transparent;
-          color: rgb(var(--vb-faint));
-          cursor: not-allowed;
         }
 
         @media (prefers-reduced-motion: reduce) {

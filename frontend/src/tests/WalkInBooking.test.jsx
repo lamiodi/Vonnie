@@ -28,7 +28,15 @@ jest.mock('react-router-dom', () => ({
 describe('WalkInBooking Component', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.useFakeTimers({
+      doNotFake: ['nextTick', 'setImmediate', 'setTimeout', 'clearTimeout', 'setInterval', 'clearInterval'],
+    });
+    jest.setSystemTime(new Date('2026-12-11T08:00:00+01:00'));
     axios.get.mockResolvedValue({ data: [] });
+  });
+
+  afterEach(() => {
+    jest.useRealTimers();
   });
 
   const renderComponent = () => {
@@ -163,5 +171,25 @@ describe('WalkInBooking Component', () => {
     await waitFor(() => {
       expect(screen.getByText(/valid phone number/i)).toBeInTheDocument();
     });
+  });
+
+  test('hides passed time slots for today in Schedule Slot mode', async () => {
+    jest.setSystemTime(new Date('2026-12-11T16:25:00+01:00'));
+    axios.get.mockResolvedValueOnce({
+      data: [
+        { time: '09:00', display: '9:00 AM' },
+        { time: '12:00', display: '12:00 PM' },
+        { time: '16:00', display: '4:00 PM' },
+        { time: '17:00', display: '5:00 PM' },
+      ],
+    });
+
+    renderComponent();
+    fireEvent.click(screen.getByText(/Schedule Slot/i));
+
+    expect(await screen.findByText('5:00 PM')).toBeInTheDocument();
+    expect(screen.queryByText('9:00 AM')).not.toBeInTheDocument();
+    expect(screen.queryByText('12:00 PM')).not.toBeInTheDocument();
+    expect(screen.queryByText('4:00 PM')).not.toBeInTheDocument();
   });
 });
