@@ -229,15 +229,6 @@ const BookingsHeader = ({ todaysBookings = [] }) => {
         </div>
         <div className="flex flex-col md:flex-row gap-3">
           <button
-            onClick={() => navigate('/public-booking')}
-            className="bg-[#1f1f1f] hover:bg-black text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
-          >
-            <svg className="w-4 h-4 mr-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            <span className="mobile-text-sm">New Booking</span>
-          </button>
-          <button
             onClick={() => navigate('/walk-in-booking')}
             className="bg-gray-700 hover:bg-[#1f1f1f] text-white px-3 md:px-4 py-2 rounded-md font-medium inline-flex items-center mobile-btn"
           >
