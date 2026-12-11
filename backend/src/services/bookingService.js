@@ -3,6 +3,12 @@ import { sendEmail } from './email.js';
 import { generateUniqueBookingNumber, generateBookingNumberWithName } from '../utils/bookingUtils.js';
 import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from '../utils/voucherSchema.js';
 import {
+  formatLagosDateTime,
+  parseLagosDateStr,
+  lagosDayBoundsUTC,
+  validateBookingShopHours
+} from '../utils/lagosTime.js';
+import {
   ensureServiceOptionsSchema,
   resolveBookingLines,
   bookingLineLabel,
@@ -20,18 +26,6 @@ const escapeHtml = (value) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
-
-// Customer-facing times are Lagos wall clock; the server runs UTC
-const formatLagosDateTime = (date) =>
-  new Date(date).toLocaleString('en-US', {
-    timeZone: 'Africa/Lagos',
-    weekday: 'long',
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit'
-  });
 
 /**
  * Create a new booking with comprehensive validation and notification
@@ -86,6 +80,7 @@ export const createBooking = async (bookingData, skipNotification = false) => {
 
   // Validate and format scheduled_time
   let formattedScheduledTime;
+  let scheduledDateObj;
   try {
     const dateObj = new Date(scheduled_time);
     if (isNaN(dateObj.getTime())) {
@@ -105,6 +100,7 @@ export const createBooking = async (bookingData, skipNotification = false) => {
       };
     }
 
+    scheduledDateObj = dateObj;
     formattedScheduledTime = dateObj.toISOString();
   } catch (error) {
     if (error.success === false) throw error; // Re-throw validation error
@@ -153,6 +149,19 @@ export const createBooking = async (bookingData, skipNotification = false) => {
         };
       }
     }
+  }
+
+  // Enforce Lagos shop operating hours and Tuesday closure
+  const hoursCheck = validateBookingShopHours(scheduledDateObj, totalDuration, {
+    isWalkIn: customer_type === 'walk_in'
+  });
+  if (!hoursCheck.isValid) {
+    throw {
+      success: false,
+      code: hoursCheck.code,
+      message: hoursCheck.message,
+      status: 400
+    };
   }
 
   // Generate server-side booking number (ignore frontend-provided number to prevent conflicts)
@@ -647,7 +656,7 @@ export const updateBookingStatus = async (bookingId, status, user) => {
                   
                   <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; background: white; border-radius: 10px; border-left: 4px solid #059669;">
                     <span style="font-weight: 600; color: #6b7280;">Scheduled Date:</span>
-                    <span style="color: #1f2937; font-weight: 600;">${new Date(booking.scheduled_time).toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span style="color: #1f2937; font-weight: 600;">${formatLagosDateTime(booking.scheduled_time)}</span>
                   </div>
                 </div>
                 
@@ -681,7 +690,7 @@ export const updateBookingStatus = async (bookingId, status, user) => {
                   
                   <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 15px; background: white; border-radius: 10px; border-left: 4px solid #dc2626;">
                     <span style="font-weight: 600; color: #6b7280;">Was Scheduled For:</span>
-                    <span style="color: #1f2937; font-weight: 600;">${new Date(booking.scheduled_time).toLocaleString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</span>
+                    <span style="color: #1f2937; font-weight: 600;">${formatLagosDateTime(booking.scheduled_time)}</span>
                   </div>
                 </div>
               </div>
@@ -713,7 +722,7 @@ export const updateBookingStatus = async (bookingId, status, user) => {
       await sendEmail(
         booking.customer_email,
         `${statusIcon} Booking ${statusText} - Vonne X2X`,
-        `Dear ${booking.customer_name}, Your booking ${booking.booking_number} has been ${status}. ${status === 'scheduled' ? `We look forward to serving you on ${new Date(booking.scheduled_time).toLocaleString()}.` : 'We regret the inconvenience. Please contact us if you would like to reschedule.'}`,
+        `Dear ${booking.customer_name}, Your booking ${booking.booking_number} has been ${status}. ${status === 'scheduled' ? `We look forward to serving you on ${formatLagosDateTime(booking.scheduled_time)}.` : 'We regret the inconvenience. Please contact us if you would like to reschedule.'}`,
         statusUpdateHtml
       );
 
@@ -788,13 +797,25 @@ export const getBookings = async (filters = {}) => {
   }
 
   if (date) {
-    paramCount++;
-    sql += ` AND b.scheduled_time >= $${paramCount}`;
-    params.push(`${date}T00:00:00`);
+    const parsedFilterDate = parseLagosDateStr(String(date));
+    if (parsedFilterDate) {
+      const { startUTC, endUTC } = lagosDayBoundsUTC(parsedFilterDate.dateStr);
+      paramCount++;
+      sql += ` AND b.scheduled_time >= $${paramCount}`;
+      params.push(startUTC.toISOString());
 
-    paramCount++;
-    sql += ` AND b.scheduled_time < $${paramCount}`;
-    params.push(`${date}T23:59:59`);
+      paramCount++;
+      sql += ` AND b.scheduled_time < $${paramCount}`;
+      params.push(endUTC.toISOString());
+    } else {
+      paramCount++;
+      sql += ` AND b.scheduled_time >= $${paramCount}`;
+      params.push(`${date}T00:00:00+01:00`);
+
+      paramCount++;
+      sql += ` AND b.scheduled_time < $${paramCount}`;
+      params.push(`${date}T23:59:59+01:00`);
+    }
   }
 
   if (unassigned === 'true') {

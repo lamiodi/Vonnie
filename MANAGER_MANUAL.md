@@ -42,23 +42,23 @@ This manual guides you through managing bookings, workers, and understanding how
 The system automatically hides time slots that don't fit your operating hours. You don't need to calculate this manually.
 
 ### Operating Hours
-- **Regular Days (Mon, Wed-Sat):** 9:00 AM – 8:30 PM
-- **Sundays:** 1:00 PM – 7:00 PM
+- **Regular Days (Mon, Wed–Sat):** 9:00 AM – 8:30 PM
+- **Sundays:** 12:30 PM – 7:00 PM
 - **Tuesdays:** **CLOSED**
 
 ### How It Protects You
 The system checks: **"Can this service finish before we close?"**
 
 #### Example 1: Short Service (1 Hour)
-- **Regular Day:** Last slot is **7:30 PM** (Finishes at 8:30 PM).
-- **Sunday:** Last slot is **6:00 PM** (Finishes at 7:00 PM).
+- **Regular Day:** First slot is **9:00 AM**; last slot is **7:30 PM** (Finishes at 8:30 PM).
+- **Sunday:** First slot is **12:30 PM**; last slot is **6:00 PM** (Finishes at 7:00 PM).
 
 #### Example 2: Long Service (7 Hours)
 - **Regular Day:** Last slot is **1:30 PM**.
   - *Why?* 1:30 PM + 7 hours = 8:30 PM.
   - Starting any later (e.g., 2:00 PM) would mean staying open until 9:00 PM, so the system **hides** those slots.
 - **Sunday:** **0 Slots Available**.
-  - *Why?* You are open for 6 hours (1-7 PM), but the service needs 7 hours. It's impossible to fit.
+  - *Why?* You are open for 6.5 hours (12:30 PM – 7:00 PM), but the service needs 7 hours. It's impossible to fit.
 
 ---
 

@@ -12,11 +12,11 @@ const BUSINESS_LOCATION = {
   ALLOWED_RADIUS_METERS: 500 // Increased to 500 meters for more flexibility
 };
 
-// Fallback work hours (Lagos Time). Day-specific resumption (8:30 AM Mon–Sat,
+// Fallback work hours (Lagos Time). Day-specific resumption (9:00 AM Mon–Sat,
 // 12:30 PM Sunday) and the Tuesday closure live in lagosTime.BUSINESS_SCHEDULE;
 // per-worker schedules in worker_schedules take priority over both.
 const WORK_HOURS = {
-  RESUMPTION: { HOUR: 8, MINUTE: 30 }, // 8:30 AM Mon–Sat (12:30 PM Sunday)
+  RESUMPTION: { HOUR: 9, MINUTE: 0 },  // 9:00 AM Mon–Sat (12:30 PM Sunday)
   CLOSING: { HOUR: 20, MINUTE: 30 }    // 8:30 PM Mon–Sat (7:00 PM Sunday)
 };
 
@@ -36,7 +36,7 @@ function formatTime12h(hour, minute) {
 /**
  * Get the scheduled resumption time for a worker on a given day of the week (0-6).
  * Checks the worker_schedules table. If the worker has a schedule for today with start_time,
- * returns that time. Otherwise falls back to the shop schedule (8:30 AM Mon–Sat,
+ * returns that time. Otherwise falls back to the shop schedule (9:00 AM Mon–Sat,
  * 12:30 PM Sunday) — never called for the closed day, but falls back defensively.
  */
 async function getWorkerResumption(workerId, dayOfWeek) {
@@ -159,7 +159,7 @@ router.post('/checkin', authenticate, async (req, res) => {
     let distanceFromShop = null;
     let attendanceStatus = 'present';
 
-    // Lateness detection: per-worker schedule if set, else the shop schedule (8:30 AM Mon–Sat, 12:30 PM Sun)
+    // Lateness detection: per-worker schedule if set, else the shop schedule (9:00 AM Mon–Sat, 12:30 PM Sun)
     const dayOfWeek = getLagosDayOfWeek();
     const workerResumption = await getWorkerResumption(worker_id, dayOfWeek);
     if (isLateNow(workerResumption)) {
@@ -512,7 +512,7 @@ router.post('/verify-fingerprint', authenticate, async (req, res) => {
 
     let attendanceStatus = 'present';
 
-    // Lateness detection: per-worker schedule if set, else the shop schedule (8:30 AM Mon–Sat, 12:30 PM Sun)
+    // Lateness detection: per-worker schedule if set, else the shop schedule (9:00 AM Mon–Sat, 12:30 PM Sun)
     const dayOfWeek = getLagosDayOfWeek();
     const workerResumption = await getWorkerResumption(worker_id, dayOfWeek);
     if (isLateNow(workerResumption)) {
@@ -623,7 +623,7 @@ router.post('/kiosk-scan', authenticate, authorize(['admin', 'manager']), async 
       action = 'check_in';
       let attendanceStatus = 'present';
 
-      // Lateness detection: per-worker schedule if set, else the shop schedule (8:30 AM Mon–Sat, 12:30 PM Sun)
+      // Lateness detection: per-worker schedule if set, else the shop schedule (9:00 AM Mon–Sat, 12:30 PM Sun)
       const dayOfWeek = getLagosDayOfWeek();
       const workerResumption = await getWorkerResumption(worker_id, dayOfWeek);
       if (isLateNow(workerResumption)) {
@@ -727,7 +727,7 @@ router.post('/public-kiosk-scan', requireKioskOrUser, async (req, res) => {
       action = 'check_in';
       let attendanceStatus = 'present';
 
-      // Lateness detection: per-worker schedule if set, else the shop schedule (8:30 AM Mon–Sat, 12:30 PM Sun)
+      // Lateness detection: per-worker schedule if set, else the shop schedule (9:00 AM Mon–Sat, 12:30 PM Sun)
       const dayOfWeek = getLagosDayOfWeek();
       const workerResumption = await getWorkerResumption(worker_id, dayOfWeek);
       if (isLateNow(workerResumption)) {

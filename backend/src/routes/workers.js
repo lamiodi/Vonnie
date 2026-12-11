@@ -6,6 +6,7 @@ import { successResponse, errorResponse, notFoundResponse } from '../utils/apiRe
 import { validateEmail, validatePhone, validateStringLength } from '../utils/inputValidation.js';
 import { generateSecurePassword } from '../utils/passwordUtils.js';
 import { sendEmail, sendWorkerCredentials } from '../services/email.js';
+import { getDefaultWorkerSchedule } from '../utils/lagosTime.js';
 
 const router = express.Router();
 
@@ -362,13 +363,7 @@ router.get('/:id/schedule', authenticate, async (req, res) => {
     );
     
     if (scheduleResult.rows.length === 0) {
-      const defaultSchedule = Array.from({ length: 7 }, (_, i) => ({
-        day_of_week: i,
-        start_time: '08:30',
-        end_time: '17:00',
-        is_available: i !== 2 // shop closed on Tuesdays
-      }));
-      return res.json(defaultSchedule);
+      return res.json(getDefaultWorkerSchedule());
     }
     
     res.json(scheduleResult.rows);
@@ -420,8 +415,8 @@ router.put('/:id/schedule', authenticate, authorize(['admin', 'manager']), async
         details: validationErrors,
         example: {
           day_of_week: 1,
-          start_time: '08:30',
-          end_time: '17:00', 
+          start_time: '09:00',
+          end_time: '20:30', 
           is_available: true
         }
       });
@@ -438,10 +433,14 @@ router.put('/:id/schedule', authenticate, authorize(['admin', 'manager']), async
       await client.query('BEGIN');
       await client.query('DELETE FROM worker_schedules WHERE worker_id = $1', [req.params.id]);
       
+      const defaultsByDay = new Map(getDefaultWorkerSchedule().map(d => [d.day_of_week, d]));
       for (const slot of schedule) {
+        const dayDefault = defaultsByDay.get(slot.day_of_week);
+        const fallbackStart = dayDefault ? dayDefault.start_time : '09:00';
+        const fallbackEnd = dayDefault ? dayDefault.end_time : '20:30';
         await client.query(
           'INSERT INTO worker_schedules (worker_id, day_of_week, start_time, end_time, is_available) VALUES ($1, $2, $3, $4, $5)',
-          [req.params.id, slot.day_of_week, slot.start_time || '08:30', slot.end_time || '17:00', slot.is_available]
+          [req.params.id, slot.day_of_week, slot.start_time || fallbackStart, slot.end_time || fallbackEnd, slot.is_available]
         );
       }
       

@@ -30,6 +30,19 @@ const KNOTLESS = '11111111-1111-4111-8111-111111111111';
 const OPT_BIG = '22222222-2222-4222-8222-222222222222';
 const HAIR = '44444444-4444-4444-8444-444444444444';
 
+// Pick a guaranteed future Wednesday in Lagos (never Tuesday, never in the past)
+function futureLagosSlot(targetDayOfWeek, hhmm) {
+  const now = new Date();
+  const base = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 2));
+  while (base.getUTCDay() !== targetDayOfWeek) {
+    base.setUTCDate(base.getUTCDate() + 1);
+  }
+  const y = base.getUTCFullYear();
+  const m = String(base.getUTCMonth() + 1).padStart(2, '0');
+  const d = String(base.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${d}T${hhmm}:00+01:00`;
+}
+
 describe('BookingService', () => {
   let mockClient;
 
@@ -57,7 +70,7 @@ describe('BookingService', () => {
       customer_email: 'test@example.com',
       customer_phone: '1234567890',
       customer_type: 'walk_in',
-      scheduled_time: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString(),
+      scheduled_time: futureLagosSlot(3, '10:00'),
       service_ids: [1, 2],
       notes: 'Test notes'
     };
@@ -201,6 +214,49 @@ describe('BookingService', () => {
       });
 
       await expect(createBooking(validBookingData)).rejects.toHaveProperty('message', 'One or more services not found or inactive');
+    });
+
+    it('rejects bookings on Tuesday (closed day)', async () => {
+      await expect(
+        createBooking({
+          ...validBookingData,
+          customer_type: 'pre_booked',
+          service_ids: [],
+          scheduled_time: futureLagosSlot(2, '10:00')
+        })
+      ).rejects.toMatchObject({ status: 400, code: 'SHOP_CLOSED' });
+      expect(mockGetClient).not.toHaveBeenCalled();
+    });
+
+    it('rejects bookings before opening time on Mon–Sat (before 9:00 AM) and Sunday (before 12:30 PM)', async () => {
+      await expect(
+        createBooking({
+          ...validBookingData,
+          customer_type: 'pre_booked',
+          service_ids: [],
+          scheduled_time: futureLagosSlot(1, '08:30')
+        })
+      ).rejects.toMatchObject({ status: 400, code: 'BEFORE_OPENING_TIME' });
+
+      await expect(
+        createBooking({
+          ...validBookingData,
+          customer_type: 'pre_booked',
+          service_ids: [],
+          scheduled_time: futureLagosSlot(0, '12:00')
+        })
+      ).rejects.toMatchObject({ status: 400, code: 'BEFORE_OPENING_TIME' });
+    });
+
+    it('rejects pre-booked appointments that finish after closing time', async () => {
+      await expect(
+        createBooking({
+          ...validBookingData,
+          customer_type: 'pre_booked',
+          service_ids: [], // default 60 mins -> 18:30 + 60 = 19:30 > 19:00 Sunday close
+          scheduled_time: futureLagosSlot(0, '18:30')
+        })
+      ).rejects.toMatchObject({ status: 400, code: 'EXCEEDS_CLOSING_TIME' });
     });
 
     it('should rollback transaction on error', async () => {

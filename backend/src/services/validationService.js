@@ -5,6 +5,7 @@
 
 import { query } from '../config/db.js';
 import { normalizeOptionPicks, resolveBookingLines } from '../utils/serviceOptions.js';
+import { validateBookingShopHours } from '../utils/lagosTime.js';
 
 /**
  * Check if a booking time slot conflicts with existing bookings
@@ -353,8 +354,19 @@ export async function validateBookingData(bookingData, excludeBookingId = null) 
       errors.push('Invalid scheduled time');
     } else if (scheduledTime < graceBoundary) {
       errors.push('Scheduled time must be in the future');
-    } else if (!isWalkInBooking && scheduledTime < new Date(now.getTime() + minAdvanceTime * 60 * 1000)) {
-      warnings.push('Booking is scheduled with less than 30 minutes advance notice');
+    } else {
+      if (!isWalkInBooking && scheduledTime < new Date(now.getTime() + minAdvanceTime * 60 * 1000)) {
+        warnings.push('Booking is scheduled with less than 30 minutes advance notice');
+      }
+
+      const hoursCheck = validateBookingShopHours(
+        scheduledTime,
+        bookingData.estimated_duration || bookingData.duration || 0,
+        { isWalkIn: isWalkInBooking, now }
+      );
+      if (!hoursCheck.isValid) {
+        errors.push(hoursCheck.message);
+      }
     }
 
     // Validate worker availability

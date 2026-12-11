@@ -351,7 +351,7 @@ CREATE TABLE public.worker_schedules (
   worker_id uuid NOT NULL,
   day_of_week integer NOT NULL,
   start_time character varying NOT NULL DEFAULT '09:00'::character varying,
-  end_time character varying NOT NULL DEFAULT '17:00'::character varying,
+  end_time character varying NOT NULL DEFAULT '20:30'::character varying,
   is_available boolean NOT NULL DEFAULT true,
   created_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,
   updated_at timestamp with time zone DEFAULT CURRENT_TIMESTAMP,

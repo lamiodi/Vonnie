@@ -10,6 +10,15 @@ import { ensureVoucherSchema, normalizeVoucherCode, validateVoucherRecord } from
 import { getAdminSettingsCached } from '../utils/adminSettings.js';
 import { ensureServiceOptionsSchema, servicesTimeNeeded, SERVICE_OPTIONS_JSON, BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
 import { verifyPaymentWithFallbacks, logPaymentVerification, storeWebhookData } from '../services/paymentService.js';
+import {
+  getLagosParts,
+  parseLagosDateStr,
+  isShopClosedDay,
+  getBusinessHours,
+  lagosDayBoundsUTC,
+  lagosTimeToUTC,
+  formatSlotTime
+} from '../utils/lagosTime.js';
 
 const router = express.Router();
 
@@ -98,18 +107,26 @@ router.get('/workers/busy-today', async (req, res) => {
       return res.status(400).json(errorResponse('Date is required', 'MISSING_DATE', 400));
     }
 
-    // Get workers who have bookings scheduled for today
+    const parsedDate = parseLagosDateStr(String(date));
+    if (!parsedDate) {
+      return res.status(400).json(errorResponse('Invalid date format. Expected YYYY-MM-DD', 'INVALID_DATE', 400));
+    }
+
+    const { startUTC, endUTC } = lagosDayBoundsUTC(parsedDate.dateStr);
+
+    // Get workers who have bookings scheduled for the Lagos calendar date
     const result = await query(
       `SELECT DISTINCT bw.worker_id, u.name as worker_name, COUNT(b.id) as booking_count
        FROM booking_workers bw
        JOIN bookings b ON bw.booking_id = b.id
        JOIN users u ON bw.worker_id = u.id
-       WHERE DATE(b.scheduled_time) = $1 
+       WHERE b.scheduled_time >= $1
+         AND b.scheduled_time < $2
          AND b.status IN ('scheduled', 'in-progress')
          AND bw.status = 'active'
        GROUP BY bw.worker_id, u.name
        ORDER BY u.name`,
-      [date]
+      [startUTC.toISOString(), endUTC.toISOString()]
     );
 
     res.json(result.rows);
@@ -128,14 +145,32 @@ router.get('/bookings/available-slots', async (req, res) => {
       return res.status(400).json(errorResponse('date is required', 'MISSING_REQUIRED_FIELDS', 400));
     }
 
+    const parsedDate = parseLagosDateStr(String(date));
+    if (!parsedDate) {
+      return res.status(400).json(errorResponse('Invalid date format. Expected YYYY-MM-DD', 'INVALID_DATE', 400));
+    }
+
+    // Current Lagos wall-clock time (handles ICU hour === '24' safely via getLagosParts)
+    const { date: todayLagos, hour: lHour, minute: lMinute } = getLagosParts();
+
+    // Closed day (Tuesday) or past Lagos calendar date -> no available slots
+    if (isShopClosedDay(parsedDate.dayOfWeek) || parsedDate.dateStr < todayLagos) {
+      return res.json([]);
+    }
+
+    const shopHours = getBusinessHours(parsedDate.dayOfWeek);
+    if (!shopHours) {
+      return res.json([]);
+    }
+
     // Determine service IDs to use
     let serviceIds = [];
     let totalDuration = 60; // Default duration in minutes
 
     if (service_ids) {
-      serviceIds = service_ids.split(',').map(id => id.trim()).filter(id => id !== '');
+      serviceIds = String(service_ids).split(',').map(id => id.trim()).filter(id => id !== '');
     } else if (service_id) {
-      serviceIds = [service_id.trim()];
+      serviceIds = [String(service_id).trim()];
     }
 
     if (serviceIds.length > 0) {
@@ -149,25 +184,13 @@ router.get('/bookings/available-slots', async (req, res) => {
       }
     }
 
-    // Get existing bookings for the worker on the specified date
-    // If worker_id is empty, get bookings for all workers to find slots where at least one worker is free
-    let bookingsResult;
+    // Resolve target workers
     let workerIds = [];
-    if (worker_id && worker_id !== '') {
-      bookingsResult = await query(
-        `SELECT b.scheduled_time, b.duration, bw.worker_id 
-         FROM bookings b
-         JOIN booking_workers bw ON b.id = bw.booking_id
-         WHERE bw.worker_id = $1 
-         AND DATE(b.scheduled_time) = $2 
-         AND b.status IN ('scheduled', 'in-progress', 'confirmed')`,
-        [worker_id, date]
-      );
-      workerIds = [worker_id];
+    if (worker_id && String(worker_id).trim() !== '') {
+      workerIds = [String(worker_id).trim()];
     } else {
-      // Get all workers to check availability across all of them
       const workersResult = await query(
-        `SELECT id FROM users 
+        `SELECT id FROM users
          WHERE role IN ('staff', 'manager') AND is_active = true`
       );
       workerIds = workersResult.rows.map(row => row.id);
@@ -175,22 +198,27 @@ router.get('/bookings/available-slots', async (req, res) => {
       if (workerIds.length === 0) {
         return res.status(404).json(errorResponse('No available workers found', 'NO_AVAILABLE_WORKERS', 404));
       }
-
-      bookingsResult = await query(
-        `SELECT b.scheduled_time, b.duration, bw.worker_id 
-         FROM bookings b
-         JOIN booking_workers bw ON b.id = bw.booking_id
-         WHERE bw.worker_id = ANY($1) 
-         AND DATE(b.scheduled_time) = $2 
-         AND b.status IN ('scheduled', 'in-progress', 'confirmed')`,
-        [workerIds, date]
-      );
     }
+
+    // Query existing active bookings within the Lagos calendar day bounds
+    const { startUTC, endUTC } = lagosDayBoundsUTC(parsedDate.dateStr);
+    const bookingsResult = await query(
+      `SELECT b.scheduled_time,
+              COALESCE(NULLIF(b.duration, 0), 60) AS duration,
+              COALESCE(bw.worker_id, b.worker_id) AS worker_id
+       FROM bookings b
+       LEFT JOIN booking_workers bw ON b.id = bw.booking_id AND bw.status = 'active'
+       WHERE COALESCE(bw.worker_id, b.worker_id) = ANY($1)
+         AND b.scheduled_time >= $2
+         AND b.scheduled_time < $3
+         AND b.status IN ('scheduled', 'in-progress', 'confirmed')`,
+      [workerIds, startUTC.toISOString(), endUTC.toISOString()]
+    );
 
     const bookingsByWorker = {};
     bookingsResult.rows.forEach(row => {
       const wid = row.worker_id;
-      const dur = parseInt(row.duration || 60);
+      const dur = parseInt(row.duration, 10) || 60;
       if (!bookingsByWorker[wid]) bookingsByWorker[wid] = [];
       bookingsByWorker[wid].push({
         start: new Date(row.scheduled_time),
@@ -198,75 +226,10 @@ router.get('/bookings/available-slots', async (req, res) => {
       });
     });
 
-    // Generate available slots based on day of week
-    const availableSlots = [];
+    const isToday = parsedDate.dateStr === todayLagos;
+    const nowMinutes = lHour * 60 + lMinute;
     const slotInterval = 30; // minutes
-
-    // Day boundary and business hours for the requested date are computed
-    // below from the date string itself (Date.UTC), so the server timezone
-    // cannot shift which day is being evaluated
-    let startHour, startMinute = 0, endHour;
-
-    const now = new Date();
-    const lagosOptions = {
-      timeZone: 'Africa/Lagos',
-      hour12: false,
-      year: 'numeric',
-      month: 'numeric',
-      day: 'numeric',
-      hour: 'numeric',
-      minute: 'numeric'
-    };
-    const formatter = new Intl.DateTimeFormat('en-US', lagosOptions);
-    const parts = formatter.formatToParts(now);
-
-    const getPart = (type) => parseInt(parts.find(p => p.type === type).value);
-    const lYear = getPart('year');
-    const lMonth = getPart('month');
-    const lDay = getPart('day');
-    const lHour = getPart('hour');
-    const lMinute = getPart('minute');
-
-    // Parse selected date string (YYYY-MM-DD) directly to avoid timezone shifts
-    const [selYear, selMonth, selDay] = date.split('-').map(Number);
-
-    // Create a UTC date to strictly determine the day of the week for the given date string
-    const utcDate = new Date(Date.UTC(selYear, selMonth - 1, selDay));
-    const dayOfWeek = utcDate.getUTCDay(); // 0 = Sunday, 1 = Monday, ..., 6 = Saturday
-
-    const isToday = (selYear === lYear && selMonth === lMonth && selDay === lDay);
-
-    const pad = (n) => String(n).padStart(2, '0');
-
-    // Helper to format time as 12-hour am/pm string (lowercase, no space)
-    // Example: 7:00pm, 12:30pm
-    const formatTimeSlot = (h, m) => {
-      const ampm = h >= 12 ? 'pm' : 'am';
-      const hours = h % 12 || 12; // the hour '0' should be '12'
-      return {
-        time: `${pad(h)}:${pad(m)}`,
-        label: `${hours}:${pad(m)}${ampm}`
-      };
-    };
-
-    // Check if Tuesday (Day 2) - Closed
-    if (dayOfWeek === 2) {
-      return res.json([]); // Return empty array for Tuesdays
-    }
-
-    // Shop schedule (Lagos): resumption 8:30 AM Mon–Sat, 12:30 PM Sunday;
-    // closing 8:30 PM Mon–Sat, 7:00 PM Sunday
-    if (dayOfWeek === 0) {
-      // Sunday: 12:30 PM to 7 PM
-      startHour = 12; // 12 PM (loop limit)
-      startMinute = 30;
-      endHour = 19;   // 7 PM
-    } else {
-      // Mon, Wed-Sat: 8:30 AM to 8:30 PM
-      startHour = 8;  // 8 AM (loop limit)
-      startMinute = 30;
-      endHour = 20;   // 8 PM (for loop limit)
-    }
+    const availableSlots = [];
 
     const overlaps = (slotStart, slotDuration, bookedStart, bookedDuration) => {
       const slotEnd = new Date(slotStart.getTime() + slotDuration * 60000);
@@ -274,64 +237,27 @@ router.get('/bookings/available-slots', async (req, res) => {
       return (slotStart < bookedEnd && slotEnd > bookedStart);
     };
 
-    for (let hour = startHour; hour <= endHour; hour++) {
-      for (let minute = 0; minute < 60; minute += slotInterval) {
-        // Skip if before resumption time for the specific day
-        if (hour === startHour && minute < startMinute) continue;
-        // Special closing logic for regular days (close at 8:30 PM)
-        if (dayOfWeek !== 0 && hour === 20 && minute >= 30) continue;
+    // Walk 30-minute slots in Lagos wall-clock minutes within shop operating hours
+    for (
+      let slotMinutes = shopHours.open.minutes;
+      slotMinutes + totalDuration <= shopHours.close.minutes;
+      slotMinutes += slotInterval
+    ) {
+      if (isToday && slotMinutes < nowMinutes) {
+        continue;
+      }
 
-        // Special closing logic for Sundays (close at 7:00 PM)
-        if (dayOfWeek === 0 && hour === 19 && minute > 0) continue;
+      const hour = Math.floor(slotMinutes / 60);
+      const minute = slotMinutes % 60;
+      const slotTime = lagosTimeToUTC(parsedDate.dateStr, hour, minute);
 
-        // Skip past times if it is today in Lagos
-        if (isToday) {
-          // Compare "Face Value" of hours/minutes
-          if (hour < lHour || (hour === lHour && minute < lMinute)) {
-            continue;
-          }
-        }
+      const isAvailable = workerIds.some(wid => {
+        const bookings = bookingsByWorker[wid] || [];
+        return !bookings.some(b => overlaps(slotTime, totalDuration, b.start, b.duration));
+      });
 
-        // Construct slotTime as a UTC Date object that corresponds to the Lagos time
-        // Lagos is UTC+1. So 8:00 AM Lagos = 7:00 AM UTC.
-        // We subtract 1 hour from the loop 'hour' to get the UTC equivalent.
-        const utcHour = hour - 1;
-        const slotTime = new Date(Date.UTC(selYear, selMonth - 1, selDay, utcHour, minute));
-
-        // Construct Closing Time for this specific day in UTC
-        // This ensures comparison is apples-to-apples (UTC Date vs UTC Date)
-        let closingHourLagos, closingMinuteLagos;
-        if (dayOfWeek === 0) { // Sunday 7:00 PM
-          closingHourLagos = 19; closingMinuteLagos = 0;
-        } else { // Others 8:30 PM
-          closingHourLagos = 20; closingMinuteLagos = 30;
-        }
-
-        const closingTime = new Date(Date.UTC(selYear, selMonth - 1, selDay, closingHourLagos - 1, closingMinuteLagos));
-
-        // Check if the service finishes before closing time
-        const slotEndForBusinessHours = new Date(slotTime.getTime() + totalDuration * 60000);
-
-        if (slotEndForBusinessHours > closingTime) {
-          continue;
-        }
-
-        let isAvailable = false;
-        if (worker_id && worker_id !== '') {
-          const bookings = bookingsByWorker[worker_id] || [];
-          isAvailable = !bookings.some(b => overlaps(slotTime, totalDuration, b.start, b.duration));
-        } else {
-          isAvailable = workerIds.some(wid => {
-            const bookings = bookingsByWorker[wid] || [];
-            return !bookings.some(b => overlaps(slotTime, totalDuration, b.start, b.duration));
-          });
-        }
-
-        if (isAvailable) {
-          // Return formatted string for display (e.g. "7:00pm")
-          // Use the original Lagos 'hour' and 'minute' for display
-          availableSlots.push(formatTimeSlot(hour, minute));
-        }
+      if (isAvailable) {
+        availableSlots.push(formatSlotTime(hour, minute));
       }
     }
 

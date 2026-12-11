@@ -1027,7 +1027,7 @@ const PublicBooking = () => {
             )}
             <div className="hidden sm:flex items-center gap-1.5 text-xs text-vb-soft bg-vb-surface/80 px-3 py-1.5 rounded-full border border-vb-border">
               <Clock className="w-3.5 h-3.5 text-vb-gold" strokeWidth={1.75} />
-              <span className="tabular-nums">Mon, Wed–Sat 8:30am–8:30pm · Sun 12:30pm–7pm</span>
+              <span className="tabular-nums">Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm</span>
             </div>
           </div>
         </div>
@@ -1077,7 +1077,7 @@ const PublicBooking = () => {
           </ol>
 
           <p className="mt-5 text-xs text-vb-soft sm:hidden">
-            Mon, Wed–Sat 8:30am–8:30pm · Sun 12:30pm–7pm
+            Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7pm
           </p>
         </div>
       </section>

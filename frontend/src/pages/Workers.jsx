@@ -15,8 +15,8 @@ const permissionsCatalog = [
 
 const defaultSchedule = Array.from({ length: 7 }, (_, i) => ({
   day_of_week: i,
-  start_time: '08:30',
-  end_time: '17:00',
+  start_time: i === 0 ? '12:30' : '09:00',
+  end_time: i === 0 ? '19:00' : '20:30',
   is_available: i !== 2, // shop closed on Tuesdays
 }));
 

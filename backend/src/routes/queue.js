@@ -5,13 +5,15 @@ import { successResponse, errorResponse, notFoundResponse, validationErrorRespon
 import { sendEmail } from '../services/email.js';
 import { validateRequiredFields } from '../utils/validation.js';
 import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL, BOOKING_SERVICE_DURATION } from '../utils/serviceOptions.js';
+import { getLagosDateStr, lagosDayBoundsUTC, formatLagosDateTime } from '../utils/lagosTime.js';
 
 const router = express.Router();
 
 // Get today's queue - bookings ready for processing
 router.get('/today', authenticate, authorize(['admin', 'manager', 'staff']), async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0]; // Get today's date in YYYY-MM-DD format
+    const today = getLagosDateStr();
+    const { startUTC, endUTC } = lagosDayBoundsUTC(today);
     
     const result = await query(`
       SELECT 
@@ -56,14 +58,15 @@ router.get('/today', authenticate, authorize(['admin', 'manager', 'staff']), asy
         WHERE bs.booking_id = b.id
       ) svc ON true
       LEFT JOIN users u ON b.worker_id = u.id
-      WHERE DATE(b.scheduled_time) = $1
+      WHERE b.scheduled_time >= $1
+        AND b.scheduled_time < $2
         AND b.status IN ('scheduled', 'in-progress')
         AND b.status != 'cancelled'
       ORDER BY 
         queue_priority ASC,
         b.scheduled_time ASC,
         b.created_at ASC
-    `, [today]);
+    `, [startUTC.toISOString(), endUTC.toISOString()]);
 
     // Calculate estimated wait times and apply 14-minute buffer logic
     const currentTime = new Date();
@@ -129,7 +132,8 @@ router.get('/today', authenticate, authorize(['admin', 'manager', 'staff']), asy
 // Get queue statistics for dashboard
 router.get('/stats', authenticate, authorize(['admin', 'manager', 'staff']), async (req, res) => {
   try {
-    const today = new Date().toISOString().split('T')[0];
+    const today = getLagosDateStr();
+    const { startUTC, endUTC } = lagosDayBoundsUTC(today);
     
     const result = await query(`
       SELECT 
@@ -137,14 +141,15 @@ router.get('/stats', authenticate, authorize(['admin', 'manager', 'staff']), asy
         COUNT(CASE WHEN status = 'scheduled' AND payment_status = 'completed' THEN 1 END) as ready_for_service,
         COUNT(CASE WHEN status = 'scheduled' AND payment_status = 'pending' THEN 1 END) as payment_pending,
         COUNT(CASE WHEN status = 'in-progress' THEN 1 END) as in_progress,
-        COUNT(CASE WHEN DATE(scheduled_time) = $1 AND status = 'completed' THEN 1 END) as completed_today,
-        AVG(CASE WHEN status = 'completed' AND DATE(updated_at) = $1 
+        COUNT(CASE WHEN scheduled_time >= $1 AND scheduled_time < $2 AND status = 'completed' THEN 1 END) as completed_today,
+        AVG(CASE WHEN status = 'completed' AND updated_at >= $1 AND updated_at < $2
             THEN EXTRACT(EPOCH FROM (updated_at - scheduled_time))/60 
             ELSE NULL END) as avg_service_time_minutes
       FROM bookings 
-      WHERE DATE(scheduled_time) = $1
+      WHERE scheduled_time >= $1
+        AND scheduled_time < $2
         AND status != 'cancelled'
-    `, [today]);
+    `, [startUTC.toISOString(), endUTC.toISOString()]);
 
     res.json(successResponse(result.rows[0]));
 
@@ -233,7 +238,7 @@ router.patch('/:id/status', authenticate, authorize(['admin', 'manager', 'staff'
 Your booking ${booking.booking_number} is now ${status}.
 
 Service: ${updatedBooking.service_name || 'Salon Service'}
-Scheduled Time: ${new Date(booking.scheduled_time).toLocaleString()}
+Scheduled Time: ${formatLagosDateTime(booking.scheduled_time)}
 
 ${status === 'completed' ? 'Thank you for choosing Vonne X2X!' : 'Your service is now in progress.'}`
       ).catch((emailErr) => console.warn('Could not send queue status email:', emailErr.message));

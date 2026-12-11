@@ -6,6 +6,15 @@ import 'react-calendar/dist/Calendar.css';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { validatePhoneFormat } from '../utils/phone';
 import { activeOptions, hasOptions, resolveChoice, formatPrice, timeRangeLabel } from '../utils/serviceOptions';
+import {
+  getLagosTodayDate,
+  getInitialBookingDate,
+  formatCalendarDateStr,
+  getLagosDateAndTime,
+  getLagosNowISO,
+  isTuesdayDate,
+  formatTime12h
+} from '../utils/lagosTime';
 
 const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = false, bookings = [], services: propServices, workers: propWorkers }) => {
   const {
@@ -34,7 +43,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
     service_options: {},
     workers: [], // Add workers array for multi-worker support
     worker_id: '',
-    booking_date: new Date(),
+    booking_date: getInitialBookingDate(),
     booking_time: '',
     customer_name: '',
     customer_email: '',
@@ -71,9 +80,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       setIsEditing(true);
       setPaymentStatus(booking.payment_status || 'pending');
 
-      // Parse the scheduled_time to extract date and time
-      const scheduledDate = new Date(booking.scheduled_time);
-      const timeString = scheduledDate.toTimeString().slice(0, 5); // HH:MM format
+      // Parse the scheduled_time in Lagos wall-clock time to extract date and HH:MM
+      const { date: scheduledDate, time: timeString } = getLagosDateAndTime(booking.scheduled_time);
 
       // Preserve selected service options when editing an existing booking
       const existingServiceOptions = {};
@@ -168,7 +176,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
   };
   const fetchAvailableSlots = async () => {
     try {
-      const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+      const dateStr = formatCalendarDateStr(formData.booking_date);
       const workerIds = Array.isArray(formData.workers) ? formData.workers.map(w => w.worker_id).join(',') : '';
       // The options chosen decide how long each style takes
       const picks = Object.entries(formData.service_options || {}).filter(([serviceId]) => formData.service_ids.includes(serviceId));
@@ -347,18 +355,20 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       }
     });
 
-    // Additional date validation for non-walk-in bookings
+    // Additional date validation for non-walk-in bookings (Lagos calendar day)
     if (!isWalkInMode) {
       const selectedDate = new Date(formData.booking_date);
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      selectedDate.setHours(0, 0, 0, 0);
+      const today = getLagosTodayDate();
 
       if (selectedDate < today) {
         newErrors.booking_date = 'Booking date cannot be in the past';
+      } else if (isTuesdayDate(selectedDate)) {
+        newErrors.booking_date = 'The salon is closed on Tuesdays';
       }
 
       // Check if selected date is too far in future (e.g., more than 6 months)
-      const maxFutureDate = new Date();
+      const maxFutureDate = getLagosTodayDate();
       maxFutureDate.setMonth(maxFutureDate.getMonth() + 6);
       if (selectedDate > maxFutureDate) {
         newErrors.booking_date = 'Booking date cannot be more than 6 months in advance';
@@ -391,10 +401,8 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
       let payload;
 
       if (isWalkInMode) {
-        // For walk-in customers, use current date/time
-        const now = new Date();
-        const dateStr = now.toLocaleDateString('en-CA'); // YYYY-MM-DD in local time
-        const timeStr = now.toTimeString().slice(0, 8); // HH:MM:SS format
+        // For walk-in customers, use current Lagos date/time
+        const { iso, dateStr, timeStr } = getLagosNowISO();
 
         payload = {
           ...formData,
@@ -402,16 +410,16 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
           // The server checks the booking against its list of services
           services: formData.service_ids,
           service_id: formData.service_ids[0], // Keep for backward compatibility
-          scheduled_time: `${dateStr}T${timeStr}+01:00`,
+          scheduled_time: iso,
           booking_date: dateStr,
-          booking_time: timeStr.slice(0, 5), // HH:MM format
+          booking_time: timeStr, // HH:MM format in Lagos time
           notes: formData.notes || 'Walk-in customer',
           customer_type: 'walk_in'
           // booking_number removed - now generated server-side
         };
       } else {
-        // For regular bookings, use selected date/time
-        const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+        // For regular bookings, use selected date/time in Lagos (+01:00)
+        const dateStr = formatCalendarDateStr(formData.booking_date);
         const bookingData = {
           ...formData,
           service_ids: formData.service_ids, // Send array of service IDs
@@ -479,7 +487,7 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
           service_options: {},
           workers: [],
           worker_id: '',
-          booking_date: new Date(),
+          booking_date: getInitialBookingDate(),
           booking_time: '',
           customer_name: '',
           customer_email: '',
@@ -913,14 +921,18 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                   <Calendar
                     onChange={handleDateChange}
                     value={formData.booking_date}
+                    minDate={getLagosTodayDate()}
+                    tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                     className="w-full border rounded-md p-2 text-sm"
                     tileClassName={({ date, view }) => {
                       if (view === 'month') {
-                        // Check if date has available slots (simplified check)
                         return 'hover:bg-gray-100 cursor-pointer rounded-full';
                       }
                     }}
                   />
+                  <p className="mt-1.5 text-xs text-gray-500">
+                    Mon, Wed–Sat 9:00am–8:30pm · Sun 12:30pm–7:00pm · Closed Tuesdays (Lagos time)
+                  </p>
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-2">
@@ -928,19 +940,24 @@ const BookingForm = ({ booking, onSubmit, onCancel, endpoints = {}, isWalkIn = f
                   </label>
                   {availableSlots.length > 0 ? (
                     <div className="grid grid-cols-3 sm:grid-cols-4 gap-2 max-h-60 overflow-y-auto p-1">
-                      {availableSlots.map((slot, index) => (
-                        <button
-                          key={index}
-                          type="button"
-                          onClick={() => setFormData(prev => ({ ...prev, booking_time: slot.time }))}
-                          className={`py-2 px-3 text-sm rounded-md border ${formData.booking_time === slot.time
-                            ? 'bg-[#1f1f1f] text-white border-[#1f1f1f]'
-                            : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
-                            }`}
-                        >
-                          {slot.label}
-                        </button>
-                      ))}
+                      {availableSlots.map((slot, index) => {
+                        const slotTime = typeof slot === 'string' ? slot : slot?.time;
+                        const slotLabel = typeof slot === 'string' ? formatTime12h(slot) : (slot?.label || formatTime12h(slotTime));
+                        if (!slotTime) return null;
+                        return (
+                          <button
+                            key={index}
+                            type="button"
+                            onClick={() => setFormData(prev => ({ ...prev, booking_time: slotTime }))}
+                            className={`py-2 px-3 text-sm rounded-md border ${formData.booking_time === slotTime
+                              ? 'bg-[#1f1f1f] text-white border-[#1f1f1f]'
+                              : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                              }`}
+                          >
+                            {slotLabel}
+                          </button>
+                        );
+                      })}
                     </div>
                   ) : (
                     <div className="text-gray-500 italic p-4 border border-gray-200 rounded-md bg-gray-50 text-center">
