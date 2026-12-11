@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiPost, apiGet, API_BASE_URL } from '../utils/api';
 import api from '../utils/api';
+import { getLagosNowParts, LAGOS_TIMEZONE } from '../utils/lagosTime';
 
 // Shop schedule (Lagos time). The kiosk checkout gate opens at closing:
 // 8:30 PM Mon–Sat and 7:00 PM on Sunday. Tuesdays the shop is closed.
@@ -11,8 +12,8 @@ const SHOP_SCHEDULE = {
   default: { hour: 20, minute: 30, label: '8:30 PM' }
 };
 const getTodayShopSchedule = () => {
-  const day = new Date().getDay();
-  return SHOP_SCHEDULE[day] !== undefined ? SHOP_SCHEDULE[day] : SHOP_SCHEDULE.default;
+  const { dayOfWeek } = getLagosNowParts();
+  return SHOP_SCHEDULE[dayOfWeek] !== undefined ? SHOP_SCHEDULE[dayOfWeek] : SHOP_SCHEDULE.default;
 };
 const FINGERPRINT_BRIDGE_URL = import.meta.env.VITE_FINGERPRINT_BRIDGE_URL || 'http://127.0.0.1:8081';
 // Shared kiosk secret — must match KIOSK_TOKEN on the backend once that is set
@@ -62,6 +63,7 @@ const AttendanceKiosk = () => {
   const formatTime = (timeString) => {
     const date = new Date(timeString);
     return date.toLocaleTimeString('en-US', { 
+      timeZone: LAGOS_TIMEZONE,
       hour: '2-digit', 
       minute: '2-digit',
       hour12: true 
@@ -71,8 +73,8 @@ const AttendanceKiosk = () => {
   const isCheckoutAllowed = () => {
     const schedule = getTodayShopSchedule();
     if (!schedule) return false; // shop closed today
-    const now = new Date();
-    const currentTime = now.getHours() * 100 + now.getMinutes();
+    const { hour, minute } = getLagosNowParts();
+    const currentTime = hour * 100 + minute;
     return currentTime >= schedule.hour * 100 + schedule.minute;
   };
 
@@ -92,10 +94,10 @@ const AttendanceKiosk = () => {
       };
     }
 
-    const now = new Date();
+    const { hour, minute } = getLagosNowParts();
 
     // Calculate remaining minutes until checkout time
-    let remainingMinutes = (schedule.hour - now.getHours()) * 60 + (schedule.minute - now.getMinutes());
+    let remainingMinutes = (schedule.hour - hour) * 60 + (schedule.minute - minute);
     if (remainingMinutes < 0) remainingMinutes = 0;
 
     return {
@@ -262,10 +264,12 @@ const AttendanceKiosk = () => {
         
         {/* Header / Clock */}
         <div className="bg-gradient-to-br from-[#1f1f1f] to-black py-8 text-center border-b border-gray-800">
-          <div className="inline-flex items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 p-2 mb-3">
-            <img src="/logo.png" alt="Vonne X2X Logo" className="w-12 h-12 object-contain" />
+          <div className="inline-flex items-center justify-center rounded-2xl bg-white/10 ring-1 ring-white/20 px-4 py-2 mb-3">
+            <img src="/logo.png" alt="Vonne X2X Logo" className="h-12 w-auto object-contain" />
           </div>
-          <h1 className="text-gray-300 text-xl font-medium tracking-widest uppercase mb-2">Vonne X2X Attendance</h1>
+          <h1 className="text-gray-300 text-lg font-semibold tracking-widest uppercase mb-2">
+            Vonne <span className="text-2xl font-extrabold text-white">X2X</span> Attendance
+          </h1>
           <div className="text-6xl sm:text-7xl font-bold text-white tracking-tight mb-2">
             {time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
           </div>

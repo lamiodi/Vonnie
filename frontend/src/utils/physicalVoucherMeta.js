@@ -8,10 +8,10 @@ export const PHYSICAL_DENOMINATIONS = [
     tierName: 'Signature',
     prefix: 'PV-500K',
     expectedQty: 10,
-    accentHex: '#c9a96e',
-    accentSoft: 'rgba(201, 169, 110, 0.35)',
-    darkBg: 'linear-gradient(135deg, #2a2018 0%, #17120e 56%, #0c0b0a 100%)',
-    stubBg: '#120e0b'
+    accentHex: '#eceee9',
+    accentSoft: 'rgba(236, 238, 233, 0.48)',
+    darkBg: 'linear-gradient(135deg, #5d6834 0%, #3e4721 55%, #242b13 100%)',
+    stubBg: '#202711'
   },
   {
     amount: 1000000,
@@ -20,10 +20,10 @@ export const PHYSICAL_DENOMINATIONS = [
     tierName: 'Prestige',
     prefix: 'PV-1M',
     expectedQty: 10,
-    accentHex: '#d4b576',
-    accentSoft: 'rgba(212, 181, 118, 0.38)',
-    darkBg: 'linear-gradient(135deg, #2d2015 0%, #19130e 54%, #0b0a09 100%)',
-    stubBg: '#130e0a'
+    accentHex: '#f0f1ec',
+    accentSoft: 'rgba(240, 241, 236, 0.5)',
+    darkBg: 'linear-gradient(135deg, #646f38 0%, #434d24 54%, #262e14 100%)',
+    stubBg: '#222a12'
   },
   {
     amount: 2000000,
@@ -32,10 +32,10 @@ export const PHYSICAL_DENOMINATIONS = [
     tierName: 'Luxe',
     prefix: 'PV-2M',
     expectedQty: 10,
-    accentHex: '#dfc084',
-    accentSoft: 'rgba(223, 192, 132, 0.4)',
-    darkBg: 'linear-gradient(135deg, #312115 0%, #1a120c 54%, #090808 100%)',
-    stubBg: '#140d09'
+    accentHex: '#f3f4ef',
+    accentSoft: 'rgba(243, 244, 239, 0.52)',
+    darkBg: 'linear-gradient(135deg, #586230 0%, #3a421f 54%, #202711 100%)',
+    stubBg: '#1d240f'
   },
   {
     amount: 5000000,
@@ -44,10 +44,10 @@ export const PHYSICAL_DENOMINATIONS = [
     tierName: 'Privé',
     prefix: 'PV-5M',
     expectedQty: 6,
-    accentHex: '#e6c68c',
-    accentSoft: 'rgba(230, 198, 140, 0.42)',
-    darkBg: 'linear-gradient(135deg, #2a1811 0%, #160f0d 52%, #070707 100%)',
-    stubBg: '#110b09'
+    accentHex: '#f6f7f3',
+    accentSoft: 'rgba(246, 247, 243, 0.55)',
+    darkBg: 'linear-gradient(135deg, #4e582a 0%, #323a1a 52%, #1b210e 100%)',
+    stubBg: '#181e0c'
   },
   {
     amount: 10000000,
@@ -56,19 +56,19 @@ export const PHYSICAL_DENOMINATIONS = [
     tierName: 'Black Edition',
     prefix: 'PV-10M',
     expectedQty: 4,
-    accentHex: '#efd59b',
-    accentSoft: 'rgba(239, 213, 155, 0.48)',
-    darkBg: 'linear-gradient(135deg, #1d1915 0%, #0e0d0c 50%, #050505 100%)',
-    stubBg: '#090807'
+    accentHex: '#ffffff',
+    accentSoft: 'rgba(248, 249, 246, 0.6)',
+    darkBg: 'linear-gradient(135deg, #434c24 0%, #293016 52%, #15190b 100%)',
+    stubBg: '#131709'
   }
 ];
 
 export const DEFAULT_TIER = {
   tierName: 'Salon Edition',
-  accentHex: '#c9a96e',
-  accentSoft: 'rgba(201, 169, 110, 0.35)',
-  darkBg: 'linear-gradient(135deg, #2a2018 0%, #1a1612 60%, #0d0d0d 100%)',
-  stubBg: '#13100d',
+  accentHex: '#eceee9',
+  accentSoft: 'rgba(236, 238, 233, 0.48)',
+  darkBg: 'linear-gradient(135deg, #5d6834 0%, #3e4721 55%, #242b13 100%)',
+  stubBg: '#202711',
   expectedQty: null
 };
 
@@ -133,7 +133,7 @@ export function buildVoucherBarcodeSvg(code) {
       margin: 0,
       displayValue: false,
       background: 'transparent',
-      lineColor: '#141210'
+      lineColor: '#000000'
     });
     svg.setAttribute('preserveAspectRatio', 'none');
     svg.style.width = '100%';

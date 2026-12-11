@@ -300,60 +300,32 @@ const Dashboard = () => {
     );
   };
 
-  // Enhanced user greeting with motivational messages
+  // Time-based greeting
   const getUserGreeting = () => {
     const hour = new Date().getHours();
-    const day = new Date().getDay();
-    const isWeekend = day === 0 || day === 6;
-    
-    const greetings = {
-      morning: {
-        default: 'Good morning',
-        admin: 'Good morning, Captain',
-        manager: 'Good morning, Manager',
-        staff: 'Good morning, Team Member'
-      },
-      afternoon: {
-        default: 'Good afternoon',
-        admin: 'Good afternoon, Captain',
-        manager: 'Good afternoon, Manager', 
-        staff: 'Good afternoon, Team Member'
-      },
-      evening: {
-        default: 'Good evening',
-        admin: 'Good evening, Captain',
-        manager: 'Good evening, Manager',
-        staff: 'Good evening, Team Member'
-      }
-    };
-    
-    let timeOfDay;
-    if (hour < 12) timeOfDay = 'morning';
-    else if (hour < 17) timeOfDay = 'afternoon';
-    else timeOfDay = 'evening';
-    
-    const role = user?.role || 'default';
-    return greetings[timeOfDay][role] || greetings[timeOfDay].default;
+    if (hour < 12) return 'Good morning';
+    if (hour < 17) return 'Good afternoon';
+    return 'Good evening';
   };
 
-  // Get motivational message based on time and role
+  // Studio-tailored subtitle based on time and live activity
   const getMotivationalMessage = () => {
     const hour = new Date().getHours();
     const bookings = stats.todayBookings;
     const revenue = stats.todayRevenue;
-    
+
     if (hour < 12) {
-      if (bookings === 0) return "Let's make today productive! 🚀";
-      if (bookings > 5) return "Excellent start to the day! ⭐";
-      return "Great momentum building! 💪";
-    } else if (hour < 17) {
-      if (revenue > 50000) return "Amazing performance today! 💰";
-      if (bookings > 0) return "Keeping the momentum going! 🔥";
-      return "Perfect time to catch up on tasks! ⏰";
-    } else {
-      if (revenue > 30000) return "Outstanding day! Well done! 🎉";
-      return "Great work today! Rest well! 🌙";
+      if (bookings === 0) return "Here's your studio overview for today — ready for a great day ahead.";
+      if (bookings > 5) return `Strong morning ahead — ${bookings} appointments on today's schedule.`;
+      return `${bookings} appointment${bookings === 1 ? '' : 's'} on the schedule so far — everything is moving smoothly.`;
     }
+    if (hour < 17) {
+      if (revenue > 50000) return 'Strong afternoon momentum across the studio today.';
+      if (bookings > 0) return "Here's how the studio is tracking so far today.";
+      return 'Quiet afternoon so far — a good window to review bookings and stock.';
+    }
+    if (revenue > 30000) return "Great wrap to the day — here's your studio summary.";
+    return "Winding down for the day — here's where everything stands.";
   };
 
   // Enhanced personalized quick actions based on user role
@@ -569,12 +541,15 @@ const Dashboard = () => {
           
           <div className="flex items-center justify-between relative z-10">
             <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] text-gray-500 mb-1">
+                Vonne <span className="text-sm font-black text-gray-800">X2X</span>{user?.role ? ` · ${user.role}` : ''}
+              </p>
               <h1 className="text-3xl font-bold text-gray-900 bg-gradient-to-r from-[#1f1f1f] to-gray-600 bg-clip-text text-transparent">
-                {getUserGreeting()}, {user?.name || 'User'}! 👋
+                {getUserGreeting()}{user?.name ? `, ${user.name}` : ''}
               </h1>
               
-              {/* Motivational message */}
-              <p className="text-gray-600 mt-2 text-lg">
+              {/* Studio summary message */}
+              <p className="text-gray-600 mt-1.5 text-base">
                 {getMotivationalMessage()}
               </p>
               

@@ -441,7 +441,7 @@ const VoucherManagement = () => {
             Salon Vouchers
           </h1>
           <p className="text-sm text-gray-500 mt-1">
-            Manage printable physical bearer vouchers and digital email vouchers redeemed by customers in the salon.
+            Manage printable physical store vouchers and digital email vouchers redeemed by customers in the salon.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -458,9 +458,9 @@ const VoucherManagement = () => {
               )
             }
             disabled={printableHeaderList.length === 0}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#c9a96e] bg-[#1a1612] text-[#f5f0eb] text-xs sm:text-sm font-semibold whitespace-nowrap hover:bg-[#0d0d0d] disabled:opacity-40 transition-colors"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#dcdfd7] bg-[#3e4721] text-[#f6f7f3] text-xs sm:text-sm font-semibold whitespace-nowrap hover:bg-[#2a3115] disabled:opacity-40 transition-colors"
           >
-            <Printer className="w-4 h-4 text-[#c9a96e]" />
+            <Printer className="w-4 h-4 text-[#eceee9]" />
             {selectedVouchers.length > 0
               ? `Print Selected (${selectedVouchers.length})`
               : `Print Vouchers (${printableHeaderList.length})`}
@@ -532,19 +532,19 @@ const VoucherManagement = () => {
                 type="button"
                 onClick={() => setCardTheme('dark')}
                 className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                  cardTheme === 'dark' ? 'bg-[#1a1612] text-[#c9a96e]' : 'text-gray-600 hover:text-gray-900'
+                  cardTheme === 'dark' ? 'bg-[#3e4721] text-[#f3f4ef]' : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                Dark Gold
+                Olive &amp; Silver
               </button>
               <button
                 type="button"
                 onClick={() => setCardTheme('ivory')}
                 className={`px-2.5 py-1 rounded-md font-semibold transition-colors ${
-                  cardTheme === 'ivory' ? 'bg-[#f6efe4] text-[#6d4c1d]' : 'text-gray-600 hover:text-gray-900'
+                  cardTheme === 'ivory' ? 'bg-[#eae9de] text-[#343d1a]' : 'text-gray-600 hover:text-gray-900'
                 }`}
               >
-                Ivory Print
+                Silver &amp; Olive
               </button>
             </div>
           )}
@@ -603,7 +603,7 @@ const VoucherManagement = () => {
           <p className="text-xs font-medium text-gray-500 uppercase tracking-wider">Total Issued</p>
           <p className="text-2xl font-bold text-[#1f1f1f] mt-1">{summary.total_count}</p>
           <p className="text-xs text-gray-400 mt-0.5">
-            {summary.physical_count ?? 0} physical bearer cards
+            {summary.physical_count ?? 0} physical store cards
           </p>
         </div>
       </div>
@@ -614,18 +614,18 @@ const VoucherManagement = () => {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="text-sm font-bold text-[#1f1f1f] flex items-center gap-2">
-                <CreditCard className="w-4 h-4 text-[#8c491a]" />
+                <CreditCard className="w-4 h-4 text-[#3f5029]" />
                 Physical Voucher Inventory by Denomination
               </h2>
               <p className="text-xs text-gray-500">
-                Unnamed bearer vouchers ready to print and redeem in the salon. Click a tier to filter or print its full set.
+                Unnamed physical store vouchers ready to print and redeem in-store. Click a tier to filter or print its full set.
               </p>
             </div>
             {denominationFilter !== 'all' && (
               <button
                 type="button"
                 onClick={() => setDenominationFilter('all')}
-                className="text-xs font-semibold text-[#8c491a] hover:underline"
+                className="text-xs font-semibold text-[#3f5029] hover:underline"
               >
                 Show all denominations
               </button>
@@ -641,8 +641,8 @@ const VoucherManagement = () => {
                   key={item.amount}
                   className={`rounded-xl border p-3 transition-all flex flex-col justify-between ${
                     isActiveDenom
-                      ? 'border-[#1f1f1f] bg-[#1a1612] text-[#f5f0eb] shadow-sm'
-                      : 'border-gray-200 bg-gray-50/70 hover:border-gray-300'
+                      ? 'border-[#646f38] bg-[#3e4721] text-[#f6f7f3] shadow-sm'
+                      : 'border-gray-200 bg-gray-50/70 hover:border-[#9aa375]'
                   }`}
                 >
                   <button
@@ -654,8 +654,8 @@ const VoucherManagement = () => {
                   >
                     <div className="flex items-center justify-between gap-1.5">
                       <span
-                        className={`text-[10px] font-semibold uppercase tracking-wider truncate ${
-                          isActiveDenom ? 'text-[#c9a96e]' : 'text-gray-500'
+                        className={`text-[10px] font-bold uppercase tracking-wider truncate ${
+                          isActiveDenom ? 'text-[#d8e1e8]' : 'text-[#3f5029]'
                         }`}
                       >
                         {tier.tierName}
@@ -663,7 +663,7 @@ const VoucherManagement = () => {
                       <span
                         className={`text-[11px] font-bold px-2 py-0.5 rounded-full tabular-nums whitespace-nowrap shrink-0 ${
                           isActiveDenom
-                            ? 'bg-[#c9a96e]/20 text-[#efd59b]'
+                            ? 'bg-white/15 text-white'
                             : 'bg-white border border-gray-200 text-[#1f1f1f]'
                         }`}
                       >
@@ -672,14 +672,14 @@ const VoucherManagement = () => {
                     </div>
                     <p
                       className={`text-lg font-bold mt-1.5 tabular-nums whitespace-nowrap ${
-                        isActiveDenom ? 'text-[#efd59b]' : 'text-[#1f1f1f]'
+                        isActiveDenom ? 'text-white' : 'text-[#1f1f1f]'
                       }`}
                     >
                       {formatVoucherNaira(item.amount)}
                     </p>
                     <p
                       className={`text-[11px] mt-0.5 whitespace-nowrap ${
-                        isActiveDenom ? 'text-[#a09890]' : 'text-gray-500'
+                        isActiveDenom ? 'text-[#cfd8df]' : 'text-gray-500'
                       }`}
                     >
                       {item.active_count} active · {item.redeemed_count} redeemed
@@ -688,23 +688,23 @@ const VoucherManagement = () => {
 
                   <div
                     className={`mt-2.5 pt-2 border-t flex items-center justify-between gap-1.5 ${
-                      isActiveDenom ? 'border-white/10' : 'border-gray-200'
+                      isActiveDenom ? 'border-white/15' : 'border-gray-200'
                     }`}
                   >
                     <span
-                      className={`text-[10px] uppercase tracking-wider whitespace-nowrap ${
-                        isActiveDenom ? 'text-[#a09890]' : 'text-gray-400'
+                      className={`text-[10px] font-semibold uppercase tracking-wider whitespace-nowrap ${
+                        isActiveDenom ? 'text-[#cfd8df]' : 'text-gray-500'
                       }`}
                     >
-                      Bearer
+                      Physical Store
                     </span>
                     <button
                       type="button"
                       onClick={() => handlePrintTier(item.amount)}
                       className={`inline-flex items-center gap-1 text-xs font-semibold px-2.5 py-1 rounded-md whitespace-nowrap shrink-0 transition-colors ${
                         isActiveDenom
-                          ? 'bg-[#c9a96e] text-[#141210] hover:bg-[#dfc084]'
-                          : 'bg-[#1f1f1f] text-white hover:bg-black'
+                          ? 'bg-[#eceee9] text-[#242b13] hover:bg-white'
+                          : 'bg-[#3e4721] text-white hover:bg-[#2a3115]'
                       }`}
                     >
                       <Printer className="w-3 h-3" />
@@ -831,7 +831,7 @@ const VoucherManagement = () => {
                         ? `${formatNaira(v.remaining_balance)} left of ${formatNaira(v.initial_balance)}`
                         : v.recipient_name
                         ? `For ${v.recipient_name}`
-                        : 'Unnamed Bearer Voucher'}
+                        : 'Physical Store Voucher'}
                     </span>
                   </div>
 
@@ -839,7 +839,7 @@ const VoucherManagement = () => {
                     <button
                       type="button"
                       onClick={() => openPrintPreview([v], `Voucher ${v.serial_number || v.code}`)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#1a1612] text-[#efd59b] text-xs font-semibold hover:bg-black transition-colors"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#3e4721] text-[#f6f7f3] border border-[#dcdfd7]/60 text-xs font-semibold hover:bg-[#2a3115] transition-colors"
                       title="Preview and print horizontal voucher"
                     >
                       <Printer className="w-3.5 h-3.5" />
@@ -976,7 +976,7 @@ const VoucherManagement = () => {
                       <td className="px-4 py-3">
                         {v.is_physical && !v.recipient_name ? (
                           <>
-                            <p className="font-medium text-gray-800">Bearer (Unnamed)</p>
+                            <p className="font-medium text-gray-800">Physical Store Voucher</p>
                             <p className="text-xs text-gray-500">Redeemable by holder in salon</p>
                           </>
                         ) : (
@@ -1102,7 +1102,7 @@ const VoucherManagement = () => {
             <div className="flex items-center justify-between px-6 py-4 border-b border-gray-200">
               <div>
                 <h2 className="text-lg font-bold text-[#1f1f1f] flex items-center gap-2">
-                  <Printer className="w-5 h-5 text-[#8c491a]" />
+                  <Printer className="w-5 h-5 text-[#3f5029]" />
                   {printModal.title}
                 </h2>
                 <p className="text-xs text-gray-500 mt-0.5">
@@ -1130,19 +1130,19 @@ const VoucherManagement = () => {
                     type="button"
                     onClick={() => setPrintTheme('dark')}
                     className={`px-3 py-1 rounded-md font-semibold transition-colors ${
-                      printTheme === 'dark' ? 'bg-[#1a1612] text-[#efd59b]' : 'text-gray-600 hover:text-gray-900'
+                      printTheme === 'dark' ? 'bg-[#3e4721] text-[#f3f4ef]' : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Luxury Dark Gold
+                    Olive &amp; Silver
                   </button>
                   <button
                     type="button"
                     onClick={() => setPrintTheme('ivory')}
                     className={`px-3 py-1 rounded-md font-semibold transition-colors ${
-                      printTheme === 'ivory' ? 'bg-[#f6efe4] text-[#6d4c1d]' : 'text-gray-600 hover:text-gray-900'
+                      printTheme === 'ivory' ? 'bg-[#eae9de] text-[#343d1a]' : 'text-gray-600 hover:text-gray-900'
                     }`}
                   >
-                    Classic Ivory (Ink-Saver)
+                    Silver &amp; Olive (Ink-Saver)
                   </button>
                 </div>
               </div>
@@ -1192,7 +1192,7 @@ const VoucherManagement = () => {
                 <button
                   type="button"
                   onClick={handleExecutePrint}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#1a1612] text-[#efd59b] text-sm font-semibold whitespace-nowrap hover:bg-black transition-colors"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#3e4721] text-[#f6f7f3] border border-[#dcdfd7] text-sm font-semibold whitespace-nowrap hover:bg-[#2a3115] transition-colors"
                 >
                   <Printer className="w-4 h-4" />
                   Print {printModal.vouchers.length === 1 ? 'Voucher' : `${printModal.vouchers.length} Vouchers`}
@@ -1219,7 +1219,7 @@ const VoucherManagement = () => {
             </div>
             <form onSubmit={handlePhysicalBatchSubmit} className="p-6 space-y-4">
               <p className="text-xs text-gray-500">
-                Creates unnamed physical bearer vouchers with unique security codes and sequential edition numbers ready for printing and salon redemption.
+                Creates unnamed physical store vouchers with unique security codes and sequential edition numbers ready for printing and in-store redemption.
               </p>
 
               <div>

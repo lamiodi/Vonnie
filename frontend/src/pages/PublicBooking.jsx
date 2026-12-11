@@ -6,6 +6,14 @@ import 'react-calendar/dist/Calendar.css';
 import { API_BASE_URL, API_ENDPOINTS, apiPatch, getFullImageUrl } from '../utils/api';
 import { handleError } from '../utils/errorHandler';
 import { validatePhoneFormat } from '../utils/phone';
+import {
+  startOfCalendarDay,
+  isTuesdayDate,
+  getLagosTodayDate,
+  getInitialBookingDate,
+  formatCalendarDateStr,
+  formatTime12h
+} from '../utils/lagosTime';
 import { useAuth } from '../contexts/AuthContext';
 import ImageManagerModal from '../components/ImageManagerModal';
 import StyleCard from '../components/public-booking/StyleCard';
@@ -110,20 +118,12 @@ const parseSlot = (slot) => {
   return { time: null, label: null, isValid: false };
 };
 
-const startOfDay = (d) => {
-  const copy = new Date(d);
-  copy.setHours(0, 0, 0, 0);
-  return copy;
-};
+const startOfDay = startOfCalendarDay;
 
-const isTuesday = (date) => date?.getDay() === 2;
+const isTuesday = isTuesdayDate;
 
-// The first date to offer: today, unless today is the closed day
-const getInitialDate = () => {
-  const today = startOfDay(new Date());
-  if (isTuesday(today)) today.setDate(today.getDate() + 1);
-  return today;
-};
+// The first date to offer: today in Lagos, unless today is the closed day
+const getInitialDate = getInitialBookingDate;
 
 const addDays = (date, days) => {
   const copy = new Date(date);
@@ -146,7 +146,7 @@ const findNextAvailableDate = async (afterDate, serviceIds, isCancelled, options
     if (isTuesday(candidate)) continue;
     if (isCancelled()) return { date: null, count: 0 };
 
-    const params = new URLSearchParams({ date: candidate.toLocaleDateString('en-CA') });
+    const params = new URLSearchParams({ date: formatCalendarDateStr(candidate) });
     if (serviceIds.length > 0) params.set('service_ids', serviceIds.join(','));
     // The options chosen decide how long each style takes
     if (optionsParam) params.set('service_options', optionsParam);
@@ -383,7 +383,7 @@ const PublicBooking = () => {
       }
 
       try {
-        const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+        const dateStr = formatCalendarDateStr(formData.booking_date);
         const params = new URLSearchParams({ date: dateStr });
         if (selectedServiceIds.length > 0) {
           params.set('service_ids', selectedServiceIds.join(','));
@@ -670,7 +670,7 @@ const PublicBooking = () => {
     setLoading(true);
 
     try {
-      const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+      const dateStr = formatCalendarDateStr(formData.booking_date);
       const scheduledTime = `${dateStr}T${formData.booking_time}:00+01:00`;
       const sanitizedPhone = formData.customer_phone.replace(/[\s\-()]/g, '');
 
@@ -990,13 +990,11 @@ const PublicBooking = () => {
                 <span className="hidden sm:inline">Dashboard</span>
               </button>
             )}
-            <a href="/public-booking" className="flex items-center gap-2.5 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-vb-accent p-1 flex items-center justify-center overflow-hidden shadow-sm flex-shrink-0">
-                <img src="/logo.png" alt="Vonne X2X Logo" className="w-full h-full object-contain" />
-              </div>
+            <a href="/public-booking" className="flex items-center gap-3 min-w-0">
+              <img src="/logo.png" alt="Vonne X2X Logo" className="h-10 w-auto max-w-[120px] object-contain flex-shrink-0" />
               <div className="min-w-0">
-                <span className="vonne-font-display font-semibold text-lg tracking-tight text-vb-ink block leading-none">
-                  Vonne X2X Studio
+                <span className="vonne-font-display font-semibold text-base tracking-tight text-vb-ink block leading-none">
+                  Vonne <span className="text-xl sm:text-2xl font-bold">X2X</span>
                 </span>
                 <span className="text-xs text-vb-soft block mt-0.5 truncate">Appointment &amp; Style Reservations</span>
               </div>
@@ -1407,7 +1405,7 @@ const PublicBooking = () => {
                   className="w-full flex items-center justify-between gap-3 p-3 rounded-xl bg-vb-field border border-vb-line text-left hover:border-vb-gold/60 transition-colors"
                 >
                   <span className="text-sm text-vb-ink">
-                    {formatShortDate(formData.booking_date)}, <span className="font-semibold tabular-nums">{formData.booking_time}</span>
+                    {formatShortDate(formData.booking_date)}, <span className="font-semibold tabular-nums">{formatTime12h(formData.booking_time)}</span>
                   </span>
                   <span className="text-xs text-vb-soft">Lagos time</span>
                 </button>
@@ -1424,7 +1422,7 @@ const PublicBooking = () => {
                       onChange={handleDateChange}
                       value={formData.booking_date}
                       className="vonne-calendar"
-                      minDate={startOfDay(new Date())}
+                      minDate={getLagosTodayDate()}
                       tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                     />
                     <div className="mt-2 pt-2 border-t border-vb-border flex items-center justify-between text-xs text-vb-soft">
@@ -1748,7 +1746,7 @@ const PublicBooking = () => {
               </div>
               <div className="text-[11px] text-vb-soft tabular-nums">
                 {formData.booking_time
-                  ? `${formatShortDate(formData.booking_date)} at ${formData.booking_time}`
+                  ? `${formatShortDate(formData.booking_date)} at ${formatTime12h(formData.booking_time)}`
                   : `${formatShortDate(formData.booking_date)} · choose a time`}
               </div>
             </div>

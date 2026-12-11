@@ -988,7 +988,7 @@ export const sendVoucherEmail = async (recipientEmail, voucherDetails) => {
                       <tr>
                         <td class="vx-emblem" width="44" height="44" align="center" valign="middle" bgcolor="${accent}" style="width: 44px; height: 44px; background-color: ${accent}; border: 1px solid ${gold}; border-radius: 50%;"><span class="vx-display" style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; color: ${gold};">X2X</span></td>
                         <td valign="middle" style="padding-left: 12px;">
-                          <p class="vx-mono" style="margin: 0; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: ${soft};">Vonne X2X Studio</p>
+                          <p class="vx-mono" style="margin: 0; font-size: 10px; letter-spacing: 0.24em; text-transform: uppercase; color: ${soft};">Vonne <span style="font-size: 13px; font-weight: 700;">X2X</span></p>
                         </td>
                       </tr>
                     </table>

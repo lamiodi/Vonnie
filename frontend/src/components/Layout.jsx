@@ -123,9 +123,11 @@ const Layout = () => {
           <div className="fixed inset-y-0 left-0 flex flex-col w-72 max-w-[80vw] bg-white shadow-xl transform transition-transform duration-300 ease-in-out">
             {/* Sidebar header */}
             <div className="flex items-center justify-between h-16 px-4 border-b border-gray-200 flex-shrink-0 bg-white">
-              <div className="flex items-center gap-2">
-                <img src="/logo.png" alt="X2X Logo" className="h-8 w-8 object-cover rounded-md" onError={(e) => { e.target.style.display = 'none'; }} />
-                <h1 className="text-lg font-bold text-[#1f1f1f]">Vonne X2X</h1>
+              <div className="flex items-center gap-2.5 min-w-0">
+                <img src="/logo.png" alt="Vonne X2X Logo" className="h-9 w-auto max-w-[100px] object-contain shrink-0" onError={(e) => { e.target.style.display = 'none'; }} />
+                <h1 className="text-sm font-bold text-[#1f1f1f] tracking-tight whitespace-nowrap leading-none">
+                  Vonne <span className="text-xl font-black tracking-tight">X2X</span>
+                </h1>
               </div>
               <button
                 type="button"
@@ -175,9 +177,11 @@ const Layout = () => {
         <div className="flex flex-col w-64">
           <div className="flex flex-col h-0 flex-1 bg-white border-r border-gray-200" role="complementary" aria-label="Main navigation sidebar">
             <div className="flex-1 flex flex-col pt-5 pb-4 overflow-y-auto">
-              <div className="flex items-center flex-shrink-0 px-4 gap-2">
-                <img src="/logo.png" alt="X2X Logo" className="h-8 w-8 object-cover rounded-md" onError={(e) => { e.target.style.display = 'none'; }} />
-                <h1 className="text-xl font-bold text-[#1f1f1f]">Vonne X2X</h1>
+              <div className="flex items-center flex-shrink-0 px-4 gap-2.5">
+                <img src="/logo.png" alt="Vonne X2X Logo" className="h-9 w-auto max-w-[100px] object-contain shrink-0" onError={(e) => { e.target.style.display = 'none'; }} />
+                <h1 className="text-base font-bold text-[#1f1f1f] tracking-tight whitespace-nowrap leading-none">
+                  Vonne <span className="text-2xl font-black tracking-tight">X2X</span>
+                </h1>
               </div>
               <nav className="mt-5 flex-1 px-3 space-y-1" role="navigation" aria-label="Main navigation">
                 {navigation.map((item) => (

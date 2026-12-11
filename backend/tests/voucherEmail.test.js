@@ -55,7 +55,7 @@ describe('the voucher email', () => {
 
     // The face of the voucher: the seal, what it is, what it is worth, for whom, until when
     expect(html).toContain('>X2X</span></td>');
-    expect(html).toContain('>Vonne X2X Studio</p>');
+    expect(html).toContain('>Vonne <span style="font-size: 13px; font-weight: 700;">X2X</span></p>');
     expect(html).toContain('>V<br>O<br>U<br>C<br>H<br>E<br>R</td>');
     expect(html).toContain('>Gift voucher</p>');
     expect(html).toContain('>₦25,000</p>');

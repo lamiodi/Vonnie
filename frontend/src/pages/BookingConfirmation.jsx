@@ -112,6 +112,7 @@ const BookingConfirmation = () => {
         return typeof dateString === 'string' ? dateString : 'To be confirmed';
       }
       return date.toLocaleDateString('en-US', {
+        timeZone: 'Africa/Lagos',
         weekday: 'long',
         year: 'numeric',
         month: 'long',
@@ -130,6 +131,7 @@ const BookingConfirmation = () => {
         const date = new Date(source);
         if (!isNaN(date.getTime())) {
           return date.toLocaleTimeString('en-US', {
+            timeZone: 'Africa/Lagos',
             hour: 'numeric',
             minute: '2-digit',
             hour12: true
@@ -241,7 +243,7 @@ const BookingConfirmation = () => {
               Appointment Reserved
             </h1>
             <p className="text-sm sm:text-base text-vb-soft mt-2 max-w-md mx-auto">
-              Thank you, {displayData.customer_name}. Your session at Vonne X2X Studio is scheduled. Please save your booking reference below.
+              Thank you, {displayData.customer_name}. Your session at Vonne X2X is scheduled. Please save your booking reference below.
             </p>
 
             {/* Booking Reference Box */}

@@ -100,11 +100,11 @@ const ResetPassword = () => {
     <div className="min-h-screen flex items-center justify-center bg-[#1f1f1f] py-6 px-4">
       <div className="max-w-md w-full bg-[#ffffff] p-8 rounded-3xl shadow-2xl border border-gray-100">
         <div className="text-center mb-8">
-          <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden bg-gray-100 ring-1 ring-gray-200 p-2 shadow-xl">
+          <div className="mx-auto h-18 px-5 py-2 mb-6 inline-flex items-center justify-center rounded-2xl overflow-hidden bg-gray-100 ring-1 ring-gray-200 shadow-xl">
             <img 
               src="/logo.png" 
-              alt="X2X Logo" 
-              className="h-full w-full object-contain"
+              alt="Vonne X2X Logo" 
+              className="h-12 w-auto object-contain"
               onError={(e) => {
                 e.target.style.display = 'none';
               }}

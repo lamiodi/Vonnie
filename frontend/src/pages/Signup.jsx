@@ -187,11 +187,11 @@ const Signup = () => {
       <div className="min-h-screen flex items-center justify-center bg-[#1f1f1f] py-6 px-4 sm:py-12 sm:px-6 lg:px-8">
         <div className="max-w-md w-full space-y-6">
           <div className="text-center">
-            <div className="mx-auto h-24 w-24 mb-6 flex items-center justify-center rounded-full overflow-hidden bg-white/10 ring-1 ring-white/20 p-2 shadow-xl">
+            <div className="mx-auto h-20 px-6 mb-6 inline-flex items-center justify-center rounded-2xl overflow-hidden bg-white/10 ring-1 ring-white/20 shadow-xl">
               <img 
                 src="/logo.png" 
-                alt="X2X Logo" 
-                className="h-full w-full object-contain"
+                alt="Vonne X2X Logo" 
+                className="h-14 w-auto object-contain"
                 onError={(e) => {
                   e.target.style.display = 'none';
                 }}
@@ -227,22 +227,21 @@ const Signup = () => {
       <div className="max-w-md w-full space-y-6 sm:space-y-8">
         {/* Header */}
         <div className="text-center">
-          <div className="mx-auto h-24 w-24 flex items-center justify-center rounded-full overflow-hidden bg-white/10 ring-1 ring-white/20 p-2 shadow-2xl transform hover:scale-105 transition-transform duration-300">
+          <div className="mx-auto h-20 px-6 inline-flex items-center justify-center rounded-2xl overflow-hidden bg-white/10 ring-1 ring-white/20 shadow-2xl transform hover:scale-105 transition-transform duration-300">
             <img 
               src="/logo.png" 
-              alt="X2X Logo" 
-              className="h-full w-full object-contain"
+              alt="Vonne X2X Logo" 
+              className="h-14 w-auto object-contain"
               onError={(e) => {
-                e.target.onerror = null;
-                e.target.src = 'https://via.placeholder.com/150?text=X2X';
+                e.target.style.display = 'none';
               }}
             />
           </div>
           <h1 className="mt-6 text-4xl font-extrabold text-white">
             Join Our Team
           </h1>
-          <p className="mt-2 text-lg text-gray-400 font-medium">
-            Vonne X2X Management System
+          <p className="mt-2 text-lg text-gray-300 font-medium">
+            Vonne <span className="text-2xl font-black text-white">X2X</span> Management System
           </p>
         </div>
 

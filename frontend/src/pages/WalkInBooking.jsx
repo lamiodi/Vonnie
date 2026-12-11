@@ -6,6 +6,13 @@ import 'react-calendar/dist/Calendar.css';
 import { API_BASE_URL } from '../utils/api';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { validatePhoneFormat } from '../utils/phone';
+import {
+  getLagosTodayDate,
+  getInitialBookingDate,
+  formatCalendarDateStr,
+  getLagosNowISO,
+  startOfCalendarDay
+} from '../utils/lagosTime';
 import '@fontsource/patrick-hand';
 import '@fontsource/unifrakturcook';
 
@@ -75,7 +82,7 @@ const WalkInBooking = () => {
     customer_phone: '',
     customer_email: '',
     instagram_handle: '',
-    booking_date: new Date(),
+    booking_date: getInitialBookingDate(),
     booking_time: '',
     notes: ''
   });
@@ -108,7 +115,7 @@ const WalkInBooking = () => {
       }
 
       try {
-        const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+        const dateStr = formatCalendarDateStr(formData.booking_date);
         // We don't send service_ids anymore, backend defaults to 60 mins duration
         const url = `${endpoints.availableSlots}?date=${dateStr}`;
 
@@ -157,7 +164,7 @@ const WalkInBooking = () => {
   const handleDateChange = (date) => {
     setFormData(prev => ({
       ...prev,
-      booking_date: date
+      booking_date: startOfCalendarDay(date)
     }));
   };
 
@@ -213,14 +220,9 @@ const WalkInBooking = () => {
       let scheduledTime;
 
       if (timingMode === 'now') {
-        const now = new Date();
-        const lagosDate = new Date(now.toLocaleString('en-US', { timeZone: 'Africa/Lagos' }));
-        const hours = String(lagosDate.getHours()).padStart(2, '0');
-        const minutes = String(lagosDate.getMinutes()).padStart(2, '0');
-        const dateStr = `${lagosDate.getFullYear()}-${String(lagosDate.getMonth() + 1).padStart(2, '0')}-${String(lagosDate.getDate()).padStart(2, '0')}`;
-        scheduledTime = `${dateStr}T${hours}:${minutes}:00+01:00`;
+        scheduledTime = getLagosNowISO().iso;
       } else {
-        const dateStr = formData.booking_date.toLocaleDateString('en-CA');
+        const dateStr = formatCalendarDateStr(formData.booking_date);
         scheduledTime = `${dateStr}T${formData.booking_time}:00+01:00`;
       }
 
@@ -263,8 +265,7 @@ const WalkInBooking = () => {
   // Helper to get day class for calendar
   const tileClassName = ({ date, view }) => {
     if (view === 'month') {
-      const today = new Date();
-      today.setHours(0, 0, 0, 0);
+      const today = getLagosTodayDate();
       if (date < today) return 'opacity-50 cursor-not-allowed';
       if (date.getDay() === 0) return 'text-red-500'; // Sunday styling
     }
@@ -309,8 +310,8 @@ const WalkInBooking = () => {
                   </svg>
                   Back to Booking
                 </button>
-                <div className="h-12 w-12 rounded-full bg-white/10 ring-1 ring-white/20 p-1.5 flex items-center justify-center">
-                  <img src="/logo.png" alt="X2X Logo" className="h-full w-full object-contain" />
+                <div className="h-12 px-3 rounded-xl bg-white/10 ring-1 ring-white/20 flex items-center justify-center">
+                  <img src="/logo.png" alt="Vonne X2X Logo" className="h-9 w-auto object-contain" />
                 </div>
               </div>
 
@@ -478,7 +479,7 @@ const WalkInBooking = () => {
                         <Calendar
                           onChange={handleDateChange}
                           value={formData.booking_date}
-                          minDate={new Date()}
+                          minDate={getLagosTodayDate()}
                           tileDisabled={({ date, view }) => view === 'month' && date.getDay() === 2}
                           tileClassName={tileClassName}
                           className="w-full border-none bg-transparent"

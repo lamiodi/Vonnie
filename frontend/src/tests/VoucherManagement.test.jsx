@@ -203,14 +203,14 @@ describe('VoucherManagement physical bearer vouchers and printing', () => {
     expect(screen.getByTestId('physical-voucher-card-VONNE-XY98-ZW76')).toBeInTheDocument();
     expect(screen.getByText('NO. 01 / 10')).toBeInTheDocument();
     expect(screen.getByText('NO. 01 / 04')).toBeInTheDocument();
-    expect(screen.getAllByText(/Bearer Voucher · Redeemable In-Salon/i)).toHaveLength(2);
+    expect(screen.getAllByText(/Physical Store Voucher · Redeemable In-Store/i)).toHaveLength(2);
 
     // Open print preview modal and trigger print
     const printButtons = screen.getAllByRole('button', { name: /^Print$/i });
     fireEvent.click(printButtons[0]);
 
     expect(await screen.findByRole('dialog', { name: /Print Voucher Preview/i })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Classic Ivory/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Silver & Olive \(Ink-Saver\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /Print Voucher$/i }));
 
     expect(printHorizontalVouchers).toHaveBeenCalledWith(
@@ -227,8 +227,11 @@ describe('VoucherManagement physical bearer vouchers and printing', () => {
     });
 
     expect(html).toContain('size: A4 portrait');
-    expect(html).toContain('VONNE X2X STUDIO');
-    expect(html).toContain('BEARER VOUCHER · REDEEMABLE IN-SALON');
+    expect(html).toContain('VONNE');
+    expect(html).toContain('X2X');
+    expect(html).not.toContain('STUDIO');
+    expect(html).toContain('PHYSICAL STORE VOUCHER · REDEEMABLE IN-STORE');
+    expect(html).not.toContain('BEARER VOUCHER');
     expect(html).toContain('VONNE-AB12-CD34');
     expect(html).toContain('VONNE-XY98-ZW76');
     expect(html).toContain('₦500,000');

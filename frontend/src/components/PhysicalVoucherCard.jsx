@@ -8,13 +8,29 @@ import {
 } from '../utils/physicalVoucherMeta';
 
 const FONT_STYLE_TAG = `
-  @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,500;0,6..96,600;0,6..96,700;1,6..96,500&family=Figtree:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
+  @import url('https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,700&family=Figtree:wght@600;700;800&family=IBM+Plex+Mono:wght@600;700&display=swap');
+  @font-face {
+    font-family: 'Canterbury';
+    src: url('/fonts/Canterbury.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
+  @font-face {
+    font-family: 'Academy Engraved LET Plain';
+    src: url('/fonts/AcademyEngravedLetPlain.ttf') format('truetype');
+    font-weight: 100 900;
+    font-style: normal;
+    font-display: swap;
+  }
 `;
 
 let fontsInjected = false;
 function ensureVoucherFonts() {
   if (fontsInjected || typeof document === 'undefined') return;
-  if (document.getElementById('vx-voucher-fonts')) {
+  const existing = document.getElementById('vx-voucher-fonts');
+  if (existing) {
+    existing.textContent = FONT_STYLE_TAG;
     fontsInjected = true;
     return;
   }
@@ -26,8 +42,9 @@ function ensureVoucherFonts() {
 }
 
 /**
- * Luxury horizontal printable physical voucher card for Vonne X2X Studio.
- * Supports "dark" (Signature Obsidian & Champagne Gold) and "ivory" (Classic Ivory Print) themes.
+ * Luxury horizontal printable Physical Store Gift Card for Vonne X2X.
+ * Uses the exact vonnex2x.com typography (Canterbury & Academy Engraved LET Plain)
+ * with Olive Green & Metallic Silver styling.
  */
 const PhysicalVoucherCard = ({
   voucher,
@@ -43,7 +60,7 @@ const PhysicalVoucherCard = ({
   const formattedAmount = formatVoucherNaira(amount);
   const expiryLabel = formatVoucherExpiry(voucher?.expires_at);
   const editionLabel = getEditionLabel(voucher, tierCounts);
-  const isIvory = theme === 'ivory';
+  const isLight = theme === 'ivory';
   const isBlackEdition = amount >= 10000000;
 
   const barcodeSvg = useMemo(
@@ -51,65 +68,116 @@ const PhysicalVoucherCard = ({
     [voucher?.code]
   );
 
-  // Scale the hero amount slightly so ₦10,000,000 never wraps to two lines
+  // Larger money figure sizing scaled so ₦10,000,000 stays crisp on one single line
   const digitCount = formattedAmount.length;
   const amountSizeClass = compact
     ? digitCount >= 11
-      ? 'text-[26px] sm:text-[32px]'
+      ? 'text-[36px] sm:text-[44px]'
       : digitCount >= 10
-      ? 'text-[29px] sm:text-[36px]'
-      : 'text-[34px] sm:text-[42px]'
+      ? 'text-[40px] sm:text-[50px]'
+      : 'text-[46px] sm:text-[58px]'
     : digitCount >= 11
-    ? 'text-[32px] sm:text-[42px]'
+    ? 'text-[44px] sm:text-[56px]'
     : digitCount >= 10
-    ? 'text-[36px] sm:text-[48px]'
-    : 'text-[42px] sm:text-[54px]';
+    ? 'text-[50px] sm:text-[62px]'
+    : 'text-[58px] sm:text-[72px]';
 
-  const cardBackground = isIvory
-    ? 'linear-gradient(135deg, #fdfbf7 0%, #f6efe4 100%)'
+  const cardBackground = isLight
+    ? 'linear-gradient(135deg, #f7f6f0 0%, #eae9de 55%, #deded0 100%)'
     : tier.darkBg;
-  const stubBackground = isIvory ? '#efe6d8' : tier.stubBg;
-  const goldColor = isIvory ? '#8c6429' : tier.accentHex;
-  const borderColor = isIvory ? '#b8945a' : tier.accentHex;
-  const softBorder = isIvory ? 'rgba(140, 100, 41, 0.35)' : tier.accentSoft;
-  const primaryInk = isIvory ? '#1a1410' : '#f5f0eb';
-  const secondaryInk = isIvory ? '#5a4e44' : '#b2a89e';
-  const mutedInk = isIvory ? '#7a6c60' : '#8a8279';
+  const stubBackground = isLight
+    ? 'linear-gradient(180deg, #e2e2d4 0%, #d5d6c6 100%)'
+    : `linear-gradient(180deg, ${tier.stubBg} 0%, #111509 100%)`;
+  const silverAccent = isLight ? '#343d1a' : tier.accentHex;
+  const borderColor = isLight ? '#566130' : '#e0e3dc';
+  const softBorder = isLight ? 'rgba(72, 82, 38, 0.45)' : tier.accentSoft;
+  const primaryInk = isLight ? '#1c230d' : '#ffffff';
+  const secondaryInk = isLight ? '#343e1b' : '#f1f3ee';
+  const mutedInk = isLight ? '#434f24' : '#e4e7df';
   const notchBg = '#ffffff';
+
+  const engravedFont = "'Academy Engraved LET Plain', 'Bodoni Moda', Georgia, serif";
+  const gothicFont = "'Canterbury', Georgia, serif";
+  const bodyFont = "'Figtree', -apple-system, BlinkMacSystemFont, sans-serif";
+  const monoFont = "'IBM Plex Mono', monospace";
 
   return (
     <div
-      className={`relative w-full overflow-hidden rounded-2xl select-none shadow-lg ${className}`}
+      className={`relative w-full overflow-hidden rounded-2xl select-none shadow-xl ${className}`}
       style={{
         aspectRatio: '2.27 / 1',
-        minHeight: compact ? '215px' : '255px',
+        minHeight: compact ? '220px' : '265px',
         background: cardBackground,
-        border: `1.5px solid ${borderColor}`,
-        fontFamily: "'Figtree', -apple-system, BlinkMacSystemFont, sans-serif",
+        border: `2px solid ${borderColor}`,
+        boxShadow: isLight
+          ? '0 10px 28px rgba(24, 34, 16, 0.12)'
+          : '0 14px 36px rgba(10, 16, 6, 0.42)',
+        fontFamily: bodyFont,
         color: primaryInk
       }}
       data-testid={`physical-voucher-card-${voucher?.code || 'preview'}`}
     >
-      {/* Subtle diagonal guilloché pattern for Black Edition & dark luxury cards */}
-      {!isIvory && (
+      {/* Warm Velvet Olive glow & brushed warm-silver satin texture */}
+      {!isLight && (
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             backgroundImage: isBlackEdition
-              ? 'radial-gradient(circle at 22% 18%, rgba(239, 213, 155, 0.14), transparent 52%), repeating-linear-gradient(-45deg, rgba(239,213,155,0.03) 0px, rgba(239,213,155,0.03) 1px, transparent 1px, transparent 11px)'
-              : 'radial-gradient(circle at 18% 15%, rgba(201, 169, 110, 0.12), transparent 55%)'
+              ? 'radial-gradient(ellipse at 26% 18%, rgba(242, 236, 214, 0.16), transparent 54%), radial-gradient(ellipse at 74% 85%, rgba(196, 204, 132, 0.14), transparent 52%), repeating-linear-gradient(-45deg, rgba(244,242,235,0.05) 0px, rgba(244,242,235,0.05) 1px, transparent 1px, transparent 9px)'
+              : 'radial-gradient(ellipse at 24% 16%, rgba(245, 238, 216, 0.17), transparent 56%), radial-gradient(ellipse at 76% 86%, rgba(206, 214, 142, 0.15), transparent 52%), repeating-linear-gradient(-45deg, rgba(244,242,235,0.032) 0px, rgba(244,242,235,0.032) 1px, transparent 1px, transparent 11px)'
           }}
         />
       )}
 
-      {/* Inner fine hairline frame */}
+      {/* Subtle Gothic Canterbury X2X watermark crest */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute select-none"
+        style={{
+          right: '32%',
+          top: '50%',
+          transform: 'translateY(-50%)',
+          fontFamily: gothicFont,
+          fontSize: compact ? '86px' : '116px',
+          fontWeight: 500,
+          letterSpacing: '0.04em',
+          color: isLight ? 'rgba(42, 56, 27, 0.06)' : 'rgba(235, 243, 249, 0.065)',
+          lineHeight: 1
+        }}
+      >
+        X2x
+      </div>
+
+      {/* Double metallic hairline frame */}
       <div
         aria-hidden="true"
         className="pointer-events-none absolute inset-[7px] rounded-xl"
         style={{
-          border: `1px solid ${softBorder}`
+          border: `1.25px solid ${softBorder}`
         }}
+      />
+
+      {/* Corner silver L-filigree brackets */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[11px] left-[40px] w-2.5 h-2.5"
+        style={{ borderTop: `2px solid ${borderColor}`, borderLeft: `2px solid ${borderColor}` }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[11px] left-[40px] w-2.5 h-2.5"
+        style={{ borderBottom: `2px solid ${borderColor}`, borderLeft: `2px solid ${borderColor}` }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute top-[11px] right-[11px] w-2.5 h-2.5"
+        style={{ borderTop: `2px solid ${borderColor}`, borderRight: `2px solid ${borderColor}` }}
+      />
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute bottom-[11px] right-[11px] w-2.5 h-2.5"
+        style={{ borderBottom: `2px solid ${borderColor}`, borderRight: `2px solid ${borderColor}` }}
       />
 
       {/* Ticket content flex row */}
@@ -119,137 +187,213 @@ const PhysicalVoucherCard = ({
           className="flex flex-col items-center justify-between py-4 px-1.5 shrink-0"
           style={{
             width: compact ? '28px' : '34px',
-            borderRight: `1px solid ${softBorder}`,
-            fontFamily: "'IBM Plex Mono', monospace",
-            color: goldColor
+            borderRight: `1.5px solid ${softBorder}`,
+            background: isLight ? 'rgba(45,60,30,0.05)' : 'rgba(0,0,0,0.18)',
+            fontFamily: engravedFont,
+            color: silverAccent
           }}
         >
-          <span className="text-[7px] leading-none">◆</span>
-          <div className="flex flex-col items-center justify-center gap-[3px] text-[8px] sm:text-[9px] font-semibold tracking-widest leading-none">
+          <span className="text-[9px] font-bold leading-none">✦</span>
+          <div className="flex flex-col items-center justify-center gap-[3px] text-[10px] sm:text-[11px] font-bold tracking-widest leading-none">
             {'VOUCHER'.split('').map((ch, idx) => (
               <span key={idx}>{ch}</span>
             ))}
           </div>
-          <span className="text-[7px] leading-none">◆</span>
+          <span className="text-[9px] font-bold leading-none">✦</span>
         </div>
 
         {/* Center Main Voucher Face */}
         <div
           className={`flex-1 min-w-0 flex flex-col justify-between ${
-            compact ? 'px-4 py-3.5 sm:px-5 sm:py-4' : 'px-5 py-4 sm:px-7 sm:py-5'
+            compact ? 'px-5 py-4 sm:px-6 sm:py-4' : 'px-6 py-4 sm:px-7 sm:py-5'
           }`}
         >
-          {/* Top Brand Header Row */}
+          {/* Top Brand Header Row: Bespoke Circular Crest + Vonne X2X Text */}
           <div className="flex items-start justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-3 min-w-0">
+              {/* Custom Circular Metallic Silver & Warm Olive Crest */}
               <div
-                className="shrink-0 flex items-center justify-center rounded-full overflow-hidden"
+                aria-hidden="true"
+                className={`${compact ? 'w-10 h-10' : 'w-12 h-12'} rounded-full shrink-0 relative flex items-center justify-center`}
                 style={{
-                  width: compact ? '32px' : '38px',
-                  height: compact ? '32px' : '38px',
-                  backgroundColor: isIvory ? '#1a1410' : '#14110f',
-                  border: `1px solid ${borderColor}`
+                  background: isLight
+                    ? 'radial-gradient(circle at 35% 30%, #4e5929 0%, #232a11 100%)'
+                    : 'radial-gradient(circle at 35% 28%, #586330 0%, #1d240f 100%)',
+                  border: `2px solid ${borderColor}`,
+                  boxShadow: isLight
+                    ? '0 2px 6px rgba(34, 42, 16, 0.25)'
+                    : '0 3px 10px rgba(0, 0, 0, 0.45), inset 0 1px 1px rgba(255,255,255,0.28)'
                 }}
               >
-                <img
-                  src="/logo.png"
-                  alt="Vonne X2X"
-                  className="w-6 h-6 object-contain"
-                  onError={(e) => {
-                    e.currentTarget.style.display = 'none';
-                  }}
+                <div
+                  className="absolute inset-[3px] rounded-full pointer-events-none"
+                  style={{ border: '1px solid rgba(236, 238, 233, 0.5)' }}
                 />
+                <span
+                  className="absolute top-[2px] text-[5px] leading-none"
+                  style={{ color: '#eceee9' }}
+                >
+                  ✦
+                </span>
+                <span
+                  className="leading-none tracking-tight"
+                  style={{
+                    fontFamily: gothicFont,
+                    fontSize: compact ? '15px' : '18px',
+                    color: '#ffffff',
+                    textShadow: '0 1px 3px rgba(0,0,0,0.6)'
+                  }}
+                >
+                  X2x
+                </span>
+                <span
+                  className="absolute bottom-[2px] text-[5px] leading-none"
+                  style={{ color: '#eceee9' }}
+                >
+                  ✦
+                </span>
               </div>
               <div className="min-w-0">
                 <p
-                  className="font-semibold uppercase whitespace-nowrap"
-                  style={{
-                    fontFamily: "'IBM Plex Mono', monospace",
-                    fontSize: compact ? '10px' : '11px',
-                    letterSpacing: compact ? '0.16em' : '0.22em',
-                    color: primaryInk
-                  }}
+                  className="font-bold whitespace-nowrap flex items-baseline gap-2 leading-none"
+                  style={{ color: primaryInk }}
                 >
-                  Vonne X2X Studio
+                  <span
+                    style={{
+                      fontFamily: engravedFont,
+                      fontSize: compact ? '14px' : '17px',
+                      letterSpacing: '0.14em',
+                      fontWeight: 700,
+                      WebkitTextStroke: '0.25px currentColor'
+                    }}
+                  >
+                    VONNE
+                  </span>
+                  <span
+                    style={{
+                      fontFamily: gothicFont,
+                      fontSize: compact ? '23px' : '30px',
+                      letterSpacing: '0.04em',
+                      fontWeight: 600,
+                      color: silverAccent,
+                      textShadow: isLight ? 'none' : '0 2px 6px rgba(0,0,0,0.4)'
+                    }}
+                  >
+                    X2X
+                  </span>
                 </p>
                 <p
-                  className="uppercase whitespace-nowrap mt-0.5"
+                  className="uppercase whitespace-nowrap mt-1 font-bold"
                   style={{
-                    fontFamily: "'IBM Plex Mono', monospace",
-                    fontSize: compact ? '7.5px' : '8.5px',
-                    letterSpacing: compact ? '0.12em' : '0.18em',
-                    color: mutedInk
+                    fontFamily: engravedFont,
+                    fontSize: compact ? '8px' : '9px',
+                    letterSpacing: '0.1em',
+                    color: secondaryInk,
+                    WebkitTextStroke: '0.22px currentColor'
                   }}
                 >
-                  Braids · Lashes · Nails · Beauty
+                  Braids · Lashes · Nails · Beauty · Fashion
                 </p>
               </div>
             </div>
 
             <span
-              className="shrink-0 uppercase rounded-full font-semibold whitespace-nowrap"
+              className="shrink-0 uppercase rounded-full font-bold whitespace-nowrap"
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: compact ? '7.5px' : '8.5px',
-                letterSpacing: '0.16em',
-                padding: compact ? '3px 8px' : '4px 10px',
-                border: `1px solid ${borderColor}`,
-                color: goldColor,
-                backgroundColor: isIvory ? 'rgba(140,100,41,0.08)' : 'rgba(201,169,110,0.08)'
+                fontFamily: engravedFont,
+                fontSize: compact ? '8.5px' : '9.5px',
+                letterSpacing: '0.1em',
+                padding: compact ? '3.5px 9px' : '4px 10px',
+                border: `1.5px solid ${borderColor}`,
+                color: primaryInk,
+                WebkitTextStroke: '0.25px currentColor',
+                background: isLight
+                  ? 'linear-gradient(180deg, rgba(45,60,30,0.12) 0%, rgba(45,60,30,0.06) 100%)'
+                  : 'linear-gradient(180deg, rgba(240,247,252,0.20) 0%, rgba(220,232,240,0.08) 100%)',
+                boxShadow: isLight ? 'none' : 'inset 0 1px 0 rgba(255,255,255,0.28)'
               }}
             >
-              {tier.tierName}
+              ✦ {tier.tierName} ✦
             </span>
           </div>
 
-          {/* Center Hero Amount */}
+          {/* Center Hero: Physical Store Gift Card + Enlarged Metallic Money Figure */}
           <div className="my-auto py-1">
             <p
-              className="uppercase font-medium"
+              className="leading-tight"
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: compact ? '8.5px' : '10px',
-                letterSpacing: '0.32em',
-                color: secondaryInk
+                fontFamily: gothicFont,
+                fontSize: compact ? '16px' : '22px',
+                letterSpacing: '0.04em',
+                color: secondaryInk,
+                textShadow: isLight ? 'none' : '0 2px 6px rgba(0,0,0,0.4)'
               }}
             >
-              Physical Salon Gift Voucher
+              Physical Store Gift Card
             </p>
             <p
-              className={`${amountSizeClass} font-semibold leading-none tracking-tight whitespace-nowrap mt-1`}
-              style={{
-                fontFamily: "'Bodoni Moda', Georgia, 'Times New Roman', serif",
-                color: goldColor
-              }}
+              className={`${amountSizeClass} font-bold leading-none tracking-tight whitespace-nowrap mt-1.5`}
+              style={
+                isLight
+                  ? {
+                      fontFamily: engravedFont,
+                      color: '#1c2910'
+                    }
+                  : {
+                      fontFamily: engravedFont,
+                      background:
+                        'linear-gradient(180deg, #ffffff 0%, #edf3f8 46%, #c6d3de 64%, #f4f8fb 100%)',
+                      WebkitBackgroundClip: 'text',
+                      backgroundClip: 'text',
+                      color: 'transparent',
+                      filter: 'drop-shadow(0 3px 10px rgba(0, 0, 0, 0.48))'
+                    }
+              }
             >
               {formattedAmount}
             </p>
-            <div
-              className="mt-2.5 h-[1px] w-full max-w-[260px]"
-              style={{
-                background: `linear-gradient(90deg, ${borderColor} 0%, transparent 100%)`
-              }}
-            />
+            {/* Ornate Silver Diamond Rule */}
+            <div className="mt-2.5 flex items-center gap-2 max-w-[310px]">
+              <div
+                className="h-[1.5px] flex-1"
+                style={{
+                  background: `linear-gradient(90deg, ${borderColor} 0%, ${softBorder} 100%)`
+                }}
+              />
+              <span
+                className="text-[10px] font-bold leading-none"
+                style={{ color: borderColor }}
+              >
+                ◆
+              </span>
+              <div
+                className="h-[1.5px] w-16"
+                style={{
+                  background: `linear-gradient(90deg, ${softBorder} 0%, transparent 100%)`
+                }}
+              />
+            </div>
           </div>
 
-          {/* Bottom Bearer & Terms Row */}
+          {/* Bottom Physical Store Voucher & Terms Row */}
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">
               <p
-                className="uppercase font-semibold whitespace-nowrap"
+                className="uppercase font-bold whitespace-nowrap"
                 style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: compact ? '7.5px' : '8.5px',
-                  letterSpacing: compact ? '0.14em' : '0.18em',
+                  fontFamily: engravedFont,
+                  fontSize: compact ? '9px' : '10px',
+                  letterSpacing: '0.06em',
+                  WebkitTextStroke: '0.25px currentColor',
                   color: primaryInk
                 }}
               >
-                Bearer Voucher · Redeemable In-Salon
+                Physical Store Voucher · Redeemable In-Store
               </p>
               <p
-                className="mt-0.5 leading-snug line-clamp-2"
+                className="mt-0.5 leading-snug line-clamp-2 font-bold"
                 style={{
-                  fontSize: compact ? '8.5px' : '9.5px',
+                  fontSize: compact ? '9.5px' : '10.5px',
                   color: mutedInk
                 }}
               >
@@ -258,23 +402,23 @@ const PhysicalVoucherCard = ({
             </div>
             <div className="shrink-0 text-right">
               <p
-                className="uppercase font-medium whitespace-nowrap"
+                className="uppercase font-bold whitespace-nowrap"
                 style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: compact ? '7.5px' : '8.5px',
-                  letterSpacing: '0.14em',
-                  color: goldColor
+                  fontFamily: engravedFont,
+                  fontSize: compact ? '9.5px' : '11px',
+                  letterSpacing: '0.1em',
+                  color: primaryInk
                 }}
               >
                 {expiryLabel}
               </p>
               <p
-                className="mt-0.5 whitespace-nowrap"
+                className="mt-0.5 whitespace-nowrap font-bold"
                 style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: compact ? '7.5px' : '8.5px',
-                  letterSpacing: '0.08em',
-                  color: mutedInk
+                  fontFamily: bodyFont,
+                  fontSize: compact ? '9px' : '10.5px',
+                  letterSpacing: '0.04em',
+                  color: secondaryInk
                 }}
               >
                 www.vonnex2x.store
@@ -290,14 +434,14 @@ const PhysicalVoucherCard = ({
             className="absolute -top-[10px] w-[18px] h-[18px] rounded-full"
             style={{
               backgroundColor: notchBg,
-              border: `1.5px solid ${borderColor}`
+              border: `2px solid ${borderColor}`
             }}
           />
           <div
             aria-hidden="true"
             className="h-full"
             style={{
-              borderLeft: `1.5px dashed ${softBorder}`
+              borderLeft: `1.5px dashed ${borderColor}`
             }}
           />
           <div
@@ -305,7 +449,7 @@ const PhysicalVoucherCard = ({
             className="absolute -bottom-[10px] w-[18px] h-[18px] rounded-full"
             style={{
               backgroundColor: notchBg,
-              border: `1.5px solid ${borderColor}`
+              border: `2px solid ${borderColor}`
             }}
           />
         </div>
@@ -313,33 +457,39 @@ const PhysicalVoucherCard = ({
         {/* Right Redemption Stub */}
         <div
           className={`shrink-0 flex flex-col justify-between text-center ${
-            compact ? 'w-[30%] min-w-[148px] px-3 py-3.5' : 'w-[30%] min-w-[180px] px-4 py-4'
+            compact ? 'w-[30%] min-w-[152px] px-4 py-4' : 'w-[30%] min-w-[186px] px-5 py-5'
           }`}
           style={{
-            backgroundColor: stubBackground
+            background: stubBackground
           }}
         >
-          {/* Serial & Edition */}
-          <div>
+          {/* Edition & Serial Plaque */}
+          <div
+            className="rounded-lg py-1.5 px-2"
+            style={{
+              border: `1px solid ${softBorder}`,
+              background: isLight ? 'rgba(255,255,255,0.6)' : 'rgba(255,255,255,0.06)'
+            }}
+          >
             <p
-              className="uppercase font-semibold"
+              className="uppercase font-bold"
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: compact ? '8px' : '9px',
-                letterSpacing: '0.18em',
-                color: goldColor
+                fontFamily: engravedFont,
+                fontSize: compact ? '11px' : '12.5px',
+                letterSpacing: '0.12em',
+                color: primaryInk
               }}
             >
               {editionLabel}
             </p>
             {voucher?.serial_number && (
               <p
-                className="mt-0.5 uppercase"
+                className="mt-0.5 uppercase font-bold"
                 style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: compact ? '7.5px' : '8.5px',
-                  letterSpacing: '0.14em',
-                  color: mutedInk
+                  fontFamily: monoFont,
+                  fontSize: compact ? '9px' : '10.5px',
+                  letterSpacing: '0.1em',
+                  color: secondaryInk
                 }}
               >
                 {voucher.serial_number}
@@ -350,12 +500,12 @@ const PhysicalVoucherCard = ({
           {/* Code & High-Contrast Scannable Barcode Strip */}
           <div className="my-auto py-1.5">
             <p
-              className="uppercase"
+              className="uppercase font-bold"
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: '7.5px',
-                letterSpacing: '0.2em',
-                color: mutedInk
+                fontFamily: engravedFont,
+                fontSize: '10px',
+                letterSpacing: '0.14em',
+                color: secondaryInk
               }}
             >
               Voucher Code
@@ -363,15 +513,16 @@ const PhysicalVoucherCard = ({
             <div
               className="mt-1 rounded-md px-1.5 py-1.5"
               style={{
-                border: `1px solid ${softBorder}`,
-                backgroundColor: isIvory ? '#ffffff' : 'rgba(255,255,255,0.03)'
+                border: `1.5px solid ${borderColor}`,
+                backgroundColor: isLight ? '#ffffff' : 'rgba(255,255,255,0.12)',
+                boxShadow: isLight ? 'none' : 'inset 0 1px 0 rgba(255,255,255,0.22)'
               }}
             >
               <p
-                className="font-semibold whitespace-nowrap tracking-wider"
+                className="font-bold whitespace-nowrap tracking-wider"
                 style={{
-                  fontFamily: "'IBM Plex Mono', monospace",
-                  fontSize: compact ? '10px' : '11.5px',
+                  fontFamily: monoFont,
+                  fontSize: compact ? '11.5px' : '13px',
                   color: primaryInk
                 }}
               >
@@ -381,10 +532,11 @@ const PhysicalVoucherCard = ({
 
             {barcodeSvg && (
               <div
-                className="mt-2 rounded px-2 py-1 mx-auto"
+                className="mt-2 rounded-md px-2 py-1.5 mx-auto"
                 style={{
-                  backgroundColor: '#f7f3ec',
-                  border: `1px solid ${softBorder}`
+                  backgroundColor: '#ffffff',
+                  border: `1.5px solid ${borderColor}`,
+                  boxShadow: '0 2px 6px rgba(0,0,0,0.22)'
                 }}
                 aria-label={`Barcode for ${voucher?.code}`}
                 dangerouslySetInnerHTML={{ __html: barcodeSvg }}
@@ -394,28 +546,28 @@ const PhysicalVoucherCard = ({
 
           {/* Bottom Stub Value & Stamp */}
           <div
-            className="pt-1.5"
+            className="pt-2"
             style={{
-              borderTop: `1px solid ${softBorder}`
+              borderTop: `1.5px solid ${softBorder}`
             }}
           >
             <p
-              className="font-semibold leading-none"
+              className="font-bold leading-none whitespace-nowrap"
               style={{
-                fontFamily: "'Bodoni Moda', Georgia, serif",
-                fontSize: compact ? '13px' : '15px',
-                color: goldColor
+                fontFamily: engravedFont,
+                fontSize: compact ? '17px' : digitCount >= 11 ? '18.5px' : '21px',
+                color: primaryInk
               }}
             >
               {formattedAmount}
             </p>
             <p
-              className="mt-1 uppercase"
+              className="mt-1.5 uppercase font-bold"
               style={{
-                fontFamily: "'IBM Plex Mono', monospace",
-                fontSize: '7px',
-                letterSpacing: '0.16em',
-                color: mutedInk
+                fontFamily: engravedFont,
+                fontSize: '9px',
+                letterSpacing: '0.12em',
+                color: secondaryInk
               }}
             >
               Scan or Enter at POS
