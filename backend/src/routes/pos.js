@@ -10,6 +10,48 @@ import { validateRequiredFields } from '../utils/validation.js';
 import axios from 'axios';
 import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL, ensureServiceOptionsSchema, resolveServiceWithOption } from '../utils/serviceOptions.js';
 const router = express.Router();
+
+let miscChargesSchemaPromise = null;
+
+async function ensurePosMiscChargesSchema() {
+  if (miscChargesSchemaPromise) return miscChargesSchemaPromise;
+
+  miscChargesSchemaPromise = (async () => {
+    const state = await query(`
+      SELECT to_regclass('pos_misc_charges') IS NOT NULL
+         AND to_regclass('booking_misc_charges') IS NOT NULL AS ready
+    `);
+    if (state?.rows?.[0]?.ready) return;
+
+    await query('CREATE EXTENSION IF NOT EXISTS "uuid-ossp"');
+    await query(`
+      CREATE TABLE IF NOT EXISTS pos_misc_charges (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        transaction_id UUID NOT NULL REFERENCES pos_transactions(id) ON DELETE CASCADE,
+        name VARCHAR NOT NULL,
+        amount NUMERIC NOT NULL,
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+    await query('CREATE INDEX IF NOT EXISTS idx_pos_misc_charges_transaction_id ON pos_misc_charges(transaction_id)');
+    await query(`
+      CREATE TABLE IF NOT EXISTS booking_misc_charges (
+        id UUID PRIMARY KEY DEFAULT uuid_generate_v4(),
+        booking_id UUID NOT NULL REFERENCES bookings(id) ON DELETE CASCADE,
+        name VARCHAR NOT NULL,
+        amount NUMERIC NOT NULL,
+        created_by UUID REFERENCES users(id),
+        created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
+      )
+    `);
+  })().catch((err) => {
+    miscChargesSchemaPromise = null;
+    throw err;
+  });
+
+  return miscChargesSchemaPromise;
+}
+
 // Create POS transaction
 // Unified POS checkout endpoint to match frontend API_ENDPOINTS.POS_CHECKOUT
 // Accepts mixed items (products/services), optional booking_number, coupon_code, and payment details
@@ -17,6 +59,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
   console.log('POS Checkout Request Body:', JSON.stringify(req.body, null, 2));
   await ensureVoucherSchema();
   await ensureServiceOptionsSchema();
+  await ensurePosMiscChargesSchema();
   const client = await getClient();
   try {
     await client.query('BEGIN');
@@ -100,6 +143,38 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       }
     }
 
+    // Validate and normalize miscellaneous charges
+    if (misc_charges !== undefined && !Array.isArray(misc_charges)) {
+      await client.query('ROLLBACK');
+      return res.status(400).json(errorResponse('misc_charges must be an array', 'INVALID_MISC_CHARGES', 400));
+    }
+
+    const sanitizedMiscCharges = [];
+    for (const charge of (misc_charges || [])) {
+      const name = String(charge?.name || '').trim().slice(0, 150);
+      const amount = Number(charge?.amount);
+      if (!name || !Number.isFinite(amount) || amount <= 0) {
+        await client.query('ROLLBACK');
+        return res.status(400).json(errorResponse('Each miscellaneous charge must have a non-empty name and a positive amount', 'INVALID_MISC_CHARGE', 400));
+      }
+      sanitizedMiscCharges.push({
+        id: charge?.id || null,
+        name,
+        amount
+      });
+    }
+
+    // Reject completely empty checkouts
+    if (
+      !booking_number &&
+      (!items || items.length === 0) &&
+      (!products || products.length === 0) &&
+      sanitizedMiscCharges.length === 0
+    ) {
+      await client.query('ROLLBACK');
+      return res.status(400).json(errorResponse('At least one item, booking, or miscellaneous charge is required', 'EMPTY_CHECKOUT', 400));
+    }
+
     // Validate and sanitize customer info if provided
     if (customer_info.email && !/^[\w\.-]+@[\w\.-]+\.\w+$/.test(customer_info.email)) {
       await client.query('ROLLBACK');
@@ -176,8 +251,8 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       booking_misc_amount = Number(booking.misc_charges_amount || 0);
 
       // Handle NEW misc charges being added at POS (manager/admin only)
-      if (misc_charges && misc_charges.length > 0) {
-        for (const charge of misc_charges) {
+      if (sanitizedMiscCharges.length > 0) {
+        for (const charge of sanitizedMiscCharges) {
           // If the charge is newly added (e.g. from POS), we save it to the database
           if (!charge.id) {
             await client.query(
@@ -194,9 +269,9 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
           [booking_misc_amount, booking.id]
         );
       }
-    } else if (misc_charges && misc_charges.length > 0) {
+    } else if (sanitizedMiscCharges.length > 0) {
       // If there is no booking (walk-in), still track the misc charges for the transaction
-      for (const charge of misc_charges) {
+      for (const charge of sanitizedMiscCharges) {
         booking_misc_amount += Number(charge.amount);
       }
     }
@@ -478,13 +553,17 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     // If there are misc charges and no booking (or even with booking), we should save them
     // For bookings, they are already inserted into misc_charges (booking_misc_charges) above.
     // For walk-ins (no booking), insert them into pos_misc_charges
-    if (!booking && misc_charges && misc_charges.length > 0) {
-      for (const charge of misc_charges) {
-        await client.query(
-          'INSERT INTO pos_misc_charges (transaction_id, name, amount) VALUES ($1, $2, $3)',
+    const savedMiscCharges = [];
+    if (!booking && sanitizedMiscCharges.length > 0) {
+      for (const charge of sanitizedMiscCharges) {
+        const miscInsertRes = await client.query(
+          'INSERT INTO pos_misc_charges (transaction_id, name, amount) VALUES ($1, $2, $3) RETURNING *',
           [transaction.id, charge.name, charge.amount]
         );
+        savedMiscCharges.push(miscInsertRes.rows[0] || { transaction_id: transaction.id, name: charge.name, amount: charge.amount });
       }
+    } else if (booking && sanitizedMiscCharges.length > 0) {
+      savedMiscCharges.push(...sanitizedMiscCharges);
     }
 
     // Insert transaction items
@@ -636,7 +715,15 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
           }))
         );
       }
-      if (booking_misc_amount > 0) {
+      if (!booking && sanitizedMiscCharges.length > 0) {
+        for (const charge of sanitizedMiscCharges) {
+          receiptItems.push({
+            name: charge.name,
+            quantity: 1,
+            price: Number(charge.amount)
+          });
+        }
+      } else if (booking_misc_amount > 0) {
         receiptItems.push({
           name: 'Additional / Misc Charges',
           quantity: 1,
@@ -664,6 +751,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
 
     res.status(201).json(successResponse({
       ...transaction,
+      misc_charges: savedMiscCharges,
       voucher_amount,
       net_payable,
       voucher_balance_after: new_voucher_balance,
@@ -750,13 +838,29 @@ router.post('/payment/verify', authenticate, async (req, res) => {
 // Get all POS transactions
 router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   try {
+    await ensurePosMiscChargesSchema();
     const { page = 1, limit = 20, start_date, end_date, staff_id } = req.query;
     const offset = (page - 1) * limit;
 
     let queryString = `
       SELECT pt.*, u.name as staff_name, u.name as created_by_name, u.email as staff_email,
              v.name as verified_by_name,
-             c.code as coupon_code, c.name as coupon_name, c.discount_type, c.discount_value
+             c.code as coupon_code, c.name as coupon_name, c.discount_type, c.discount_value,
+             COALESCE(
+               CASE
+                 WHEN pt.booking_id IS NOT NULL THEN (
+                   SELECT json_agg(json_build_object('id', bmc.id, 'name', bmc.name, 'amount', bmc.amount))
+                   FROM booking_misc_charges bmc
+                   WHERE bmc.booking_id = pt.booking_id
+                 )
+                 ELSE (
+                   SELECT json_agg(json_build_object('id', pmc.id, 'name', pmc.name, 'amount', pmc.amount))
+                   FROM pos_misc_charges pmc
+                   WHERE pmc.transaction_id = pt.id
+                 )
+               END,
+               '[]'::json
+             ) as misc_charges
       FROM pos_transactions pt
       LEFT JOIN users u ON pt.created_by = u.id
       LEFT JOIN users v ON pt.verified_by = v.id
@@ -870,6 +974,7 @@ router.get('/transactions/pending-verification', authenticate, authorize(['manag
 // Get single POS transaction with items
 router.get('/transactions/:id', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   try {
+    await ensurePosMiscChargesSchema();
     const { id } = req.params;
     // Validate UUID format to prevent accidental matches like 'pending-verification'
     if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {

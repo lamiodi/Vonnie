@@ -505,13 +505,13 @@ const TransactionManagement = () => {
                                   </td>
                                 </tr>
                               ))
-                            ) : (
+                            ) : (!transactionDetails.misc_charges || transactionDetails.misc_charges.length === 0) ? (
                               <tr>
                                 <td colSpan="5" className="px-4 py-2 text-center text-sm text-gray-500">
                                   No items found
                                 </td>
                               </tr>
-                            )}
+                            ) : null}
                             {/* Render Miscellaneous Charges if any */}
                             {transactionDetails.misc_charges && transactionDetails.misc_charges.length > 0 && (
                               <>

@@ -1,11 +1,9 @@
 import React, { useState, useCallback, useMemo, useEffect, useRef } from 'react';
-import { usePaystackPayment } from 'react-paystack';
 import { useSearchParams } from 'react-router-dom';
 import io from 'socket.io-client';
 import { handleError, handleSuccess } from '../utils/errorHandler';
 import { toast } from 'react-hot-toast';
 import { apiGet, apiPost, apiPatch, API_BASE_URL, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
-import { generatePaystackReference } from '../utils/paymentUtils';
 import { activeOptions, timeRangeLabel } from '../utils/serviceOptions';
 import { useAuth } from '../contexts/AuthContext';
 
@@ -567,12 +565,15 @@ const POS = () => {
       toast.error('Please enter a valid amount');
       return;
     }
+    if (paymentConfirmed) {
+      setPaymentConfirmed(false);
+    }
     setMiscCharges(prev => [...prev, { name: miscChargeName.trim(), amount: parseFloat(miscChargeAmount) }]);
     toast.success(`Miscellaneous charge "${miscChargeName}" added`);
     setShowMiscChargeModal(false);
     setMiscChargeName('');
     setMiscChargeAmount('');
-  }, [miscChargeName, miscChargeAmount]);
+  }, [miscChargeName, miscChargeAmount, paymentConfirmed]);
 
   const removeMiscCharge = useCallback((index) => {
     setMiscCharges(prev => prev.filter((_, i) => i !== index));
@@ -757,32 +758,6 @@ const POS = () => {
   // ==========================================
   // PAYMENT HANDLERS (consolidated, fix #3)
   // ==========================================
-  const managerEmail = user?.email || "manager@vonniesalon.com";
-
-  const paystackConfig = useMemo(() => ({
-    reference: generatePaystackReference(),
-    email: managerEmail,
-    amount: Math.round(getTotal() * 100),
-    publicKey: import.meta.env.VITE_PAYSTACK_PUBLIC_KEY,
-    currency: "NGN",
-    channels: ["card", "bank", "ussd", "qr", "mobile_money"],
-    metadata: {
-      booking_id: bookingData?.id,
-      processed_by_user_id: user?.id,
-      processed_by_email: managerEmail,
-      processed_by_name: user?.name || user?.email,
-      custom_fields: [
-        { display_name: "Customer Name", variable_name: "customer_name", value: customerInfo.name },
-        { display_name: "Customer Phone", variable_name: "customer_phone", value: customerInfo.phone },
-        { display_name: "Booking Number", variable_name: "booking_number", value: bookingData?.booking_number || "Walk-in" },
-        { display_name: "Transaction Type", variable_name: "transaction_type", value: bookingData ? "Booking + Products" : "Products Only" },
-        { display_name: "Cart Items", variable_name: "cart_items", value: cart.map(item => `${item.name}${item.option_name ? ` – ${item.option_name}` : ''} x${item.quantity}`).join(", ") },
-        { display_name: "Processed By", variable_name: "processed_by", value: user?.name || user?.email || "Manager" }
-      ]
-    }
-  }), [getTotal, user, bookingData, customerInfo, cart, managerEmail]);
-
-  const initializePayment = usePaystackPayment(paystackConfig);
 
   // Build transaction data (shared across all payment methods)
   const buildTransactionData = useCallback(() => {
@@ -806,7 +781,7 @@ const POS = () => {
     };
   }, [bookingData, cart, customerInfo, user, appliedCoupon, appliedVoucher, miscCharges]);
 
-  // Shared success handler for non-Paystack payments
+  // Shared payment success handler
   const handlePaymentSuccess = useCallback((responseData, paymentMethodLabel) => {
     setPaymentConfirmed(true);
     const transactionNumber = responseData.transaction_number || responseData.id || 'N/A';
@@ -921,51 +896,6 @@ const POS = () => {
     }
   }, [customerInfo, getTotal, buildTransactionData, handlePaymentSuccess]);
 
-  // Paystack Payment
-  const handlePaystackPayment = useCallback(() => {
-    if (!customerInfo.name || !customerInfo.phone) {
-      toast.error("Please provide customer name and phone number");
-      return;
-    }
-    if (getTotal() <= 0) {
-      toast.error("Invalid payment amount");
-      return;
-    }
-
-    const onSuccess = async (response) => {
-      try {
-        setProcessing(true);
-        const transactionData = {
-          ...buildTransactionData(),
-          payment_reference: response.reference,
-          payment_method: 'paystack',
-          payment_status: 'completed'
-        };
-
-        const transactionResponse = await apiPost(API_ENDPOINTS.POS_CHECKOUT, transactionData);
-        const responseData = transactionResponse.data || transactionResponse;
-        const isSuccess = transactionResponse.success !== false && responseData;
-
-        if (isSuccess) {
-          handlePaymentSuccess(responseData, 'Paystack Payment');
-        } else {
-          throw new Error("Transaction processing failed");
-        }
-      } catch (error) {
-        console.error("Payment processing error:", error);
-        toast.error("Payment processed but transaction failed. Please contact support.");
-      } finally {
-        setProcessing(false);
-      }
-    };
-
-    const onClose = () => {
-      toast.error("Payment cancelled by manager");
-    };
-
-    initializePayment(onSuccess, onClose);
-  }, [customerInfo, getTotal, buildTransactionData, bookingData, initializePayment, clearCart, fetchProducts]);
-
   // Bank Transfer Payment
   const handleTransferPayment = useCallback(async () => {
     // Ask for the receipt/reference number from the transfer receipt or POS
@@ -1001,11 +931,6 @@ const POS = () => {
     setReceiptModal(null);
     await processOfflinePayment(receiptModal.method, () => receipt, receiptModal.label);
   }, [receiptModal, processOfflinePayment]);
-
-  // Card Payment (delegates to Paystack)
-  const handleCardPayment = useCallback(() => {
-    handlePaystackPayment();
-  }, [handlePaystackPayment]);
 
   // Socket.IO Integration (fix #6 - proper dependency array)
   const bookingIdRef = useRef(null);
@@ -1085,7 +1010,7 @@ const POS = () => {
               <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-4">
                 <div className="flex items-center justify-between">
                   <span className="text-sm font-medium">Server is unreachable. Please start the backend or check your connection.</span>
-                  <span className="text-xs">API: {import.meta.env.VITE_API_URL}</span>
+                  <span className="text-xs">API: {API_BASE_URL}</span>
                 </div>
               </div>
             )}
@@ -1469,7 +1394,7 @@ const POS = () => {
                 Shopping Cart
               </h3>
               <span className="px-2 py-1 bg-gray-100 text-[#1f1f1f] rounded-full text-xs font-semibold">
-                {cart.length + (bookingData ? 1 : 0)}
+                {cart.length + (bookingData ? 1 : 0) + miscCharges.length}
               </span>
             </div>
 
@@ -1540,7 +1465,7 @@ const POS = () => {
                 )}
               </div>
 
-              {cart.length === 0 && !bookingData ? (
+              {cart.length === 0 && !bookingData && miscCharges.length === 0 ? (
                 <div className="text-center py-2">
                   <svg className="w-10 h-10 mx-auto text-gray-300 mb-1" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
@@ -1719,7 +1644,7 @@ const POS = () => {
                     </div>
                     {getTotal() > 0 && getVoucherApplied() > 0 && (
                       <div className="rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900 leading-relaxed">
-                        <span className="font-semibold">Split payment:</span> Voucher covers ₦{formatPrice(getVoucherApplied())} (balance drops to ₦0). Collect the remaining <span className="font-semibold">₦{formatPrice(getTotal())}</span> via Paystack or Bank Transfer / Physical POS below.
+                        <span className="font-semibold">Split payment:</span> Voucher covers ₦{formatPrice(getVoucherApplied())} (balance drops to ₦0). Collect the remaining <span className="font-semibold">₦{formatPrice(getTotal())}</span> via Bank Transfer / Physical POS below.
                       </div>
                     )}
                     {getTotal() === 0 && getTotalBeforeVoucher() > 0 && (
@@ -1760,7 +1685,7 @@ const POS = () => {
                     <span className="text-xl font-bold text-[#1f1f1f]">₦{formatPrice(getTotal())}</span>
                   </div>
 
-                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() === 0 && appliedVoucher && (
+                  {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() === 0 && appliedVoucher && (
                     <button
                       type="button"
                       onClick={handleVoucherFullPayment}
@@ -1771,7 +1696,7 @@ const POS = () => {
                     </button>
                   )}
 
-                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() === 0 && !appliedVoucher && (
+                  {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() === 0 && !appliedVoucher && (
                     <button
                       type="button"
                       onClick={handleZeroDueCheckout}
@@ -1782,47 +1707,8 @@ const POS = () => {
                     </button>
                   )}
 
-                  {(bookingData || cart.length > 0) && !paymentConfirmed && getTotal() > 0 && (
+                  {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() > 0 && (
                     <div className="space-y-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-gray-700">Online Payment</span>
-                        {apiOnline ? (
-                          <span className="text-xs bg-green-100 text-green-800 px-2 py-1 rounded-full">Paystack ready</span>
-                        ) : (
-                          <span className="text-xs bg-red-100 text-red-800 px-2 py-1 rounded-full">Paystack unavailable</span>
-                        )}
-                      </div>
-                      <button
-                        onClick={handlePaystackPayment}
-                        disabled={processing || (cart.length === 0 && !bookingData) || !apiOnline}
-                        className="w-full bg-gradient-to-r from-green-600 to-green-700 text-white py-3 rounded-lg hover:from-green-700 hover:to-green-800 focus:outline-none focus:ring-4 focus:ring-green-300 disabled:from-gray-400 disabled:to-gray-400 disabled:cursor-not-allowed transition-all font-semibold text-sm shadow-lg disabled:shadow-none flex items-center justify-center gap-2 text-center"
-                      >
-                        {processing ? (
-                          <span className="flex items-center gap-2">
-                            <div className="animate-spin rounded-full h-4 w-4 border-2 border-white border-t-transparent"></div>
-                            <span>Processing...</span>
-                          </span>
-                        ) : (
-                          <span className="flex items-center gap-2">
-                            <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                            </svg>
-                            {getVoucherApplied() > 0
-                              ? `Pay Remaining ₦${formatPrice(getTotal())} with Paystack`
-                              : 'Pay with Paystack (Online)'}
-                          </span>
-                        )}
-                      </button>
-
-                      <div className="relative">
-                        <div className="absolute inset-0 flex items-center">
-                          <div className="w-full border-t border-gray-300"></div>
-                        </div>
-                        <div className="relative flex justify-center text-sm">
-                          <span className="px-2 bg-white text-gray-500">or use when Paystack is down</span>
-                        </div>
-                      </div>
-
                       <button
                         onClick={handleTransferPayment}
                         disabled={processing || getTotal() <= 0}
@@ -2090,7 +1976,8 @@ const POS = () => {
                       return (
                         (t.customer_name || '').toLowerCase().includes(q) ||
                         (t.transaction_number || '').toLowerCase().includes(q) ||
-                        (t.staff_name || '').toLowerCase().includes(q)
+                        (t.staff_name || '').toLowerCase().includes(q) ||
+                        (t.misc_charges || []).some(c => (c.name || '').toLowerCase().includes(q))
                       );
                     })
                     .map(txn => (
