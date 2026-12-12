@@ -16,6 +16,7 @@ import {
   Mail,
   Printer,
   ArrowLeft,
+  LayoutDashboard,
   Sparkles,
   AlertCircle
 } from 'lucide-react';
@@ -24,6 +25,9 @@ const BookingConfirmation = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const hasStaffSession = Boolean(
+    user || (typeof window !== 'undefined' && window.localStorage?.getItem('token'))
+  );
   const [copied, setCopied] = useState(false);
 
   let bookingData = location.state?.bookingData || {};
@@ -73,12 +77,14 @@ const BookingConfirmation = () => {
 
   useEffect(() => {
     const bn = validatedBookingData.booking_number;
+    setServerBooking(null);
     if (!bn || bn === 'Generating...' || bn === 'Pending...') return;
+    let active = true;
     const fetchBooking = async () => {
       try {
         const response = await axios.get(`${API_BASE_URL}/public/bookings/by-number/${bn}`);
         const apiData = response?.data?.data || response?.data || null;
-        if (apiData) {
+        if (active && apiData) {
           const merged = {
             ...validatedBookingData,
             ...apiData,
@@ -87,6 +93,7 @@ const BookingConfirmation = () => {
                 ? apiData.service_names.join(', ')
                 : validatedBookingData.service_name,
             booking_date: apiData.scheduled_time || validatedBookingData.booking_date,
+            booking_time: apiData.scheduled_time ? null : validatedBookingData.booking_time,
             total_amount: apiData.total_amount ?? validatedBookingData.total_amount,
             duration: apiData.duration ?? validatedBookingData.duration,
             status: apiData.status ?? validatedBookingData.status,
@@ -100,6 +107,9 @@ const BookingConfirmation = () => {
       }
     };
     fetchBooking();
+    return () => {
+      active = false;
+    };
   }, [validatedBookingData.booking_number]);
 
   const displayData = serverBooking || validatedBookingData;
@@ -127,8 +137,12 @@ const BookingConfirmation = () => {
     const source = timeString || fallbackDateString;
     if (!source) return 'To be confirmed';
     try {
-      if (typeof source === 'string' && source.includes('T')) {
-        const date = new Date(source);
+      if (source instanceof Date || (typeof source === 'string' && /^\d{4}-\d{2}-\d{2}[T ]/.test(source))) {
+        const normalized =
+          typeof source === 'string' && source.includes(' ') && !source.includes('T')
+            ? source.replace(' ', 'T')
+            : source;
+        const date = normalized instanceof Date ? normalized : new Date(normalized);
         if (!isNaN(date.getTime())) {
           return date.toLocaleTimeString('en-US', {
             timeZone: 'Africa/Lagos',
@@ -199,12 +213,23 @@ const BookingConfirmation = () => {
           <p className="text-sm text-vb-soft mt-2 mb-6">
             It looks like you haven&apos;t completed a studio reservation yet.
           </p>
-          <Link
-            to="/public-booking"
-            className="inline-flex items-center justify-center px-6 py-3 rounded-full bg-vb-accent text-vb-on-accent text-sm font-semibold hover:bg-vb-accent-hover transition-colors"
-          >
-            Book an Appointment
-          </Link>
+          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            <Link
+              to="/public-booking"
+              className="w-full sm:w-auto inline-flex items-center justify-center px-6 py-3 rounded-full bg-vb-accent text-vb-on-accent text-sm font-semibold hover:bg-vb-accent-hover transition-colors"
+            >
+              Book an Appointment
+            </Link>
+            {hasStaffSession && (
+              <Link
+                to="/dashboard"
+                className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-6 py-3 rounded-full border border-vb-border bg-vb-field text-vb-ink text-sm font-semibold hover:bg-vb-raise transition-colors"
+              >
+                <LayoutDashboard className="w-4 h-4" strokeWidth={1.75} />
+                Return to Dashboard
+              </Link>
+            )}
+          </div>
         </div>
       </div>
     );
@@ -220,8 +245,15 @@ const BookingConfirmation = () => {
       `}</style>
 
       <div className="max-w-2xl mx-auto space-y-6">
-        {user && (
-          <div>
+        {hasStaffSession && (
+          <div className="flex items-center justify-between gap-3 print:hidden">
+            <Link
+              to="/dashboard"
+              className="inline-flex items-center gap-1.5 text-sm font-medium text-vb-ink hover:text-vb-gold transition-colors"
+            >
+              <LayoutDashboard className="w-4 h-4" strokeWidth={1.75} />
+              Return to Dashboard
+            </Link>
             <button
               type="button"
               onClick={() => navigate('/bookings')}
@@ -375,13 +407,24 @@ const BookingConfirmation = () => {
           </div>
 
           {/* Footer Actions */}
-          <div className="px-6 py-5 bg-vb-field border-t border-vb-line flex flex-col sm:flex-row items-center justify-between gap-3">
-            <Link
-              to="/public-booking"
-              className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-vb-accent text-vb-on-accent text-xs font-semibold text-center hover:bg-vb-accent-hover transition-colors"
-            >
-              Book Another Appointment
-            </Link>
+          <div className="px-6 py-5 bg-vb-field border-t border-vb-line flex flex-col sm:flex-row sm:flex-wrap items-center justify-between gap-3 print:hidden">
+            <div className="w-full sm:w-auto flex flex-col sm:flex-row items-center gap-3">
+              <Link
+                to="/public-booking"
+                className="w-full sm:w-auto px-6 py-2.5 rounded-full bg-vb-accent text-vb-on-accent text-xs font-semibold text-center hover:bg-vb-accent-hover transition-colors"
+              >
+                Book Another Appointment
+              </Link>
+              {hasStaffSession && (
+                <Link
+                  to="/dashboard"
+                  className="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-5 py-2.5 rounded-full bg-vb-gold text-vb-bg text-xs font-semibold hover:opacity-90 transition-opacity"
+                >
+                  <LayoutDashboard className="w-3.5 h-3.5" />
+                  Return to Dashboard
+                </Link>
+              )}
+            </div>
             <button
               type="button"
               onClick={() => window.print()}

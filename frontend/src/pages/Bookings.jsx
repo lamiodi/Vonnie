@@ -21,6 +21,7 @@ import {
   normalizeCustomerType
 } from '@/utils/bookingUtils';
 import BookingForm from '../components/BookingForm';
+import { getLagosNowParts } from '../utils/lagosTime';
 
 // ============================================
 // Constants
@@ -46,9 +47,9 @@ const PAYMENT_STATUS_CONFIG = {
 // ============================================
 
 const getTodayDateRange = () => {
-  const now = new Date();
-  const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const endOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+  const { dateStr } = getLagosNowParts();
+  const startOfDay = new Date(`${dateStr}T00:00:00+01:00`);
+  const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
   return { startOfDay, endOfDay };
 };
 
@@ -1004,12 +1005,9 @@ const Bookings = () => {
     if (!bookings) return [];
 
     const { startOfDay, endOfDay } = getTodayDateRange();
-    const tomorrow = new Date(endOfDay);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    const nextWeek = new Date(startOfDay);
-    nextWeek.setDate(nextWeek.getDate() + 7);
-    const nextMonth = new Date(startOfDay);
-    nextMonth.setMonth(nextMonth.getMonth() + 1);
+    const tomorrow = new Date(endOfDay.getTime() + 24 * 60 * 60 * 1000);
+    const nextWeek = new Date(startOfDay.getTime() + 7 * 24 * 60 * 60 * 1000);
+    const nextMonth = new Date(startOfDay.getTime() + 30 * 24 * 60 * 60 * 1000);
 
     return bookings.filter(booking => {
       // Search
@@ -1436,7 +1434,7 @@ const Bookings = () => {
                               <span className="text-gray-400 ml-2">#{b.booking_number}</span>
                             </div>
                             <div className="text-right">
-                              <div className="text-xs text-gray-500">{new Date(b.scheduled_time).toLocaleDateString()}</div>
+                              <div className="text-xs text-gray-500">{new Date(b.scheduled_time).toLocaleDateString('en-US', { timeZone: 'Africa/Lagos' })}</div>
                               <span className={`text-xs px-1.5 py-0.5 rounded ${b.status === 'completed' ? 'bg-green-100 text-green-700' : b.status === 'cancelled' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'}`}>{b.status}</span>
                             </div>
                           </div>

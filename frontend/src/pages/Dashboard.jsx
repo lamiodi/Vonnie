@@ -4,6 +4,7 @@ import AuthContext from '../contexts/AuthContext';
 import SyncStatus from '../components/SyncStatus';
 import { apiGet, apiPut, API_ENDPOINTS } from '../utils/api';
 import { createNigeriaISOString } from '../utils/formatters';
+import { getLagosNowParts } from '../utils/lagosTime';
 import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { useOfflineSync } from '../hooks/useOfflineSync';
@@ -160,7 +161,12 @@ const Dashboard = () => {
       });
       setUnprocessedAlerts(unprocessedPast);
 
-      setRecentBookings(bookingsResponse.data.slice(0, 5));
+      const sortedRecent = [...bookingsResponse.data].sort((a, b) => {
+        const aTime = new Date(a.created_at || a.scheduled_time || 0).getTime() || 0;
+        const bTime = new Date(b.created_at || b.scheduled_time || 0).getTime() || 0;
+        return bTime - aTime;
+      });
+      setRecentBookings(sortedRecent.slice(0, 5));
       
       // Success toast
       toast.success('Dashboard loaded successfully!', { id: loadingToast });
@@ -302,7 +308,7 @@ const Dashboard = () => {
 
   // Time-based greeting
   const getUserGreeting = () => {
-    const hour = new Date().getHours();
+    const { hour } = getLagosNowParts();
     if (hour < 12) return 'Good morning';
     if (hour < 17) return 'Good afternoon';
     return 'Good evening';
@@ -310,7 +316,7 @@ const Dashboard = () => {
 
   // Studio-tailored subtitle based on time and live activity
   const getMotivationalMessage = () => {
-    const hour = new Date().getHours();
+    const { hour } = getLagosNowParts();
     const bookings = stats.todayBookings;
     const revenue = stats.todayRevenue;
 
@@ -371,6 +377,7 @@ const Dashboard = () => {
 
   const formatDate = (dateString) => {
     return new Date(dateString).toLocaleDateString('en-US', {
+      timeZone: 'Africa/Lagos',
       year: 'numeric',
       month: 'short',
       day: 'numeric'
@@ -562,7 +569,7 @@ const Dashboard = () => {
                     </svg>
                     Today's Focus
                   </h3>
-                  <div className="text-xs text-gray-500">Updated {new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</div>
+                  <div className="text-xs text-gray-500">Updated {new Date().toLocaleTimeString('en-US', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' })}</div>
                 </div>
                 <div className="space-y-2">
                   {unprocessedAlerts.length > 0 && (
@@ -594,8 +601,8 @@ const Dashboard = () => {
             </div>
             <div className="hidden md:block">
               <div className="text-right">
-                <p className="text-sm text-gray-500">{new Date().toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
-                <p className="text-xs text-gray-400">{new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' })}</p>
+                <p className="text-sm text-gray-500">{new Date().toLocaleDateString('en-US', { timeZone: 'Africa/Lagos', weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</p>
+                <p className="text-xs text-gray-400">{new Date().toLocaleTimeString('en-US', { timeZone: 'Africa/Lagos', hour: '2-digit', minute: '2-digit' })}</p>
                 <div className="mt-2">
                   <div className={`inline-flex items-center px-2 py-1 text-xs rounded-full ${isOnline ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'}`}>
                     <div className={`w-2 h-2 rounded-full mr-1 ${isOnline ? 'bg-green-500 animate-pulse' : 'bg-amber-500'}`}></div>
@@ -890,7 +897,7 @@ const Dashboard = () => {
                         <div>
                           <div className="text-gray-500 mb-1">Date &amp; Time</div>
                           <div className="text-gray-900">{formatDate(booking.scheduled_time)}</div>
-                          <div className="text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
+                          <div className="text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true })}</div>
                         </div>
                         <div>
                           <div className="text-gray-500 mb-1">Status</div>
@@ -973,7 +980,7 @@ const Dashboard = () => {
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <div className="text-sm text-gray-900">{formatDate(booking.scheduled_time)}</div>
-                            <div className="text-xs text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { hour: 'numeric', minute: '2-digit', hour12: true })}</div>
+                            <div className="text-xs text-gray-500">{new Date(booking.scheduled_time).toLocaleTimeString('en-NG', { timeZone: 'Africa/Lagos', hour: 'numeric', minute: '2-digit', hour12: true })}</div>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap">
                             <span className={`inline-flex px-3 py-1 text-xs font-semibold rounded-full ${getStatusColor(booking.status)}`}>

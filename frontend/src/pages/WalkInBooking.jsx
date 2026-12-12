@@ -102,6 +102,9 @@ const getQuickDateOptions = () => {
 const WalkInBooking = () => {
   const navigate = useNavigate();
   const { user } = useAuth();
+  const hasStaffSession = Boolean(
+    user || (typeof window !== 'undefined' && window.localStorage?.getItem('token'))
+  );
   const slotsAbortRef = useRef(null);
 
   const [timingMode, setTimingMode] = useState('now'); // 'now' | 'slot'
@@ -298,10 +301,10 @@ const WalkInBooking = () => {
               <ArrowLeft className="h-3.5 w-3.5" />
               Back to Booking
             </Link>
-            {user && (
+            {hasStaffSession && (
               <Link
-                to="/bookings"
-                className="hidden sm:inline-flex items-center rounded-full border border-vb-border px-3 py-1.5 text-xs font-medium text-vb-soft transition-colors hover:border-vb-ink hover:text-vb-ink"
+                to="/dashboard"
+                className="inline-flex items-center rounded-full border border-vb-border px-3 py-1.5 text-xs font-medium text-vb-soft transition-colors hover:border-vb-ink hover:text-vb-ink"
               >
                 Dashboard
               </Link>

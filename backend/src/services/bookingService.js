@@ -340,7 +340,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
 </div>
 <div class="detail-row">
 <span class="label">Date &amp; Time:</span>
-<span class="value">${formatLagosDateTime(scheduled_time)}</span>
+<span class="value">${formatLagosDateTime(formattedScheduledTime)}</span>
 </div>
 <div class="detail-row">
 <span class="label">Services:</span>
@@ -392,7 +392,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
                     
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0; border-bottom: 1px solid #e0d4f7;">
                       <span style="font-weight: 600; color: #666; font-family: 'Patrick Hand', cursive;">Date & Time:</span>
-                      <span style="color: #333; font-weight: 600; font-family: 'Patrick Hand', cursive;">${formatLagosDateTime(scheduled_time)}</span>
+                      <span style="color: #333; font-weight: 600; font-family: 'Patrick Hand', cursive;">${formatLagosDateTime(formattedScheduledTime)}</span>
                     </div>
                     
                     <div style="display: flex; justify-content: space-between; align-items: center; padding: 8px 0;">
@@ -444,7 +444,7 @@ body { font-family: 'Arial', sans-serif; line-height: 1.6; color: #333; max-widt
         await sendEmail(
           customer_email,
           '✨ Booking Confirmed - Vonne X2X',
-          `Dear ${customer_name}, Your booking ${bookingNumber} has been received. Date: ${formatLagosDateTime(scheduled_time)}. Total: ₦${totalPrice.toFixed(2)}. We'll send confirmation once approved.`,
+          `Dear ${customer_name}, Your booking ${bookingNumber} has been received. Date: ${formatLagosDateTime(formattedScheduledTime)}. Total: ₦${totalPrice.toFixed(2)}. We'll send confirmation once approved.`,
           bookingConfirmationHtml
         );
 

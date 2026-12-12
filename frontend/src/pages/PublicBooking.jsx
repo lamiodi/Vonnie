@@ -167,6 +167,9 @@ const findNextAvailableDate = async (afterDate, serviceIds, isCancelled, options
 const PublicBooking = () => {
   const navigate = useNavigate();
   const { user, hasRole } = useAuth();
+  const hasStaffSession = Boolean(
+    user || (typeof window !== 'undefined' && window.localStorage?.getItem('token'))
+  );
 
   const canManageCatalog = Boolean(user && (hasRole('admin') || hasRole('manager')));
   const [manageMode, setManageMode] = useState(false);
@@ -912,14 +915,14 @@ const PublicBooking = () => {
       <header className="sticky top-0 z-30 border-b border-vb-line bg-vb-bg/95 backdrop-blur-md">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
-            {user && (
+            {hasStaffSession && (
               <button
                 type="button"
-                onClick={() => navigate('/bookings')}
+                onClick={() => navigate('/dashboard')}
                 className="inline-flex items-center gap-1.5 text-sm font-medium text-vb-soft hover:text-vb-ink pr-3 border-r border-vb-border transition-colors"
               >
                 <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-                <span className="hidden sm:inline">Dashboard</span>
+                <span>Dashboard</span>
               </button>
             )}
             <a href="/public-booking" className="flex items-center gap-3 min-w-0">

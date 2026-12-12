@@ -348,6 +348,44 @@ describe('BookingService', () => {
       }
     });
 
+    it('uses server time in confirmation email for Service Now walk-ins with skewed client time', async () => {
+      jest.useFakeTimers().setSystemTime(new Date('2026-12-16T10:13:00Z')); // Wed 11:13 AM Lagos
+      try {
+        mockClient.query
+          .mockResolvedValueOnce() // BEGIN
+          .mockResolvedValueOnce({
+            rows: [{
+              id: 'walkin-service-now-email',
+              booking_number: 'TEST-12345',
+              customer_name: 'Walk-in Guest',
+              customer_email: 'guest@example.com',
+              status: 'pending_confirmation',
+              total_amount: 0
+            }]
+          })
+          .mockResolvedValueOnce(); // COMMIT
+
+        await createBooking({
+          customer_name: 'Walk-in Guest',
+          customer_email: 'guest@example.com',
+          customer_phone: '08012345678',
+          customer_type: 'walk_in',
+          service_now: true,
+          service_ids: [],
+          scheduled_time: '2026-12-16T17:00:00+01:00' // skewed client clock (5:00 PM Lagos)
+        });
+
+        expect(mockSendEmail).toHaveBeenCalledTimes(1);
+        const [, , plainText, htmlBody] = mockSendEmail.mock.calls[0];
+        expect(plainText).toContain('11:13 AM');
+        expect(plainText).not.toContain('05:00 PM');
+        expect(htmlBody).toContain('11:13 AM');
+        expect(htmlBody).not.toContain('05:00 PM');
+      } finally {
+        jest.useRealTimers();
+      }
+    });
+
     it('should rollback transaction on error', async () => {
       mockQuery.mockResolvedValueOnce({
         rows: [

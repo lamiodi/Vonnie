@@ -250,7 +250,7 @@ router.get('/', authenticate, async (req, res) => {
       sql += ` AND b.worker_id IS NULL`;
     }
     
-    sql += ' GROUP BY b.id, u.email, u.name, svc.service_names, svc.service_price';
+    sql += ' GROUP BY b.id, u.email, u.name, svc.service_names, svc.service_price ORDER BY b.created_at DESC';
     
     const result = await query(sql, params);
     res.json(successResponse(result.rows, 'Bookings retrieved successfully'));
@@ -1445,7 +1445,7 @@ A worker has been assigned to your booking!
 Booking Number: ${updatedBooking.booking_number}
 Service: ${updatedBooking.service_name}
 Assigned Worker: ${worker.name}
-Date & Time: ${new Date(updatedBooking.scheduled_time).toLocaleString()}
+Date & Time: ${formatLagosDateTime(updatedBooking.scheduled_time)}
 Thank you for choosing our service!`
     );
     
