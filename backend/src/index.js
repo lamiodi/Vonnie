@@ -110,8 +110,15 @@ app.use(cors({
     'https://www.vonnex2x.store',
     'https://vonnex2x.store'
   ],
-  credentials: true
+  credentials: true,
+  exposedHeaders: ['Date', 'X-Server-Time']
 }));
+
+// Expose authoritative server time on every response so clients with drifted clocks stay synced
+app.use((req, res, next) => {
+  res.setHeader('X-Server-Time', new Date().toISOString());
+  next();
+});
 
 // Register webhook routes FIRST (before any body parsing middleware)
 app.use('/api/webhooks', paymentWebhooks);

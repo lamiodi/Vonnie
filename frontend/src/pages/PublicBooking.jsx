@@ -13,7 +13,9 @@ import {
   getInitialBookingDate,
   formatCalendarDateStr,
   formatTime12h,
-  isPastLagosSlot
+  isPastLagosSlot,
+  syncServerTimeFromResponse,
+  subscribeServerTime
 } from '../utils/lagosTime';
 import { useAuth } from '../contexts/AuthContext';
 import ImageManagerModal from '../components/ImageManagerModal';
@@ -244,6 +246,7 @@ const PublicBooking = () => {
         ? `${endpoints.services}?include_hidden=true`
         : endpoints.services;
       const response = await axios.get(url, { timeout: 15000 });
+      syncServerTimeFromResponse(response);
       const rawData = Array.isArray(response?.data)
         ? response.data
         : (response?.data?.data || []);
@@ -399,6 +402,7 @@ const PublicBooking = () => {
         const url = `${endpoints.availableSlots}?${params.toString()}`;
 
         const response = await axios.get(url, { signal: controller?.signal, timeout: 15000 });
+        syncServerTimeFromResponse(response);
 
         let slots = [];
         if (Array.isArray(response.data)) {
@@ -468,6 +472,19 @@ const PublicBooking = () => {
   useEffect(() => {
     fetchCatalogServices();
   }, [fetchCatalogServices]);
+
+  useEffect(() => {
+    return subscribeServerTime(() => {
+      if (dateTouchedRef.current) return;
+      const syncedInitial = getInitialDate();
+      setFormData((prev) => {
+        if (formatCalendarDateStr(prev.booking_date) === formatCalendarDateStr(syncedInitial)) {
+          return prev;
+        }
+        return { ...prev, booking_date: syncedInitial, booking_time: '' };
+      });
+    });
+  }, []);
 
   useEffect(
     () => () => {

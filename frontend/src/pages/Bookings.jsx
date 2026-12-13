@@ -21,7 +21,7 @@ import {
   normalizeCustomerType
 } from '@/utils/bookingUtils';
 import BookingForm from '../components/BookingForm';
-import { getLagosNowParts } from '../utils/lagosTime';
+import { getLagosNowParts, subscribeServerTime, getServerTimeVersion } from '../utils/lagosTime';
 
 // ============================================
 // Constants
@@ -46,6 +46,9 @@ const PAYMENT_STATUS_CONFIG = {
 // Utility Functions
 // ============================================
 
+const getBookingTimestamp = (booking) =>
+  booking?.scheduled_time || booking?.created_at || booking?.booking_date;
+
 const getTodayDateRange = () => {
   const { dateStr } = getLagosNowParts();
   const startOfDay = new Date(`${dateStr}T00:00:00+01:00`);
@@ -54,9 +57,10 @@ const getTodayDateRange = () => {
 };
 
 const isToday = (date) => {
+  if (!date) return false;
   const { startOfDay, endOfDay } = getTodayDateRange();
   const d = new Date(date);
-  return d >= startOfDay && d < endOfDay;
+  return !Number.isNaN(d.getTime()) && d >= startOfDay && d < endOfDay;
 };
 
 // ============================================
@@ -952,6 +956,9 @@ const Bookings = () => {
   const [customerHistoryLoading, setCustomerHistoryLoading] = useState(false);
   const [pendingOfflineBookings, setPendingOfflineBookings] = useState([]);
   const [formKey, setFormKey] = useState(0);
+  const [serverTimeVersion, setServerTimeVersion] = useState(() => getServerTimeVersion());
+
+  useEffect(() => subscribeServerTime(setServerTimeVersion), []);
 
   // Load pending offline bookings (also used to refresh after sync)
   const loadPending = useCallback(async () => {
@@ -1037,7 +1044,7 @@ const Bookings = () => {
 
       // Date
       if (dateFilter !== 'all') {
-        const bookingDate = new Date(booking.scheduled_time);
+        const bookingDate = new Date(getBookingTimestamp(booking));
         switch (dateFilter) {
           case 'today':
             if (bookingDate < startOfDay || bookingDate >= endOfDay) return false;
@@ -1057,8 +1064,8 @@ const Bookings = () => {
       return true;
     }).sort((a, b) => {
       // Today first
-      const aToday = isToday(a.scheduled_time);
-      const bToday = isToday(b.scheduled_time);
+      const aToday = isToday(getBookingTimestamp(a));
+      const bToday = isToday(getBookingTimestamp(b));
       if (aToday && !bToday) return -1;
       if (!aToday && bToday) return 1;
 
@@ -1067,14 +1074,14 @@ const Bookings = () => {
       if (a.payment_status === 'completed' && b.payment_status !== 'completed') return 1;
 
       // By scheduled time
-      return new Date(a.scheduled_time) - new Date(b.scheduled_time);
+      return new Date(getBookingTimestamp(a)) - new Date(getBookingTimestamp(b));
     });
-  }, [bookings, searchTerm, statusFilter, customerTypeFilter, dateFilter]);
+  }, [bookings, searchTerm, statusFilter, customerTypeFilter, dateFilter, serverTimeVersion]);
 
   // Today's bookings
   const todaysBookings = useMemo(() => {
-    return (bookings || []).filter(b => isToday(b.scheduled_time));
-  }, [bookings]);
+    return (bookings || []).filter(b => isToday(getBookingTimestamp(b)));
+  }, [bookings, serverTimeVersion]);
 
   // Handlers
   const handleStatusUpdate = useCallback(async (bookingId, newStatus) => {

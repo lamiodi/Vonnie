@@ -29,6 +29,9 @@ import {
   startOfCalendarDay,
   isTuesdayDate,
   isPastLagosSlot,
+  syncServerTimeFromResponse,
+  subscribeServerTime,
+  getServerTimeVersion,
 } from '../utils/lagosTime';
 
 const endpoints = {
@@ -106,6 +109,8 @@ const WalkInBooking = () => {
     user || (typeof window !== 'undefined' && window.localStorage?.getItem('token'))
   );
   const slotsAbortRef = useRef(null);
+  const dateTouchedRef = useRef(false);
+  const [serverTimeVersion, setServerTimeVersion] = useState(() => getServerTimeVersion());
 
   const [timingMode, setTimingMode] = useState('now'); // 'now' | 'slot'
   const [formData, setFormData] = useState({
@@ -124,7 +129,7 @@ const WalkInBooking = () => {
   const [validationErrors, setValidationErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const quickDates = useMemo(() => getQuickDateOptions(), []);
+  const quickDates = useMemo(() => getQuickDateOptions(), [serverTimeVersion]);
   const selectedDateStr = useMemo(
     () => formatCalendarDateStr(formData.booking_date),
     [formData.booking_date]
@@ -169,6 +174,7 @@ const WalkInBooking = () => {
         signal: controller.signal,
         timeout: 15000,
       });
+      syncServerTimeFromResponse(response);
       const rawSlots = Array.isArray(response.data)
         ? response.data
         : response.data?.available_slots || response.data?.slots || [];
@@ -198,6 +204,20 @@ const WalkInBooking = () => {
     };
   }, [timingMode, formData.booking_date]);
 
+  useEffect(() => {
+    return subscribeServerTime((version) => {
+      setServerTimeVersion(version);
+      if (dateTouchedRef.current) return;
+      const syncedInitial = getInitialBookingDate();
+      setFormData((prev) => {
+        if (formatCalendarDateStr(prev.booking_date) === formatCalendarDateStr(syncedInitial)) {
+          return prev;
+        }
+        return { ...prev, booking_date: syncedInitial, booking_time: '' };
+      });
+    });
+  }, []);
+
   const handleFieldChange = (field, value) => {
     setFormData((prev) => ({ ...prev, [field]: value }));
     if (validationErrors[field]) {
@@ -206,6 +226,7 @@ const WalkInBooking = () => {
   };
 
   const handleDateChange = (nextDate) => {
+    dateTouchedRef.current = true;
     const normalized = startOfCalendarDay(nextDate);
     setFormData((prev) => ({
       ...prev,

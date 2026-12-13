@@ -5,6 +5,7 @@
 
 import axios from 'axios';
 import { withRetry } from './retryHandler';
+import { syncServerTimeFromResponse } from './lagosTime';
 
 const getApiUrl = () => {
   // 1. Check process.env (for Node/Jest environments)
@@ -52,6 +53,7 @@ if (api && api.interceptors) {
   // Response interceptor for standardized error handling
   api.interceptors.response.use(
     (response) => {
+      syncServerTimeFromResponse(response);
       // Handle standardized success response format
       if (response.data && response.data.success === true) {
         return response.data;
@@ -71,6 +73,7 @@ if (api && api.interceptors) {
       return response;
     },
     (error) => {
+      syncServerTimeFromResponse(error?.response);
       // Handle standardized error response format
       if (error.response?.data?.success === false) {
         return Promise.reject(error.response.data);
