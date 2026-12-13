@@ -27,6 +27,17 @@ import { getLagosNowParts, subscribeServerTime, getServerTimeVersion } from '../
 // Constants
 // ============================================
 
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+const DATE_FILTER_OPTIONS = [
+  { value: 'all', label: 'All Dates' },
+  { value: 'today', label: 'Today' },
+  { value: 'yesterday', label: 'Yesterday' },
+  { value: 'tomorrow', label: 'Tomorrow' },
+  { value: 'this-week', label: 'This Week' },
+  { value: 'this-month', label: 'This Month' }
+];
+
 const STATUS_CONFIG = {
   pending_confirmation: { text: 'Pending Confirmation', classes: 'bg-yellow-100 text-yellow-800' },
   scheduled: { text: 'Scheduled', classes: 'bg-gray-100 text-[#1f1f1f]' },
@@ -49,11 +60,35 @@ const PAYMENT_STATUS_CONFIG = {
 const getBookingTimestamp = (booking) =>
   booking?.scheduled_time || booking?.created_at || booking?.booking_date;
 
+const getBookingDateRanges = () => {
+  const { year, month, dayOfWeek, dateStr } = getLagosNowParts();
+  const startOfToday = new Date(`${dateStr}T00:00:00+01:00`);
+  const endOfToday = new Date(startOfToday.getTime() + DAY_MS);
+  const startOfYesterday = new Date(startOfToday.getTime() - DAY_MS);
+  const endOfTomorrow = new Date(endOfToday.getTime() + DAY_MS);
+  const daysSinceMonday = (dayOfWeek + 6) % 7;
+  const startOfWeek = new Date(startOfToday.getTime() - daysSinceMonday * DAY_MS);
+  const endOfWeek = new Date(startOfWeek.getTime() + 7 * DAY_MS);
+  const monthStr = String(month).padStart(2, '0');
+  const startOfMonth = new Date(`${year}-${monthStr}-01T00:00:00+01:00`);
+  const nextMonthYear = month === 12 ? year + 1 : year;
+  const nextMonthStr = String(month === 12 ? 1 : month + 1).padStart(2, '0');
+  const endOfMonth = new Date(`${nextMonthYear}-${nextMonthStr}-01T00:00:00+01:00`);
+  return {
+    startOfToday,
+    endOfToday,
+    startOfYesterday,
+    endOfTomorrow,
+    startOfWeek,
+    endOfWeek,
+    startOfMonth,
+    endOfMonth
+  };
+};
+
 const getTodayDateRange = () => {
-  const { dateStr } = getLagosNowParts();
-  const startOfDay = new Date(`${dateStr}T00:00:00+01:00`);
-  const endOfDay = new Date(startOfDay.getTime() + 24 * 60 * 60 * 1000);
-  return { startOfDay, endOfDay };
+  const { startOfToday, endOfToday } = getBookingDateRanges();
+  return { startOfDay: startOfToday, endOfDay: endOfToday };
 };
 
 const isToday = (date) => {
@@ -98,16 +133,27 @@ const BookingsFilters = ({
   onCustomerTypeChange,
   dateFilter = 'all',
   onDateChange,
-  onClearFilters
+  onClearFilters,
+  totalCount = 0,
+  filteredCount = 0
 }) => {
-  const hasActiveFilters = searchTerm || statusFilter !== 'all' || customerTypeFilter !== 'all' || dateFilter !== 'all';
+  const hasActiveFilters = Boolean(searchTerm.trim()) || statusFilter !== 'all' || customerTypeFilter !== 'all' || dateFilter !== 'all';
+  const activeDateLabel = DATE_FILTER_OPTIONS.find(o => o.value === dateFilter)?.label || dateFilter.replace(/-/g, ' ');
 
   return (
-    <div className="mb-6">
-      <div className="flex justify-between items-center mb-4">
-        <h3 className="text-lg font-medium text-gray-900">Filters & Search</h3>
+    <div className="bg-white rounded-lg shadow p-4 sm:p-6 mb-6">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-lg font-medium text-gray-900">Filters & Search</h3>
+          {totalCount > 0 && (
+            <span className="text-xs font-medium text-gray-600 bg-gray-100 px-2.5 py-0.5 rounded-full">
+              Showing {filteredCount} of {totalCount}
+            </span>
+          )}
+        </div>
         {hasActiveFilters && (
           <button
+            type="button"
             onClick={onClearFilters}
             className="text-sm text-[#1f1f1f] hover:text-black font-medium underline"
           >
@@ -116,21 +162,57 @@ const BookingsFilters = ({
         )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* Quick Date Presets */}
+      <div className="flex flex-wrap gap-2 mb-4" role="group" aria-label="Quick date filters">
+        {DATE_FILTER_OPTIONS.map((option) => {
+          const isActive = dateFilter === option.value;
+          return (
+            <button
+              key={option.value}
+              type="button"
+              onClick={() => onDateChange(option.value)}
+              aria-pressed={isActive}
+              className={`px-3 py-1.5 rounded-full text-xs sm:text-sm font-medium transition-colors ${
+                isActive
+                  ? 'bg-[#1f1f1f] text-white'
+                  : 'bg-gray-100 text-gray-700 hover:bg-gray-200'
+              }`}
+            >
+              {option.label}
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="mobile-full-width">
-          <label className="block text-sm font-medium text-gray-700 mb-2">Search</label>
-          <input
-            type="text"
-            placeholder="Search by customer, booking #, service..."
-            value={searchTerm}
-            onChange={(e) => onSearchChange(e.target.value)}
-            className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
-          />
+          <label htmlFor="bookings-search" className="block text-sm font-medium text-gray-700 mb-2">Search</label>
+          <div className="relative">
+            <input
+              id="bookings-search"
+              type="text"
+              placeholder="Search by customer, booking #, service..."
+              value={searchTerm}
+              onChange={(e) => onSearchChange(e.target.value)}
+              className="w-full px-3 py-2 pr-8 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
+            />
+            {searchTerm && (
+              <button
+                type="button"
+                onClick={() => onSearchChange('')}
+                aria-label="Clear search"
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-700 px-1 text-base leading-none"
+              >
+                ×
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="mobile-full-width">
-          <label className="block text-sm font-medium text-gray-700 mb-2">Booking Status</label>
+          <label htmlFor="bookings-status-filter" className="block text-sm font-medium text-gray-700 mb-2">Booking Status</label>
           <select
+            id="bookings-status-filter"
             value={statusFilter}
             onChange={(e) => onStatusChange(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
@@ -145,8 +227,9 @@ const BookingsFilters = ({
         </div>
 
         <div className="mobile-full-width">
-          <label className="block text-sm font-medium text-gray-700 mb-2">Customer Type</label>
+          <label htmlFor="bookings-customer-type-filter" className="block text-sm font-medium text-gray-700 mb-2">Customer Type</label>
           <select
+            id="bookings-customer-type-filter"
             value={customerTypeFilter}
             onChange={(e) => onCustomerTypeChange(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
@@ -158,17 +241,18 @@ const BookingsFilters = ({
         </div>
 
         <div className="mobile-full-width">
-          <label className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
+          <label htmlFor="bookings-date-filter" className="block text-sm font-medium text-gray-700 mb-2">Date Range</label>
           <select
+            id="bookings-date-filter"
             value={dateFilter}
             onChange={(e) => onDateChange(e.target.value)}
             className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] mobile-form-input"
           >
-            <option value="all">All Dates</option>
-            <option value="today">Today</option>
-            <option value="tomorrow">Tomorrow</option>
-            <option value="this-week">This Week</option>
-            <option value="this-month">This Month</option>
+            {DATE_FILTER_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
           </select>
         </div>
       </div>
@@ -176,28 +260,28 @@ const BookingsFilters = ({
       {/* Active Filters Display */}
       {hasActiveFilters && (
         <div className="mt-4 flex flex-wrap gap-2">
-          {searchTerm && (
+          {searchTerm.trim() && (
             <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
-              Search: "{searchTerm}"
-              <button onClick={() => onSearchChange('')} className="ml-2 text-gray-600 hover:text-black">×</button>
+              Search: "{searchTerm.trim()}"
+              <button type="button" onClick={() => onSearchChange('')} aria-label="Remove search filter" className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {statusFilter !== 'all' && (
             <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Status: {statusFilter.replace('_', ' ')}
-              <button onClick={() => onStatusChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
+              <button type="button" onClick={() => onStatusChange('all')} aria-label="Remove status filter" className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {customerTypeFilter !== 'all' && (
             <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
               Customer: {getCustomerTypeLabel(customerTypeFilter)}
-              <button onClick={() => onCustomerTypeChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
+              <button type="button" onClick={() => onCustomerTypeChange('all')} aria-label="Remove customer type filter" className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
           {dateFilter !== 'all' && (
             <span className="inline-flex items-center px-3 py-1 rounded-full text-xs font-medium bg-gray-100 text-[#1f1f1f]">
-              Date: {dateFilter.replace('-', ' ')}
-              <button onClick={() => onDateChange('all')} className="ml-2 text-gray-600 hover:text-black">×</button>
+              Date: {activeDateLabel}
+              <button type="button" onClick={() => onDateChange('all')} aria-label="Remove date filter" className="ml-2 text-gray-600 hover:text-black">×</button>
             </span>
           )}
         </div>
@@ -369,7 +453,10 @@ const BookingsTable = ({
   onViewCustomerHistory,
   showQueueOrder = false,
   processingPayment = new Set(),
-  onProcessPayment
+  onProcessPayment,
+  hasActiveFilters = false,
+  totalBookingsCount = 0,
+  onClearFilters
 }) => {
   const navigate = useNavigate();
   const [selectedBookings, setSelectedBookings] = useState(new Set());
@@ -428,8 +515,8 @@ const BookingsTable = ({
       // Customer type: walk-in first
       const aType = normalizeCustomerType(a.customer_type);
       const bType = normalizeCustomerType(b.customer_type);
-      const isAWalkIn = !a.customer_id || aType === 'walk_in';
-      const isBWalkIn = !b.customer_id || bType === 'walk_in';
+      const isAWalkIn = aType === 'walk_in';
+      const isBWalkIn = bType === 'walk_in';
       if (isAWalkIn !== isBWalkIn) return isAWalkIn ? -1 : 1;
 
       // Time: earlier first
@@ -456,12 +543,25 @@ const BookingsTable = ({
 
   if (!bookings.length) {
     return (
-      <div className="text-center py-12">
+      <div className="bg-white shadow rounded-lg text-center py-12 px-4">
         <svg className="mx-auto h-12 w-12 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z" />
         </svg>
         <h3 className="mt-2 text-sm font-medium text-gray-900">No bookings found</h3>
-        <p className="mt-1 text-sm text-gray-500">No bookings match your current filters.</p>
+        <p className="mt-1 text-sm text-gray-500">
+          {hasActiveFilters && totalBookingsCount > 0
+            ? `No bookings match your current filters (${totalBookingsCount} total booking${totalBookingsCount === 1 ? '' : 's'} available).`
+            : 'No bookings match your current filters.'}
+        </p>
+        {hasActiveFilters && totalBookingsCount > 0 && onClearFilters && (
+          <button
+            type="button"
+            onClick={onClearFilters}
+            className="mt-4 inline-flex items-center px-4 py-2 rounded-md text-sm font-medium bg-[#1f1f1f] text-white hover:bg-black transition-colors"
+          >
+            Show All Bookings
+          </button>
+        )}
       </div>
     );
   }
@@ -981,12 +1081,10 @@ const Bookings = () => {
     }
   }, [isOnline, loadPending]);
 
-  // Initial data fetch
+  // Initial data fetch (useBookings already fetches bookings on mount)
   useEffect(() => {
     const fetchData = async () => {
       try {
-        await refetch();
-
         // Fetch services and workers in parallel
         const [servicesData, workersData] = await Promise.allSettled([
           apiGet(API_ENDPOINTS.SERVICES).catch(() => apiGet(API_ENDPOINTS.PUBLIC_SERVICES)),
@@ -1005,29 +1103,41 @@ const Bookings = () => {
     };
 
     fetchData();
-  }, [refetch]);
+  }, []);
 
   // Filtered and sorted bookings
   const filteredBookings = useMemo(() => {
     if (!bookings) return [];
 
-    const { startOfDay, endOfDay } = getTodayDateRange();
-    const tomorrow = new Date(endOfDay.getTime() + 24 * 60 * 60 * 1000);
-    const nextWeek = new Date(startOfDay.getTime() + 7 * 24 * 60 * 60 * 1000);
-    const nextMonth = new Date(startOfDay.getTime() + 30 * 24 * 60 * 60 * 1000);
+    const {
+      startOfToday,
+      endOfToday,
+      startOfYesterday,
+      endOfTomorrow,
+      startOfWeek,
+      endOfWeek,
+      startOfMonth,
+      endOfMonth
+    } = getBookingDateRanges();
+
+    const search = searchTerm.trim().toLowerCase();
+    const normalizedRef = search.replace(/^#/, '');
 
     return bookings.filter(booking => {
       // Search
-      if (searchTerm) {
-        const search = searchTerm.toLowerCase();
+      if (search) {
         const customerName = booking.customer_name || `${booking.customer?.first_name || ''} ${booking.customer?.last_name || ''}`.trim();
+        const bookingNumber = String(booking.booking_number || '').toLowerCase();
         const matches =
           customerName.toLowerCase().includes(search) ||
-          (booking.customer_email?.toLowerCase().includes(search)) ||
-          (booking.customer_phone?.toLowerCase().includes(search)) ||
-          (booking.booking_number?.toLowerCase().includes(search)) ||
-          (booking.service_name?.toLowerCase().includes(search)) ||
-          (booking.service_names?.some(s => s.toLowerCase().includes(search)));
+          Boolean(booking.customer_email?.toLowerCase().includes(search)) ||
+          Boolean(booking.customer_phone?.toLowerCase().includes(search)) ||
+          bookingNumber.includes(search) ||
+          (normalizedRef !== '' && bookingNumber.includes(normalizedRef)) ||
+          Boolean(booking.service_name?.toLowerCase().includes(search)) ||
+          (Array.isArray(booking.service_names) && booking.service_names.some(s => typeof s === 'string' && s.toLowerCase().includes(search))) ||
+          Boolean(booking.worker_name?.toLowerCase().includes(search)) ||
+          (Array.isArray(booking.workers) && booking.workers.some(w => typeof w?.worker_name === 'string' && w.worker_name.toLowerCase().includes(search)));
         if (!matches) return false;
       }
 
@@ -1037,26 +1147,28 @@ const Bookings = () => {
       // Customer type
       if (customerTypeFilter !== 'all') {
         const type = normalizeCustomerType(booking.customer_type);
-        const isWalkIn = type === 'walk_in' || !booking.customer_id;
-        if (customerTypeFilter === 'walk_in' && !isWalkIn) return false;
-        if (customerTypeFilter === 'pre_booked' && isWalkIn) return false;
+        if (type !== customerTypeFilter) return false;
       }
 
       // Date
       if (dateFilter !== 'all') {
         const bookingDate = new Date(getBookingTimestamp(booking));
+        if (Number.isNaN(bookingDate.getTime())) return false;
         switch (dateFilter) {
           case 'today':
-            if (bookingDate < startOfDay || bookingDate >= endOfDay) return false;
+            if (bookingDate < startOfToday || bookingDate >= endOfToday) return false;
+            break;
+          case 'yesterday':
+            if (bookingDate < startOfYesterday || bookingDate >= startOfToday) return false;
             break;
           case 'tomorrow':
-            if (bookingDate < endOfDay || bookingDate >= tomorrow) return false;
+            if (bookingDate < endOfToday || bookingDate >= endOfTomorrow) return false;
             break;
           case 'this-week':
-            if (bookingDate < startOfDay || bookingDate >= nextWeek) return false;
+            if (bookingDate < startOfWeek || bookingDate >= endOfWeek) return false;
             break;
           case 'this-month':
-            if (bookingDate < startOfDay || bookingDate >= nextMonth) return false;
+            if (bookingDate < startOfMonth || bookingDate >= endOfMonth) return false;
             break;
         }
       }
@@ -1073,8 +1185,10 @@ const Bookings = () => {
       if (a.payment_status !== 'completed' && b.payment_status === 'completed') return -1;
       if (a.payment_status === 'completed' && b.payment_status !== 'completed') return 1;
 
-      // By scheduled time
-      return new Date(getBookingTimestamp(a)) - new Date(getBookingTimestamp(b));
+      // Queue order (ascending) for today's bookings; newest first for multi-day views
+      const aMs = new Date(getBookingTimestamp(a)).getTime() || 0;
+      const bMs = new Date(getBookingTimestamp(b)).getTime() || 0;
+      return aToday && bToday ? aMs - bMs : bMs - aMs;
     });
   }, [bookings, searchTerm, statusFilter, customerTypeFilter, dateFilter, serverTimeVersion]);
 
@@ -1333,6 +1447,8 @@ const Bookings = () => {
         dateFilter={dateFilter}
         onDateChange={setDateFilter}
         onClearFilters={handleClearFilters}
+        totalCount={bookings?.length || 0}
+        filteredCount={filteredBookings.length}
       />
 
       <div className="mb-8 overflow-x-auto">
@@ -1349,6 +1465,9 @@ const Bookings = () => {
           showQueueOrder={true}
           processingPayment={processingPayment}
           onProcessPayment={handleProcessPayment}
+          hasActiveFilters={Boolean(searchTerm.trim()) || statusFilter !== 'all' || customerTypeFilter !== 'all' || dateFilter !== 'all'}
+          totalBookingsCount={bookings?.length || 0}
+          onClearFilters={handleClearFilters}
         />
       </div>
 
