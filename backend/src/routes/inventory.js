@@ -256,7 +256,6 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       'price = COALESCE($4, price)',
       'category = COALESCE($5, category)',
       'stock_level = COALESCE($6, stock_level)',
-      'stock_by_size = COALESCE($7, stock_by_size)',
       'updated_at = CURRENT_TIMESTAMP'
     ];
     const updateParams = [
@@ -265,9 +264,13 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
       sku ?? null,
       price !== undefined ? Number(price) : null,
       category ?? null,
-      finalStockLevel !== undefined ? Number(finalStockLevel) : null,
-      finalStockBySize ?? null
+      finalStockLevel !== undefined ? Number(finalStockLevel) : null
     ];
+
+    if (stock_by_size !== undefined) {
+      updateParams.push(finalStockBySize);
+      updateFields.push(`stock_by_size = $${updateParams.length}`);
+    }
 
     if (image_url !== undefined) {
       updateParams.push(image_url);
@@ -544,7 +547,17 @@ router.get('/barcode/:barcode', authenticate, async (req, res) => {
       return res.status(404).json(notFoundResponse('Product', barcode));
     }
 
-    res.json(successResponse(result.rows[0], 'Product retrieved successfully'));
+    const product = result.rows[0];
+    const imagesResult = await query(
+      'SELECT * FROM product_images WHERE product_id = $1 ORDER BY ranking ASC, created_at ASC',
+      [product.id]
+    );
+    product.images = imagesResult.rows;
+    if (imagesResult.rows.length > 0 && !product.image_url) {
+      product.image_url = imagesResult.rows[0].image_url;
+    }
+
+    res.json(successResponse(product, 'Product retrieved successfully'));
   } catch (error) {
     console.error('SKU search error:', error);
     res.status(400).json(errorResponse(error.message, 'SKU_SEARCH_ERROR', 400));
@@ -555,6 +568,19 @@ router.get('/barcode/:barcode', authenticate, async (req, res) => {
 router.post('/adjust/:id', authenticate, authorize(['admin']), async (req, res) => {
   const { id } = req.params;
   const { adjustment, reason, size } = req.body; // Added size parameter
+
+  const numericAdjustment = Number(adjustment);
+  if (
+    adjustment === undefined ||
+    adjustment === null ||
+    adjustment === '' ||
+    !Number.isFinite(numericAdjustment) ||
+    !Number.isInteger(numericAdjustment) ||
+    numericAdjustment === 0
+  ) {
+    return res.status(400).json(errorResponse('Adjustment must be a non-zero integer', 'INVALID_ADJUSTMENT', 400));
+  }
+
   const client = await getClient();
 
   try {
@@ -572,8 +598,8 @@ router.post('/adjust/:id', authenticate, authorize(['admin']), async (req, res) 
     }
 
     const product = productResult.rows[0];
-    const currentStock = product.stock_level;
-    let newStock = currentStock + adjustment;
+    const currentStock = Number(product.stock_level) || 0;
+    let newStock = currentStock + numericAdjustment;
     let newStockBySize = product.stock_by_size;
 
     // Handle size-specific adjustment
@@ -583,7 +609,7 @@ router.post('/adjust/:id', authenticate, authorize(['admin']), async (req, res) 
       }
 
       const currentSizeStock = Number(newStockBySize[size]) || 0;
-      const newSizeStock = currentSizeStock + adjustment;
+      const newSizeStock = currentSizeStock + numericAdjustment;
 
       if (newSizeStock < 0) {
         await client.query('ROLLBACK');
@@ -620,7 +646,7 @@ router.post('/adjust/:id', authenticate, authorize(['admin']), async (req, res) 
     await client.query(
       `INSERT INTO inventory_movements (product_id, quantity, movement_type, reference_type, reference_id, created_by, note, size)
        VALUES ($1, $2, 'adjustment', 'manual_adjustment', $3, $4, $5, $6)`,
-      [id, adjustment, req.user.id, req.user.id, reason, size || null]
+      [id, numericAdjustment, req.user.id, req.user.id, reason, size || null]
     );
 
     await client.query('COMMIT');
@@ -682,11 +708,11 @@ router.get('/movements', authenticate, async (req, res) => {
       params.push(movement_type);
     }
     if (start_date) {
-      sql += ` AND im.created_at >= $${idx++}`;
+      sql += ` AND (im.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${idx++}::date`;
       params.push(start_date);
     }
     if (end_date) {
-      sql += ` AND im.created_at <= $${idx++}`;
+      sql += ` AND (im.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${idx++}::date`;
       params.push(end_date);
     }
 
@@ -701,8 +727,8 @@ router.get('/movements', authenticate, async (req, res) => {
     let cIdx = 1;
     if (product_id) { countSql += ` AND im.product_id = $${cIdx++}`; countParams.push(product_id); }
     if (movement_type) { countSql += ` AND im.movement_type = $${cIdx++}`; countParams.push(movement_type); }
-    if (start_date) { countSql += ` AND im.created_at >= $${cIdx++}`; countParams.push(start_date); }
-    if (end_date) { countSql += ` AND im.created_at <= $${cIdx++}`; countParams.push(end_date); }
+    if (start_date) { countSql += ` AND (im.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${cIdx++}::date`; countParams.push(start_date); }
+    if (end_date) { countSql += ` AND (im.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${cIdx++}::date`; countParams.push(end_date); }
 
     const countResult = await query(countSql, countParams);
     const total = parseInt(countResult.rows[0].count);

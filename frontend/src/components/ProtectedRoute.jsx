@@ -21,25 +21,31 @@ const ProtectedRoute = ({ children, requiredRole = null, requiredPermission = nu
     return <Navigate to="/login" state={{ from: location }} replace />;
   }
 
-  // Check role requirement
-  if (requiredRole && !hasRole(requiredRole)) {
-    return (
-      <div className="min-h-screen flex items-center justify-center" role="main">
-        <div className="text-center" role="alert" aria-labelledby="access-denied-title">
-          <h1 id="access-denied-title" className="text-2xl font-bold text-gray-900 mb-4">Access Denied</h1>
-          <p className="text-gray-600 mb-4" aria-describedby="access-denied-title">
-            You don't have the required role ({requiredRole}) to access this page.
-          </p>
-          <button
-            onClick={() => window.history.back()}
-            className="btn-primary"
-            aria-label="Go back to previous page"
-          >
-            Go Back
-          </button>
+  // Check role requirement (supports single role string or array of allowed roles)
+  if (requiredRole) {
+    const hasRequiredRole = Array.isArray(requiredRole)
+      ? requiredRole.some((r) => hasRole(r))
+      : hasRole(requiredRole);
+    if (!hasRequiredRole) {
+      const roleLabel = Array.isArray(requiredRole) ? requiredRole.join(' or ') : requiredRole;
+      return (
+        <div className="min-h-screen flex items-center justify-center" role="main">
+          <div className="text-center" role="alert" aria-labelledby="access-denied-title">
+            <h1 id="access-denied-title" className="text-2xl font-bold text-gray-900 mb-4">Access Denied</h1>
+            <p className="text-gray-600 mb-4" aria-describedby="access-denied-title">
+              You don't have the required role ({roleLabel}) to access this page.
+            </p>
+            <button
+              onClick={() => window.history.back()}
+              className="btn-primary"
+              aria-label="Go back to previous page"
+            >
+              Go Back
+            </button>
+          </div>
         </div>
-      </div>
-    );
+      );
+    }
   }
 
   // Check permission requirement

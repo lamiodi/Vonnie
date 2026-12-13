@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../contexts/AuthContext';
-import { getAdminSettings, updateAdminSettings, API_BASE_URL } from '../utils/api';
+import { getAdminSettings, updateAdminSettings, apiGet, apiPut } from '../utils/api';
 import toast from 'react-hot-toast';
 
 const AdminSettings = () => {
@@ -14,36 +14,44 @@ const AdminSettings = () => {
     is_enabled: true,
     message: 'Signups are currently enabled.'
   });
+  const [signupStatusLoaded, setSignupStatusLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    fetchSettings();
-    fetchSignupStatus();
+    Promise.all([fetchSettings(), fetchSignupStatus()]).finally(() => {
+      setLoading(false);
+    });
   }, []);
 
   const fetchSettings = async () => {
     try {
-      setLoading(true);
       const data = await getAdminSettings();
-      setSettings(data);
+      setSettings({
+        enable_online_booking: data?.enable_online_booking !== false,
+        enable_email_notifications: data?.enable_email_notifications !== false,
+        enable_maintenance_mode: Boolean(data?.enable_maintenance_mode)
+      });
     } catch (error) {
       console.error('Error fetching admin settings:', error);
       toast.error('Failed to load admin settings');
-    } finally {
-      setLoading(false);
     }
   };
 
   const fetchSignupStatus = async () => {
     try {
-      const response = await fetch(`${API_BASE_URL}/public/signup-status`);
-      if (response.ok) {
-        const status = await response.json();
+      const status = await apiGet('/public/signup-status');
+      if (status && typeof status.is_enabled === 'boolean') {
         setSignupStatus(status);
+        setSignupStatusLoaded(true);
+      } else {
+        setSignupStatusLoaded(false);
+        toast.error('Failed to load signup status');
       }
     } catch (error) {
       console.error('Error fetching signup status:', error);
+      setSignupStatusLoaded(false);
+      toast.error('Failed to load signup status');
     }
   };
 
@@ -55,39 +63,32 @@ const AdminSettings = () => {
       // Save general settings
       await updateAdminSettings(settings);
       
-      // Save signup status (separate API call)
-      await updateSignupStatus();
+      // Only update signup status if it loaded cleanly (prevents accidental reset on failed load)
+      if (signupStatusLoaded) {
+        try {
+          await updateSignupStatus();
+        } catch (signupErr) {
+          toast.error('General settings saved, but failed to update signup status');
+          return;
+        }
+      }
       
       toast.success('Settings saved successfully');
     } catch (error) {
       console.error('Error saving admin settings:', error);
-      toast.error('Failed to save settings');
+      toast.error(error?.error?.message || error?.message || 'Failed to save settings');
     } finally {
       setSaving(false);
     }
   };
 
   const updateSignupStatus = async () => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${API_BASE_URL}/admin/signup-status`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          is_enabled: signupStatus.is_enabled,
-          message: signupStatus.is_enabled 
-            ? 'Signups are currently enabled.' 
-            : 'Signups are currently disabled. Please contact your administrator.'
-        })
-      });
-      if (!response.ok) throw new Error('Failed to update signup status');
-    } catch (error) {
-      console.error('Error updating signup status:', error);
-      throw error;
-    }
+    return apiPut('/admin/signup-status', {
+      is_enabled: signupStatus.is_enabled,
+      message: signupStatus.is_enabled
+        ? 'Signups are currently enabled.'
+        : 'Signups are currently disabled. Please contact your administrator.'
+    });
   };
 
   const handleInputChange = (e) => {
@@ -152,10 +153,11 @@ const AdminSettings = () => {
                   name="enable_signup"
                   checked={signupStatus.is_enabled}
                   onChange={handleSignupStatusChange}
-                  className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 rounded"
+                  disabled={!signupStatusLoaded}
+                  className="h-4 w-4 text-green-600 focus:ring-green-500 border-gray-300 rounded disabled:opacity-50"
                 />
                 <label htmlFor="enable_signup" className="ml-3 block text-sm font-medium text-gray-700">
-                  Enable Worker Registration (Signup)
+                  Enable Worker Registration (Signup){!signupStatusLoaded ? ' (unavailable — reload failed)' : ''}
                 </label>
               </div>
 

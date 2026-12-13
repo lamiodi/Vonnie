@@ -5,30 +5,8 @@ import { handleError, handleSuccess } from '../utils/errorHandler';
 import { toast } from 'react-hot-toast';
 import { apiGet, apiPost, apiPatch, API_BASE_URL, API_ENDPOINTS, getFullImageUrl } from '../utils/api';
 import { activeOptions, timeRangeLabel } from '../utils/serviceOptions';
+import { formatDateTime, formatDate } from '../utils/formatters';
 import { useAuth } from '../contexts/AuthContext';
-
-// ==========================================
-// CONSTANTS
-// ==========================================
-
-const categories = [
-  { value: '', label: 'All Categories' },
-  { value: 'hair_products', label: 'Hair Products' },
-  { value: 'nail_products', label: 'Nail Products' },
-  { value: 'skin_care', label: 'Skin Care' },
-  { value: 'tools', label: 'Tools & Equipment' },
-  { value: 'accessories', label: 'Accessories' }
-];
-
-const serviceCategories = [
-  { value: '', label: 'All Services' },
-  { value: 'hair', label: 'Hair Services' },
-  { value: 'nail', label: 'Nail Services' },
-  { value: 'skin', label: 'Skin Care Services' },
-  { value: 'massage', label: 'Massage Services' },
-  { value: 'makeup', label: 'Makeup Services' },
-  { value: 'other', label: 'Other Services' }
-];
 
 // ==========================================
 // HELPER: Safe localStorage read
@@ -57,10 +35,13 @@ function sanitizeCustomerInfo(info) {
 // HELPER: Shared booking fetch logic
 // ==========================================
 async function fetchBookingData(bookingNumberOrId, apiGetFn, byId = false) {
+  const lookupValue = byId
+    ? bookingNumberOrId
+    : String(bookingNumberOrId || '').trim().replace(/^#/, '');
   const endpoint = byId
-    ? `${API_ENDPOINTS.BOOKINGS}/${bookingNumberOrId}`
+    ? `${API_ENDPOINTS.BOOKINGS}/${lookupValue}`
     : API_ENDPOINTS.BOOKINGS;
-  const params = byId ? undefined : { booking_number: bookingNumberOrId };
+  const params = byId ? undefined : { booking_number: lookupValue };
 
   const response = await apiGetFn(endpoint, params);
   const booking = Array.isArray(response)
@@ -73,6 +54,12 @@ async function fetchBookingData(bookingNumberOrId, apiGetFn, byId = false) {
   if (!allowedStatuses.includes(booking.status)) {
     throw new Error(
       `Booking cannot be processed. Current status: ${booking.status}. Only bookings with status 'Scheduled', 'In Progress', or 'Completed' can be processed through POS.`
+    );
+  }
+
+  if (booking.payment_status === 'completed') {
+    throw new Error(
+      'This booking has already been paid. To charge for additional products or services, process a separate walk-in sale.'
     );
   }
 
@@ -172,6 +159,7 @@ const POS = () => {
   // Brief add-to-cart visual confirmation on item cards
   const [justAddedKey, setJustAddedKey] = useState(null);
   const justAddedTimerRef = useRef(null);
+  const skuDebounceRef = useRef(null);
 
   // Ref to track mounted state for async effects
   const mountedRef = useRef(true);
@@ -181,6 +169,9 @@ const POS = () => {
       mountedRef.current = false;
       if (justAddedTimerRef.current) {
         clearTimeout(justAddedTimerRef.current);
+      }
+      if (skuDebounceRef.current) {
+        clearTimeout(skuDebounceRef.current);
       }
     };
   }, []);
@@ -219,12 +210,26 @@ const POS = () => {
     return formattedPrice;
   };
 
+  const productCategoryOptions = useMemo(() => {
+    const unique = Array.from(new Set(products.map(p => p.category).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b));
+    return [{ value: '', label: 'All Categories' }, ...unique.map(cat => ({ value: cat, label: cat }))];
+  }, [products]);
+
+  const serviceCategoryOptions = useMemo(() => {
+    const unique = Array.from(new Set(services.map(s => s.category).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b));
+    return [{ value: '', label: 'All Services' }, ...unique.map(cat => ({ value: cat, label: cat }))];
+  }, [services]);
+
   // Memoize filtered products to improve performance
   const filteredProducts = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
     return products.filter(product => {
-      const matchesSearch = product.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-        (product.sku && product.sku.toLowerCase().includes(searchTerm.toLowerCase())) ||
-        (product.barcode && product.barcode.toLowerCase().includes(searchTerm.toLowerCase()));
+      const matchesSearch = !q ||
+        (product.name || '').toLowerCase().includes(q) ||
+        (product.sku && product.sku.toLowerCase().includes(q)) ||
+        (product.barcode && product.barcode.toLowerCase().includes(q));
       const matchesCategory = selectedCategory === '' || product.category === selectedCategory;
       return matchesSearch && matchesCategory;
     });
@@ -232,9 +237,11 @@ const POS = () => {
 
   // Memoize filtered services to improve performance
   const filteredServices = useMemo(() => {
+    const q = serviceSearchTerm.trim().toLowerCase();
     return services.filter(service => {
-      const matchesSearch = service.name.toLowerCase().includes(serviceSearchTerm.toLowerCase()) ||
-        (service.description && service.description.toLowerCase().includes(serviceSearchTerm.toLowerCase()));
+      const matchesSearch = !q ||
+        (service.name || '').toLowerCase().includes(q) ||
+        (service.description && service.description.toLowerCase().includes(q));
       const matchesCategory = selectedServiceCategory === '' || service.category === selectedServiceCategory;
       return matchesSearch && matchesCategory;
     });
@@ -321,13 +328,14 @@ const POS = () => {
   }, [processBookingData]);
 
   const fetchBooking = useCallback(async () => {
-    if (!bookingNumber.trim()) {
+    const cleaned = bookingNumber.trim().replace(/^#/, '');
+    if (!cleaned) {
       handleError(null, 'Please enter a booking number');
       return;
     }
     setBookingLoading(true);
     try {
-      const booking = await fetchBookingData(bookingNumber, apiGet, false);
+      const booking = await fetchBookingData(cleaned, apiGet, false);
       if (booking) {
         await processBookingData(booking);
       } else {
@@ -504,15 +512,19 @@ const POS = () => {
   }, [cart, paymentConfirmed, notifyItemAdded]);
 
   const updateQuantity = useCallback((cartItemId, newQuantity, itemType = 'product') => {
-    if (newQuantity === 0) {
+    if (newQuantity <= 0) {
       removeFromCart(cartItemId, itemType);
       return;
     }
 
     setCart(cart.map(item => {
       if (item.cartItemId === cartItemId && item.type === itemType) {
-        if (itemType === 'product') {
+        if (itemType === 'product' && newQuantity > item.quantity) {
           const product = products.find(p => p.id === item.id);
+          if (!product) {
+            handleError(null, `"${item.name}" is currently out of stock`);
+            return item;
+          }
           let availableStock = product.stock_level;
           if (item.size && product.stock_by_size) {
             availableStock = product.stock_by_size[item.size] || 0;
@@ -626,17 +638,11 @@ const POS = () => {
     }
   }, []);
 
-  const handleSkuInput = useCallback((e) => {
-    const sku = e.target.value;
-    setSkuInput(sku);
-    if (sku.length >= 3 && /^[\dA-Za-z]+$/.test(sku)) {
-      searchProductBySku(sku);
-    }
-  }, []);
-
   const searchProductBySku = useCallback(async (sku) => {
+    const cleaned = String(sku || '').trim();
+    if (!cleaned) return;
     try {
-      const response = await apiGet(API_ENDPOINTS.INVENTORY_BARCODE(sku));
+      const response = await apiGet(API_ENDPOINTS.INVENTORY_BARCODE(cleaned));
       if (response) {
         const product = response;
         if (scanningMode) {
@@ -652,7 +658,21 @@ const POS = () => {
       console.error('Error searching product by SKU:', error);
       handleError(error, 'Product not found with this SKU');
     }
-  }, [scanningMode, addToCart, handleSuccess, handleError]);
+  }, [scanningMode, addToCart]);
+
+  const handleSkuInput = useCallback((e) => {
+    const sku = e.target.value;
+    setSkuInput(sku);
+    if (skuDebounceRef.current) {
+      clearTimeout(skuDebounceRef.current);
+    }
+    const trimmed = sku.trim();
+    if (trimmed.length >= 3 && /^[\dA-Za-z-]+$/.test(trimmed)) {
+      skuDebounceRef.current = setTimeout(() => {
+        searchProductBySku(trimmed);
+      }, 350);
+    }
+  }, [searchProductBySku]);
 
   const toggleScanningMode = useCallback(() => {
     setScanningMode(prev => !prev);
@@ -833,7 +853,10 @@ const POS = () => {
   }, [appliedVoucher, getTotal, customerInfo, buildTransactionData, handlePaymentSuccess]);
 
   const handleZeroDueCheckout = useCallback(async () => {
-    if (getTotal() > 0) return;
+    if (getTotal() > 0 || getSubtotal() <= 0 || !appliedCoupon) {
+      toast.error('Add priced items or services before completing checkout');
+      return;
+    }
     if (!customerInfo.name || !customerInfo.phone) {
       toast.error("Please provide customer name and phone number");
       return;
@@ -858,17 +881,17 @@ const POS = () => {
     } finally {
       setProcessing(false);
     }
-  }, [getTotal, customerInfo, buildTransactionData, handlePaymentSuccess]);
+  }, [getTotal, getSubtotal, appliedCoupon, customerInfo, buildTransactionData, handlePaymentSuccess]);
 
   // Generic payment processor for bank transfer / POS terminal
   const processOfflinePayment = useCallback(async (paymentMethod, paymentReferenceFn, paymentMethodLabel) => {
     if (!customerInfo.name || !customerInfo.phone) {
       toast.error("Please provide customer name and phone number");
-      return;
+      return false;
     }
     if (getTotal() <= 0) {
       toast.error("Invalid payment amount");
-      return;
+      return false;
     }
     setProcessing(true);
     try {
@@ -885,12 +908,15 @@ const POS = () => {
 
       if (isSuccess) {
         handlePaymentSuccess(responseData, paymentMethodLabel);
+        return true;
       } else {
         handleError(null, 'Payment processing failed. Please try again.');
+        return false;
       }
     } catch (error) {
       console.error(`Error processing ${paymentMethodLabel}:`, error);
       handleError(error, `Error processing ${paymentMethodLabel}. Please try again.`);
+      return false;
     } finally {
       setProcessing(false);
     }
@@ -909,17 +935,6 @@ const POS = () => {
     });
   }, []);
 
-  // POS Terminal Payment
-  const handlePosTerminalPayment = useCallback(async () => {
-    setReceiptModal({
-      method: 'physical_pos',
-      label: 'POS Terminal payment',
-      title: 'POS Terminal — Receipt Number',
-      hint: 'Enter the receipt number printed on the POS terminal slip.',
-      value: ''
-    });
-  }, []);
-
   // Confirm the receipt number and record the payment
   const confirmReceiptPayment = useCallback(async () => {
     if (!receiptModal) return;
@@ -928,8 +943,10 @@ const POS = () => {
       toast.error('Please enter the receipt number from the POS slip or transfer receipt');
       return;
     }
-    setReceiptModal(null);
-    await processOfflinePayment(receiptModal.method, () => receipt, receiptModal.label);
+    const ok = await processOfflinePayment(receiptModal.method, () => receipt, receiptModal.label);
+    if (ok) {
+      setReceiptModal(null);
+    }
   }, [receiptModal, processOfflinePayment]);
 
   // Socket.IO Integration (fix #6 - proper dependency array)
@@ -970,11 +987,11 @@ const POS = () => {
       socket.off('payment-failed');
       socket.disconnect();
     };
-  }, [bookingData?.id, clearBooking, fetchProducts]);
+  }, [clearBooking, fetchProducts]);
 
   if (loading) {
     return (
-      <div className="flex justify-center items-center h-screen bg-gray-50">
+      <div className="flex justify-center items-center min-h-[60vh] bg-gray-50">
         <div className="text-center">
           <div className="animate-spin rounded-full h-16 w-16 border-4 border-[#1f1f1f] border-t-transparent mx-auto"></div>
           <p className="mt-4 text-gray-600 font-medium">Loading products...</p>
@@ -984,11 +1001,11 @@ const POS = () => {
   }
 
   return (
-    <div className="flex flex-col h-screen bg-gradient-to-br from-gray-50 to-gray-100 overflow-hidden">
-      <div className="flex flex-1 flex-col lg:flex-row overflow-hidden">
+    <div className="w-full">
+      <div className="flex flex-col lg:flex-row lg:items-start gap-4 lg:gap-6">
         {/* Main Content - Products/Services */}
-        <div className="flex-1 p-4 lg:p-6 overflow-y-auto order-2 lg:order-1">
-          <div className="max-w-7xl mx-auto space-y-4">
+        <div className="flex-1 min-w-0 order-2 lg:order-1">
+          <div className="space-y-4">
             {/* Header */}
             <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 lg:p-6 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
               <div>
@@ -1029,6 +1046,12 @@ const POS = () => {
                   placeholder="Enter booking number (e.g., BK-JOHN-123)"
                   value={bookingNumber}
                   onChange={(e) => setBookingNumber(e.target.value.toUpperCase())}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      fetchBooking();
+                    }
+                  }}
                   className="flex-1 px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                 />
                 <div className="flex gap-2">
@@ -1153,6 +1176,17 @@ const POS = () => {
                   placeholder="Scan or enter SKU..."
                   value={skuInput}
                   onChange={handleSkuInput}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      if (skuDebounceRef.current) {
+                        clearTimeout(skuDebounceRef.current);
+                      }
+                      if (skuInput.trim()) {
+                        searchProductBySku(skuInput.trim());
+                      }
+                    }
+                  }}
                   className={`w-full px-4 py-3 pr-12 border-2 rounded-lg focus:outline-none focus:ring-2 transition ${scanningMode
                     ? 'border-green-300 focus:ring-green-500 bg-green-50'
                     : 'border-gray-300 focus:ring-[#1f1f1f] bg-white'
@@ -1176,8 +1210,8 @@ const POS = () => {
 
             {/* Search and Filters */}
             {activeTab === 'products' && (
-              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-6">
-                <div className="grid grid-cols-2 gap-3">
+              <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-4 lg:p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <input
                     type="text"
                     placeholder="🔍 Search products..."
@@ -1186,11 +1220,12 @@ const POS = () => {
                     className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                   />
                   <select
+                    aria-label="Filter products by category"
                     value={selectedCategory}
                     onChange={(e) => setSelectedCategory(e.target.value)}
                     className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition bg-white"
                   >
-                    {categories.map(category => (
+                    {productCategoryOptions.map(category => (
                       <option key={category.value} value={category.value}>
                         {category.label}
                       </option>
@@ -1212,11 +1247,12 @@ const POS = () => {
                       className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition"
                     />
                     <select
+                      aria-label="Filter services by category"
                       value={selectedServiceCategory}
                       onChange={(e) => setSelectedServiceCategory(e.target.value)}
                       className="px-4 py-2.5 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f] focus:border-transparent transition bg-white"
                     >
-                      {serviceCategories.map(category => (
+                      {serviceCategoryOptions.map(category => (
                         <option key={category.value} value={category.value}>
                           {category.label}
                         </option>
@@ -1226,6 +1262,20 @@ const POS = () => {
                 </div>
 
                 {/* Services Grid */}
+                {filteredServices.length === 0 ? (
+                  <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                    <p className="text-sm font-medium text-gray-700">No services found</p>
+                    {(serviceSearchTerm.trim() || selectedServiceCategory) && (
+                      <button
+                        type="button"
+                        onClick={() => { setServiceSearchTerm(''); setSelectedServiceCategory(''); }}
+                        className="mt-3 px-4 py-1.5 rounded-lg bg-[#1f1f1f] text-white text-xs font-medium hover:bg-black transition"
+                      >
+                        Reset filters
+                      </button>
+                    )}
+                  </div>
+                ) : (
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                   {filteredServices.map(service => {
                     const optionCount = activeOptions(service).length;
@@ -1299,11 +1349,26 @@ const POS = () => {
                     );
                   })}
                 </div>
+                )}
               </div>
             )}
 
             {/* Products Grid */}
             {activeTab === 'products' && (
+              filteredProducts.length === 0 ? (
+                <div className="bg-white rounded-xl shadow-sm border border-gray-200 p-8 text-center">
+                  <p className="text-sm font-medium text-gray-700">No products found</p>
+                  {(searchTerm.trim() || selectedCategory) && (
+                    <button
+                      type="button"
+                      onClick={() => { setSearchTerm(''); setSelectedCategory(''); }}
+                      className="mt-3 px-4 py-1.5 rounded-lg bg-[#1f1f1f] text-white text-xs font-medium hover:bg-black transition"
+                    >
+                      Reset filters
+                    </button>
+                  )}
+                </div>
+              ) : (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
                 {filteredProducts.map(product => {
                   const inCartQty = cartQtyByKey.get(`product-${product.id}`) || 0;
@@ -1379,13 +1444,14 @@ const POS = () => {
                   );
                 })}
               </div>
+              )
             )}
           </div>
         </div>
 
         {/* Cart Sidebar */}
-        <div className="w-full lg:w-[400px] h-[300px] lg:h-auto bg-white border-t lg:border-t-0 lg:border-l border-gray-200 flex flex-col shadow-xl order-1 lg:order-2 overflow-hidden">
-          <div className="p-4 flex flex-col h-full overflow-hidden">
+        <div className="w-full lg:w-[400px] lg:sticky lg:top-4 lg:max-h-[calc(100vh-5rem)] bg-white border border-gray-200 rounded-xl flex flex-col shadow-lg order-1 lg:order-2">
+          <div className="p-4 flex flex-col flex-1 min-h-0">
             <div className="flex items-center justify-between mb-4 flex-shrink-0">
               <h3 className="text-lg font-bold text-gray-900 flex items-center">
                 <svg className="w-5 h-5 mr-2 text-[#1f1f1f]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1393,9 +1459,20 @@ const POS = () => {
                 </svg>
                 Shopping Cart
               </h3>
-              <span className="px-2 py-1 bg-gray-100 text-[#1f1f1f] rounded-full text-xs font-semibold">
-                {cart.length + (bookingData ? 1 : 0) + miscCharges.length}
-              </span>
+              <div className="flex items-center gap-2">
+                {(cart.length > 0 || miscCharges.length > 0 || appliedCoupon || appliedVoucher) && (
+                  <button
+                    type="button"
+                    onClick={clearCart}
+                    className="text-xs text-red-600 hover:text-red-700 font-medium underline"
+                  >
+                    Clear
+                  </button>
+                )}
+                <span className="px-2 py-1 bg-gray-100 text-[#1f1f1f] rounded-full text-xs font-semibold">
+                  {cart.length + (bookingData ? 1 : 0) + miscCharges.length}
+                </span>
+              </div>
             </div>
 
             {/* Customer Info */}
@@ -1427,7 +1504,7 @@ const POS = () => {
             </div>
 
             {/* Cart Items */}
-            <div className="flex-1 overflow-y-auto mb-2 -mx-2 px-2 space-y-2">
+            <div className="flex-1 overflow-y-auto max-h-64 lg:max-h-none mb-2 -mx-2 px-2 space-y-2">
               {/* Miscellaneous Charges Section */}
               <div className="p-3 bg-gray-50 border border-gray-200 rounded-lg mb-2">
                 <div className="flex justify-between items-center mb-2">
@@ -1448,8 +1525,10 @@ const POS = () => {
                         <div className="flex items-center gap-2">
                           <span className="font-bold text-gray-900">₦{formatPrice(charge.amount || 0)}</span>
                           <button
+                            type="button"
                             onClick={() => removeMiscCharge(idx)}
-                            className="text-red-500 hover:text-red-700 opacity-0 group-hover:opacity-100 transition p-1"
+                            aria-label="Remove charge"
+                            className="text-red-500 hover:text-red-700 opacity-100 sm:opacity-70 sm:group-hover:opacity-100 transition p-1"
                             title="Remove charge"
                           >
                             <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
@@ -1685,6 +1764,12 @@ const POS = () => {
                     <span className="text-xl font-bold text-[#1f1f1f]">₦{formatPrice(getTotal())}</span>
                   </div>
 
+                  {bookingData && !paymentConfirmed && getSubtotal() === 0 && (
+                    <div className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-2.5 text-xs text-amber-900 leading-relaxed mb-2">
+                      This booking has no priced services yet. Add services, products, or a charge before completing checkout.
+                    </div>
+                  )}
+
                   {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() === 0 && appliedVoucher && (
                     <button
                       type="button"
@@ -1696,7 +1781,7 @@ const POS = () => {
                     </button>
                   )}
 
-                  {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() === 0 && !appliedVoucher && (
+                  {(bookingData || cart.length > 0 || miscCharges.length > 0) && !paymentConfirmed && getTotal() === 0 && !appliedVoucher && getSubtotal() > 0 && appliedCoupon && (
                     <button
                       type="button"
                       onClick={handleZeroDueCheckout}
@@ -1977,7 +2062,7 @@ const POS = () => {
                         (t.customer_name || '').toLowerCase().includes(q) ||
                         (t.transaction_number || '').toLowerCase().includes(q) ||
                         (t.staff_name || '').toLowerCase().includes(q) ||
-                        (t.misc_charges || []).some(c => (c.name || '').toLowerCase().includes(q))
+                        (Array.isArray(t.misc_charges) && t.misc_charges.some(c => (c.name || '').toLowerCase().includes(q)))
                       );
                     })
                     .map(txn => (
@@ -1995,7 +2080,7 @@ const POS = () => {
                           </div>
                           <p className="text-sm text-gray-700 truncate">{txn.customer_name || 'Walk-in Customer'}</p>
                           <p className="text-xs text-gray-500">
-                            {new Date(txn.created_at).toLocaleString()} • {txn.staff_name || 'Unknown'}
+                            {formatDateTime(txn.created_at)} • {txn.staff_name || 'Unknown'}
                           </p>
                         </div>
                         <div className="text-right ml-4 flex-shrink-0">
@@ -2048,7 +2133,7 @@ const POS = () => {
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Date</span>
-                  <span>{new Date(selectedTransaction.created_at).toLocaleString()}</span>
+                  <span>{formatDateTime(selectedTransaction.created_at)}</span>
                 </div>
                 <div className="flex justify-between text-sm">
                   <span className="text-gray-500">Customer</span>
@@ -2121,6 +2206,10 @@ const POS = () => {
                     const printContent = document.getElementById('receipt-content');
                     if (printContent) {
                       const printWindow = window.open('', '_blank');
+                      if (!printWindow) {
+                        toast.error('Pop-up blocked. Please allow pop-ups to print the receipt.');
+                        return;
+                      }
                       printWindow.document.write(`<html><head><title>Receipt - ${selectedTransaction.transaction_number}</title><style>body{font-family:monospace;padding:20px;max-width:400px;margin:0 auto;}table{width:100%;}</style></head><body>${printContent.innerHTML}</body></html>`);
                       printWindow.document.close();
                       printWindow.print();
@@ -2213,7 +2302,7 @@ const POS = () => {
                               <span className="text-gray-400 ml-2">#{b.booking_number}</span>
                             </div>
                             <div className="text-right">
-                              <div className="text-xs text-gray-500">{new Date(b.scheduled_time).toLocaleDateString()}</div>
+                              <div className="text-xs text-gray-500">{formatDate(b.scheduled_time)}</div>
                               <span className={`text-xs px-1.5 py-0.5 rounded ${
                                 b.status === 'completed' ? 'bg-green-100 text-green-700' :
                                 b.status === 'cancelled' ? 'bg-red-100 text-red-700' :
@@ -2238,7 +2327,7 @@ const POS = () => {
                             </div>
                             <div className="text-right">
                               <div className="font-medium">₦{formatPrice(t.total_amount)}</div>
-                              <div className="text-xs text-gray-500">{new Date(t.created_at).toLocaleDateString()}</div>
+                              <div className="text-xs text-gray-500">{formatDate(t.created_at)}</div>
                             </div>
                           </div>
                         ))}

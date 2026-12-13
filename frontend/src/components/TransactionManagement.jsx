@@ -1,14 +1,31 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { apiGet, apiPost, API_ENDPOINTS } from '../utils/api';
+import { useAuth } from '../contexts/AuthContext';
 import { formatCurrency, formatDateTime } from '../utils/formatters';
-import { handleError, handleSuccess } from '../utils/errorHandler';
+import { handleSuccess } from '../utils/errorHandler';
 import toast from 'react-hot-toast';
 
+const extractErrorMessage = (error, fallback = 'Unexpected error') =>
+  error?.error?.message ||
+  error?.response?.data?.error?.message ||
+  error?.response?.data?.error ||
+  error?.error ||
+  error?.message ||
+  fallback;
+
 const TransactionManagement = () => {
+  const { hasRole } = useAuth();
+  const canVerify = hasRole('admin') || hasRole('manager');
+
   const [transactions, setTransactions] = useState([]);
   const [pendingTransactions, setPendingTransactions] = useState([]);
+  const [pendingTotal, setPendingTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('all');
+  const [page, setPage] = useState(1);
+  const [pagination, setPagination] = useState({ page: 1, limit: 20, total: 0, pages: 1 });
+  const [searchTerm, setSearchTerm] = useState('');
+  const [paymentStatusFilter, setPaymentStatusFilter] = useState('');
   const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [showDetailsModal, setShowDetailsModal] = useState(false);
@@ -21,31 +38,58 @@ const TransactionManagement = () => {
   const [detailsLoading, setDetailsLoading] = useState(false);
   const [transactionDetails, setTransactionDetails] = useState(null);
 
-  // Fetch all transactions
-  const fetchTransactions = async () => {
+  const fetchTransactions = useCallback(async (pageNum = 1) => {
     try {
       setLoading(true);
-      const response = await apiGet(API_ENDPOINTS.POS_TRANSACTIONS);
+      const params = new URLSearchParams({ page: String(pageNum), limit: '20' });
+      if (searchTerm.trim()) params.set('search', searchTerm.trim());
+      if (paymentStatusFilter) params.set('payment_status', paymentStatusFilter);
+      const response = await apiGet(`${API_ENDPOINTS.POS_TRANSACTIONS}?${params.toString()}`);
       setTransactions(response.transactions || (Array.isArray(response) ? response : []));
+      if (response.pagination) {
+        setPagination(response.pagination);
+      } else {
+        setPagination({ page: 1, limit: 20, total: (response.transactions || []).length, pages: 1 });
+      }
     } catch (error) {
       console.error('Error fetching transactions:', error);
+      toast.error(extractErrorMessage(error, 'Failed to load transactions'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [searchTerm, paymentStatusFilter]);
 
-  // Fetch pending verification transactions
-  const fetchPendingTransactions = async () => {
+  const fetchPendingCountOnly = useCallback(async () => {
+    if (!canVerify) return;
+    try {
+      const response = await apiGet(`${API_ENDPOINTS.POS_TRANSACTIONS_PENDING}?page=1&limit=20`);
+      const list = response.transactions || (Array.isArray(response) ? response : []);
+      setPendingTotal(response.pagination?.total ?? list.length);
+    } catch {
+      // Ignore silent badge refresh error
+    }
+  }, [canVerify]);
+
+  const fetchPendingTransactions = useCallback(async (pageNum = 1) => {
+    if (!canVerify) return;
     try {
       setLoading(true);
-      const response = await apiGet(API_ENDPOINTS.POS_TRANSACTIONS_PENDING);
-      setPendingTransactions(response.transactions || (Array.isArray(response) ? response : []));
+      const response = await apiGet(`${API_ENDPOINTS.POS_TRANSACTIONS_PENDING}?page=${pageNum}&limit=20`);
+      const list = response.transactions || (Array.isArray(response) ? response : []);
+      setPendingTransactions(list);
+      setPendingTotal(response.pagination?.total ?? list.length);
+      if (response.pagination) {
+        setPagination(response.pagination);
+      } else {
+        setPagination({ page: 1, limit: 20, total: list.length, pages: 1 });
+      }
     } catch (error) {
       console.error('Error fetching pending transactions:', error);
+      toast.error(extractErrorMessage(error, 'Failed to load pending transactions'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [canVerify]);
 
   // Fetch transaction details
   const fetchTransactionDetails = async (id) => {
@@ -56,7 +100,7 @@ const TransactionManagement = () => {
       setShowDetailsModal(true);
     } catch (error) {
       console.error('Error fetching transaction details:', error);
-      handleError(error, 'Failed to load transaction details');
+      toast.error(extractErrorMessage(error, 'Failed to load transaction details'));
     } finally {
       setDetailsLoading(false);
     }
@@ -64,11 +108,17 @@ const TransactionManagement = () => {
 
   useEffect(() => {
     if (activeTab === 'all') {
-      fetchTransactions();
+      fetchTransactions(page);
     } else if (activeTab === 'pending') {
-      fetchPendingTransactions();
+      fetchPendingTransactions(page);
     }
-  }, [activeTab]);
+  }, [activeTab, page, fetchTransactions, fetchPendingTransactions]);
+
+  useEffect(() => {
+    if (canVerify) {
+      fetchPendingCountOnly();
+    }
+  }, [canVerify, fetchPendingCountOnly]);
 
   const getPaymentStatusColor = (status) => {
     switch (status) {
@@ -100,7 +150,7 @@ const TransactionManagement = () => {
     setSelectedTransaction(transaction);
     setVerificationData({
       payment_reference: '',
-      payment_method: 'card',
+      payment_method: transaction.payment_method || 'card',
       notes: ''
     });
     setShowVerifyModal(true);
@@ -114,7 +164,7 @@ const TransactionManagement = () => {
 
     try {
       setVerificationLoading(true);
-      const response = await apiPost(
+      await apiPost(
         API_ENDPOINTS.POS_TRANSACTION_VERIFY(selectedTransaction.id),
         verificationData
       );
@@ -124,13 +174,14 @@ const TransactionManagement = () => {
       
       // Refresh the data
       if (activeTab === 'all') {
-        fetchTransactions();
+        fetchTransactions(page);
+        fetchPendingCountOnly();
       } else if (activeTab === 'pending') {
-        fetchPendingTransactions();
+        fetchPendingTransactions(page);
       }
     } catch (error) {
       console.error('Error verifying payment:', error);
-      handleError(error, 'Failed to verify payment');
+      toast.error(extractErrorMessage(error, 'Failed to verify payment'));
     } finally {
       setVerificationLoading(false);
     }
@@ -151,7 +202,7 @@ const TransactionManagement = () => {
           <div className="border-b border-gray-200">
             <nav className="-mb-px flex space-x-8">
               <button
-                onClick={() => setActiveTab('all')}
+                onClick={() => { setActiveTab('all'); setPage(1); }}
                 className={`py-2 px-1 border-b-2 font-medium text-sm ${
                   activeTab === 'all'
                     ? 'border-[#1f1f1f] text-[#1f1f1f]'
@@ -160,31 +211,54 @@ const TransactionManagement = () => {
               >
                 All Transactions
               </button>
-              <button
-                onClick={() => setActiveTab('pending')}
-                className={`py-2 px-1 border-b-2 font-medium text-sm ${
-                  activeTab === 'pending'
-                    ? 'border-[#1f1f1f] text-[#1f1f1f]'
-                    : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
-                }`}
-              >
-                Pending Verification
-                {pendingTransactions.length > 0 && (
-                  <span className="ml-2 bg-red-500 text-white text-xs rounded-full px-2 py-1">
-                    {pendingTransactions.length}
-                  </span>
-                )}
-              </button>
+              {canVerify && (
+                <button
+                  onClick={() => { setActiveTab('pending'); setPage(1); }}
+                  className={`py-2 px-1 border-b-2 font-medium text-sm ${
+                    activeTab === 'pending'
+                      ? 'border-[#1f1f1f] text-[#1f1f1f]'
+                      : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
+                  }`}
+                >
+                  Pending Verification
+                  {pendingTotal > 0 && (
+                    <span className="ml-2 bg-red-500 text-white text-xs rounded-full px-2 py-1">
+                      {pendingTotal}
+                    </span>
+                  )}
+                </button>
+              )}
             </nav>
           </div>
         </div>
 
         {/* Transactions Table */}
         <div className="bg-white shadow rounded-lg">
-          <div className="px-6 py-4 border-b border-gray-200">
+          <div className="px-6 py-4 border-b border-gray-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
             <h2 className="text-lg font-medium text-gray-900">
               {activeTab === 'all' ? 'All Transactions' : 'Pending Verification'}
             </h2>
+            {activeTab === 'all' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={searchTerm}
+                  onChange={(e) => { setSearchTerm(e.target.value); setPage(1); }}
+                  placeholder="Search #, customer, ref..."
+                  className="px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
+                />
+                <select
+                  value={paymentStatusFilter}
+                  onChange={(e) => { setPaymentStatusFilter(e.target.value); setPage(1); }}
+                  className="px-3 py-1.5 border border-gray-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
+                >
+                  <option value="">All Payment Status</option>
+                  <option value="completed">Completed</option>
+                  <option value="pending">Pending</option>
+                  <option value="failed">Failed</option>
+                </select>
+              </div>
+            )}
           </div>
 
           {loading ? (
@@ -230,7 +304,7 @@ const TransactionManagement = () => {
                   {currentTransactions.map((transaction) => (
                     <tr key={transaction.id}>
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">
-                        #{transaction.id}
+                        {transaction.transaction_number || `#${String(transaction.id).slice(0, 8)}`}
                       </td>
                       <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-500">
                         {formatDateTime(transaction.created_at)}
@@ -282,7 +356,7 @@ const TransactionManagement = () => {
                         >
                           View Details
                         </button>
-                        {transaction.payment_status === 'pending' && transaction.status !== 'cancelled' && (
+                        {canVerify && transaction.payment_status === 'pending' && transaction.status !== 'cancelled' && (
                           <button
                             onClick={() => openVerifyModal(transaction)}
                             className="text-white hover:bg-black bg-[#1f1f1f] px-3 py-1 rounded-md text-xs font-medium transition-colors"
@@ -310,13 +384,39 @@ const TransactionManagement = () => {
                   </p>
                 </div>
               )}
+
+              {pagination.pages > 1 && (
+                <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-3 border-t border-gray-200 text-sm text-gray-600">
+                  <div>
+                    Page {pagination.page} of {pagination.pages} ({pagination.total} total)
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={page <= 1}
+                      onClick={() => setPage((p) => Math.max(1, p - 1))}
+                      className="px-3 py-1 border border-gray-300 rounded disabled:opacity-40 hover:bg-gray-100"
+                    >
+                      Prev
+                    </button>
+                    <button
+                      type="button"
+                      disabled={page >= pagination.pages}
+                      onClick={() => setPage((p) => Math.min(pagination.pages, p + 1))}
+                      className="px-3 py-1 border border-gray-300 rounded disabled:opacity-40 hover:bg-gray-100"
+                    >
+                      Next
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
           )}
         </div>
 
         {showVerifyModal && (
-          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-50">
-            <div className="relative top-20 mx-auto p-5 border w-96 shadow-lg rounded-md bg-white">
+          <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full p-4 z-50">
+            <div className="relative top-12 sm:top-20 mx-auto p-5 border w-full max-w-md shadow-lg rounded-md bg-white">
               <div className="mt-3">
                 <h3 className="text-lg font-medium text-gray-900 mb-4">Verify Payment</h3>
                 
@@ -353,6 +453,8 @@ const TransactionManagement = () => {
                       <option value="cash">Cash</option>
                       <option value="transfer">Bank Transfer</option>
                       <option value="physical_pos">External POS</option>
+                      <option value="bank_transfer_pos">Bank Transfer POS</option>
+                      <option value="paystack">Paystack</option>
                     </select>
                   </div>
 
@@ -419,7 +521,7 @@ const TransactionManagement = () => {
                   <div className="space-y-6">
                     {/* Transaction Header */}
                     <div className="bg-gray-50 p-4 rounded-lg">
-                      <div className="grid grid-cols-2 gap-4">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <div>
                           <p className="text-sm text-gray-500">Transaction ID</p>
                           <p className="font-medium">#{transactionDetails.id}</p>
@@ -443,7 +545,7 @@ const TransactionManagement = () => {
                     <div>
                       <h4 className="font-medium text-gray-900 mb-2">Customer Information</h4>
                       <div className="bg-gray-50 p-4 rounded-lg">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <p className="text-sm text-gray-500">Name</p>
                             <p className="font-medium">{transactionDetails.customer_name || 'N/A'}</p>
@@ -463,7 +565,7 @@ const TransactionManagement = () => {
                     {/* Transaction Items */}
                     <div>
                       <h4 className="font-medium text-gray-900 mb-2">Transaction Items</h4>
-                      <div className="bg-gray-50 p-4 rounded-lg">
+                      <div className="bg-gray-50 p-4 rounded-lg overflow-x-auto">
                         <table className="min-w-full divide-y divide-gray-200">
                           <thead className="bg-gray-100">
                             <tr>
@@ -550,7 +652,7 @@ const TransactionManagement = () => {
                     <div>
                       <h4 className="font-medium text-gray-900 mb-2">Payment Information</h4>
                       <div className="bg-gray-50 p-4 rounded-lg">
-                        <div className="grid grid-cols-2 gap-4">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                           <div>
                             <p className="text-sm text-gray-500">Subtotal</p>
                             <p className="font-medium">{formatCurrency(transactionDetails.subtotal)}</p>
@@ -590,14 +692,14 @@ const TransactionManagement = () => {
                             </span>
                           </div>
                           {transactionDetails.coupon_code && (
-                            <div className="col-span-2">
+                            <div className="sm:col-span-2">
                               <p className="text-sm text-gray-500">Coupon Used</p>
                               <p className="font-medium">{transactionDetails.coupon_code} {transactionDetails.coupon_name && `- ${transactionDetails.coupon_name}`}</p>
-                              {transactionDetails.discount_percentage && (
-                                <p className="text-xs text-gray-400">{transactionDetails.discount_percentage}% off</p>
+                              {transactionDetails.discount_type === 'percentage' && transactionDetails.discount_value && (
+                                <p className="text-xs text-gray-400">{transactionDetails.discount_value}% off</p>
                               )}
-                              {transactionDetails.fixed_amount && (
-                                <p className="text-xs text-gray-400">₦{transactionDetails.fixed_amount} off</p>
+                              {transactionDetails.discount_type === 'fixed' && transactionDetails.discount_value && (
+                                <p className="text-xs text-gray-400">{formatCurrency(transactionDetails.discount_value)} off</p>
                               )}
                             </div>
                           )}

@@ -22,11 +22,11 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
   } = req.body;
   
   // Validate required fields
-  const requiredFields = ['code', 'name', 'discount_type', 'discount_value'];
+  const requiredFields = ['code', 'name', 'discount_type', 'discount_value', 'valid_from', 'valid_until'];
   const validation = validateRequiredFields(req.body, requiredFields);
   
   if (!validation.isValid) {
-    return res.status(400).json(validationErrorResponse(validation.missingFields, validation.error));
+    return res.status(400).json(errorResponse(validation.error, 'MISSING_REQUIRED_FIELDS', 400));
   }
   
   // Validate data types and formats
@@ -82,10 +82,12 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
   }
   
   try {
+    const normalizedCode = code.trim().toUpperCase();
+
     // Check if coupon code already exists
     const existingCoupon = await query(
       'SELECT id FROM coupons WHERE code = $1',
-      [code.toUpperCase()]
+      [normalizedCode]
     );
     
     if (existingCoupon.rows.length > 0) {
@@ -101,8 +103,8 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
        RETURNING *`,
       [
-        code.toUpperCase(), 
-        name, 
+        normalizedCode, 
+        name.trim(), 
         description, 
         discount_type, 
         discount_value, 
@@ -156,11 +158,41 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
     if (!code || !String(code).trim()) {
       return res.status(400).json(errorResponse('Coupon code is required', 'MISSING_COUPON_CODE', 400));
     }
+    if (name !== undefined && (typeof name !== 'string' || name.trim().length === 0)) {
+      return res.status(400).json(errorResponse('Coupon name must be a non-empty string', 'INVALID_COUPON_NAME', 400));
+    }
+    if (discount_type !== undefined && !['percentage', 'fixed'].includes(discount_type)) {
+      return res.status(400).json(errorResponse('Discount type must be either "percentage" or "fixed"', 'INVALID_DISCOUNT_TYPE', 400));
+    }
     if (discount_value !== undefined && (!Number.isFinite(Number(discount_value)) || Number(discount_value) <= 0)) {
       return res.status(400).json(errorResponse('Discount value must be greater than 0', 'INVALID_DISCOUNT_VALUE', 400));
     }
     if (discount_type === 'percentage' && Number(discount_value) > 100) {
       return res.status(400).json(errorResponse('Percentage discount cannot exceed 100%', 'INVALID_DISCOUNT_VALUE', 400));
+    }
+    if (min_order_amount !== undefined && min_order_amount !== null && (!Number.isFinite(Number(min_order_amount)) || Number(min_order_amount) < 0)) {
+      return res.status(400).json(errorResponse('Minimum order amount must be a non-negative number', 'INVALID_MIN_ORDER_AMOUNT', 400));
+    }
+    if (max_discount_amount !== undefined && max_discount_amount !== null && (!Number.isFinite(Number(max_discount_amount)) || Number(max_discount_amount) < 0)) {
+      return res.status(400).json(errorResponse('Maximum discount amount must be a non-negative number', 'INVALID_MAX_DISCOUNT_AMOUNT', 400));
+    }
+    if (usage_limit !== undefined && usage_limit !== null && (!Number.isInteger(Number(usage_limit)) || Number(usage_limit) <= 0)) {
+      return res.status(400).json(errorResponse('Usage limit must be a positive integer', 'INVALID_USAGE_LIMIT', 400));
+    }
+    if (valid_from) {
+      const fromDate = new Date(valid_from);
+      if (isNaN(fromDate.getTime())) {
+        return res.status(400).json(errorResponse('Invalid valid_from date format', 'INVALID_VALID_FROM_DATE', 400));
+      }
+    }
+    if (valid_until) {
+      const untilDate = new Date(valid_until);
+      if (isNaN(untilDate.getTime())) {
+        return res.status(400).json(errorResponse('Invalid valid_until date format', 'INVALID_VALID_UNTIL_DATE', 400));
+      }
+      if (valid_from && new Date(valid_from) >= untilDate) {
+        return res.status(400).json(errorResponse('valid_until must be after valid_from', 'INVALID_DATE_RANGE', 400));
+      }
     }
     const normalizedCode = String(code).trim().toUpperCase();
     // Check if coupon code already exists (excluding current coupon)
@@ -189,8 +221,8 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
        WHERE id = $11 
        RETURNING *`,
       [
-        code.toUpperCase(), 
-        name, 
+        normalizedCode, 
+        typeof name === 'string' ? name.trim() : name, 
         description, 
         discount_type, 
         discount_value, 
@@ -279,9 +311,10 @@ router.post('/use', authenticate, async (req, res) => {
   if (!code || typeof code !== 'string' || !code.trim()) {
     return res.status(400).json(errorResponse('Coupon code is required', 'MISSING_COUPON_CODE', 400));
   }
-  const client = await getClient();
-  
+  let client;
+
   try {
+    client = await getClient();
     await client.query('BEGIN');
     
     // Get coupon and lock for update
@@ -333,11 +366,11 @@ router.post('/use', authenticate, async (req, res) => {
       usage_logged: !!customer_email
     }, 'Coupon used successfully'));
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Use coupon error:', error);
     res.status(400).json(errorResponse(error.message, 'COUPON_USE_ERROR', 400));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
@@ -386,13 +419,13 @@ router.get('/usage-history', authenticate, authorize(['admin', 'manager']), asyn
     }
     
     if (start_date) {
-      whereClause += ` AND cu.used_at >= $${paramIndex}`;
+      whereClause += ` AND (cu.used_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramIndex}::date`;
       params.push(start_date);
       paramIndex++;
     }
     
     if (end_date) {
-      whereClause += ` AND cu.used_at <= $${paramIndex}`;
+      whereClause += ` AND (cu.used_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramIndex}::date`;
       params.push(end_date);
       paramIndex++;
     }

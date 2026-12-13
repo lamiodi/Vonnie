@@ -6,6 +6,13 @@ import { validateRequiredFields } from '../utils/validation.js';
 
 const router = express.Router();
 
+const VALID_CATEGORIES = [
+  'rent', 'electricity', 'diesel', 'fuel', 'internet', 'product_purchase',
+  'maintenance', 'logistics', 'marketing', 'petty_cash', 'staff_welfare',
+  'refund_or_loss', 'miscellaneous'
+];
+const VALID_PAYMENT_METHODS = ['cash', 'card', 'transfer', 'bank_transfer', 'paystack'];
+
 // Get all expenses with filters
 router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
@@ -115,46 +122,58 @@ router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) 
 // Get expense summary (totals by period)
 router.get('/summary', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
-    const { start_date, end_date } = req.query;
+    const { start_date, end_date, category, payment_method } = req.query;
     
-    let dateFilter = '';
+    let filterClause = '';
     const params = [];
     let paramCount = 0;
     
     if (start_date) {
       paramCount++;
-      dateFilter += ` AND date >= $${paramCount}`;
+      filterClause += ` AND date >= $${paramCount}`;
       params.push(start_date);
     }
     
     if (end_date) {
       paramCount++;
-      dateFilter += ` AND date <= $${paramCount}`;
+      filterClause += ` AND date <= $${paramCount}`;
       params.push(end_date);
     }
     
-    // Default to current month if no dates provided
+    // Default to current Lagos month if no dates provided
     if (!start_date && !end_date) {
-      dateFilter = ` AND date >= date_trunc('month', CURRENT_DATE) AND date <= date_trunc('month', CURRENT_DATE) + interval '1 month' - interval '1 day'`;
+      filterClause += ` AND date >= date_trunc('month', (NOW() AT TIME ZONE 'Africa/Lagos')::date)::date AND date <= (date_trunc('month', (NOW() AT TIME ZONE 'Africa/Lagos')::date) + interval '1 month' - interval '1 day')::date`;
+    }
+
+    if (category) {
+      paramCount++;
+      filterClause += ` AND category = $${paramCount}`;
+      params.push(category);
+    }
+
+    if (payment_method) {
+      paramCount++;
+      filterClause += ` AND payment_method = $${paramCount}`;
+      params.push(payment_method);
     }
     
     const totalResult = await query(
-      `SELECT COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${dateFilter}`,
+      `SELECT COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${filterClause}`,
       params
     );
     
     const byCategoryResult = await query(
-      `SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${dateFilter} GROUP BY category ORDER BY total DESC`,
+      `SELECT category, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${filterClause} GROUP BY category ORDER BY total DESC`,
       params
     );
     
     const byPaymentResult = await query(
-      `SELECT payment_method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${dateFilter} GROUP BY payment_method ORDER BY total DESC`,
+      `SELECT payment_method, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${filterClause} GROUP BY payment_method ORDER BY total DESC`,
       params
     );
     
     const byDayResult = await query(
-      `SELECT date, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${dateFilter} GROUP BY date ORDER BY date DESC LIMIT 30`,
+      `SELECT date, COALESCE(SUM(amount), 0) as total, COUNT(*) as count FROM expenses WHERE 1=1 ${filterClause} GROUP BY date ORDER BY date DESC LIMIT 30`,
       params
     );
     
@@ -178,7 +197,7 @@ router.get('/today', authenticate, authorize(['admin', 'manager']), async (req, 
       `SELECT e.*, u.name as recorded_by_name
        FROM expenses e
        LEFT JOIN users u ON e.recorded_by = u.id
-       WHERE e.date = CURRENT_DATE
+       WHERE e.date = (NOW() AT TIME ZONE 'Africa/Lagos')::date
        ORDER BY e.created_at DESC`
     );
     
@@ -202,8 +221,8 @@ router.get('/this-week', authenticate, authorize(['admin', 'manager']), async (r
       `SELECT e.*, u.name as recorded_by_name
        FROM expenses e
        LEFT JOIN users u ON e.recorded_by = u.id
-       WHERE e.date >= date_trunc('week', CURRENT_DATE)
-       AND e.date <= date_trunc('week', CURRENT_DATE) + interval '6 days'
+       WHERE e.date >= date_trunc('week', (NOW() AT TIME ZONE 'Africa/Lagos')::date)::date
+       AND e.date <= (date_trunc('week', (NOW() AT TIME ZONE 'Africa/Lagos')::date) + interval '6 days')::date
        ORDER BY e.date DESC, e.created_at DESC`
     );
     
@@ -250,28 +269,22 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
   // Validate required fields
   const validation = validateRequiredFields(req.body, ['date', 'amount', 'category', 'payment_method']);
   if (!validation.isValid) {
-    return res.status(400).json(validationErrorResponse(validation.missingFields, validation.error));
+    return res.status(400).json(errorResponse(validation.error, 'MISSING_REQUIRED_FIELDS', 400));
   }
   
   // Validate amount
   const numericAmount = Number(amount);
-  if (isNaN(numericAmount) || numericAmount <= 0) {
+  if (!Number.isFinite(numericAmount) || numericAmount <= 0) {
     return res.status(400).json(errorResponse('Amount must be a positive number', 'INVALID_AMOUNT', 400));
   }
   
   // Validate category
-  const validCategories = [
-    'rent', 'electricity', 'diesel', 'fuel', 'internet', 'product_purchase',
-    'maintenance', 'logistics', 'marketing', 'petty_cash', 'staff_welfare',
-    'refund_or_loss', 'miscellaneous'
-  ];
-  if (!validCategories.includes(category)) {
+  if (!VALID_CATEGORIES.includes(category)) {
     return res.status(400).json(errorResponse('Invalid expense category', 'INVALID_CATEGORY', 400));
   }
   
   // Validate payment method
-  const validPaymentMethods = ['cash', 'card', 'transfer', 'bank_transfer', 'paystack'];
-  if (!validPaymentMethods.includes(payment_method)) {
+  if (!VALID_PAYMENT_METHODS.includes(payment_method)) {
     return res.status(400).json(errorResponse('Invalid payment method', 'INVALID_PAYMENT_METHOD', 400));
   }
   
@@ -305,6 +318,20 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
 router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   const { id } = req.params;
   const { date, amount, category, payment_method, supplier, description, receipt_reference } = req.body;
+
+  let parsedAmount = amount;
+  if (amount !== undefined) {
+    parsedAmount = Number(amount);
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      return res.status(400).json(errorResponse('Amount must be a positive number', 'INVALID_AMOUNT', 400));
+    }
+  }
+  if (category !== undefined && !VALID_CATEGORIES.includes(category)) {
+    return res.status(400).json(errorResponse('Invalid expense category', 'INVALID_CATEGORY', 400));
+  }
+  if (payment_method !== undefined && !VALID_PAYMENT_METHODS.includes(payment_method)) {
+    return res.status(400).json(errorResponse('Invalid payment method', 'INVALID_PAYMENT_METHOD', 400));
+  }
   
   try {
     // Get old values for audit
@@ -327,7 +354,7 @@ router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, re
            updated_at = CURRENT_TIMESTAMP
        WHERE id = $8
        RETURNING *`,
-      [date, amount, category, payment_method, supplier, description, receipt_reference, id]
+      [date, parsedAmount, category, payment_method, supplier, description, receipt_reference, id]
     );
     
     // Log audit (gracefully handle if audit_logs table doesn't exist)

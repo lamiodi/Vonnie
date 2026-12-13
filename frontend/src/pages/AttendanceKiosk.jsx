@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { apiPost, apiGet, API_BASE_URL } from '../utils/api';
 import api from '../utils/api';
-import { getLagosNowParts, LAGOS_TIMEZONE } from '../utils/lagosTime';
+import { getLagosNowParts, getServerNow, LAGOS_TIMEZONE } from '../utils/lagosTime';
 
 // Shop schedule (Lagos time). The kiosk checkout gate opens at closing:
 // 8:30 PM Mon–Sat and 7:00 PM on Sunday. Tuesdays the shop is closed.
@@ -23,30 +23,35 @@ if (KIOSK_TOKEN) {
 }
 
 const AttendanceKiosk = () => {
-  const [time, setTime] = useState(new Date());
+  const [time, setTime] = useState(() => getServerNow());
   const [scanning, setScanning] = useState(false);
   const [message, setMessage] = useState(null);
   const [messageType, setMessageType] = useState('info'); // 'info', 'success', 'error'
   const [attendanceData, setAttendanceData] = useState([]);
   const [loadingAttendance, setLoadingAttendance] = useState(true);
+  const messageTimerRef = useRef(null);
   const navigate = useNavigate();
 
-  // Update clock every second
+  // Update clock every second synced to Lagos server time
   useEffect(() => {
-    const timer = setInterval(() => setTime(new Date()), 1000);
+    const timer = setInterval(() => setTime(getServerNow()), 1000);
     return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    };
   }, []);
 
   // Fetch attendance data
   const fetchAttendance = async () => {
     try {
-      const today = new Date().toISOString().split('T')[0];
       const response = await apiGet(`/attendance/today`);
       const data = response.data || response;
       setAttendanceData(data || []);
     } catch (error) {
       console.error('Error fetching attendance:', error);
-      setAttendanceData([]);
     } finally {
       setLoadingAttendance(false);
     }
@@ -61,7 +66,9 @@ const AttendanceKiosk = () => {
 
   // Helper functions for display
   const formatTime = (timeString) => {
+    if (!timeString) return '-';
     const date = new Date(timeString);
+    if (isNaN(date.getTime())) return '-';
     return date.toLocaleTimeString('en-US', { 
       timeZone: LAGOS_TIMEZONE,
       hour: '2-digit', 
@@ -147,6 +154,10 @@ const AttendanceKiosk = () => {
   };
 
   const handleScan = async () => {
+    if (messageTimerRef.current) {
+      clearTimeout(messageTimerRef.current);
+      messageTimerRef.current = null;
+    }
     try {
       setScanning(true);
       setMessageType('info');
@@ -236,19 +247,19 @@ const AttendanceKiosk = () => {
       }
       
       // Clear success message after 4 seconds
-      setTimeout(() => setMessage(null), 4000);
+      messageTimerRef.current = setTimeout(() => setMessage(null), 4000);
 
     } catch (error) {
       setMessageType('error');
       setMessage(error.response?.data?.error || error.message || 'Scan failed. Please try again.');
-      setTimeout(() => setMessage(null), 5000);
+      messageTimerRef.current = setTimeout(() => setMessage(null), 5000);
     } finally {
       setScanning(false);
     }
   };
 
   return (
-    <div className="min-h-screen bg-[#1f1f1f] flex flex-col items-center justify-center p-4">
+    <div className="relative min-h-screen bg-[#1f1f1f] flex flex-col items-center justify-center p-4 pt-16 sm:pt-4">
       {/* Exit Button */}
       <button 
         onClick={() => navigate('/attendance')}
@@ -270,11 +281,11 @@ const AttendanceKiosk = () => {
           <h1 className="text-gray-300 text-lg font-semibold tracking-widest uppercase mb-2">
             Vonne <span className="text-2xl font-extrabold text-white">X2X</span> Attendance
           </h1>
-          <div className="text-6xl sm:text-7xl font-bold text-white tracking-tight mb-2">
-            {time.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
+          <div className="text-4xl sm:text-6xl md:text-7xl font-bold text-white tracking-tight mb-2">
+            {time.toLocaleTimeString('en-US', { timeZone: LAGOS_TIMEZONE, hour: '2-digit', minute: '2-digit', second: '2-digit' })}
           </div>
           <div className="text-gray-400 mt-3 text-lg">
-            {time.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
+            {time.toLocaleDateString('en-US', { timeZone: LAGOS_TIMEZONE, weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}
           </div>
           <div className="mt-4 flex items-center justify-center gap-2">
             <span className="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
@@ -331,7 +342,7 @@ const AttendanceKiosk = () => {
         {/* Attendance Display */}
         <div className="border-t border-gray-800 bg-black/30">
           <div className="p-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <h3 className="text-lg font-semibold text-gray-200 flex items-center gap-2">
                 <svg className="w-5 h-5 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
@@ -369,7 +380,7 @@ const AttendanceKiosk = () => {
             ) : (
               <div className="space-y-3 max-h-64 overflow-y-auto">
                 {attendanceData.map((record) => (
-                  <div key={record.id} className="flex items-center justify-between p-4 bg-gray-800/50 rounded-lg border border-gray-700 hover:bg-gray-700/50 transition-colors">
+                  <div key={record.id} className="flex flex-wrap items-center justify-between gap-3 p-4 bg-gray-800/50 rounded-lg border border-gray-700 hover:bg-gray-700/50 transition-colors">
                     <div className="flex items-center gap-3">
                       <div className="w-10 h-10 bg-white/10 rounded-full flex items-center justify-center border border-white/20">
                         <span className="text-gray-200 font-medium text-sm">

@@ -1,12 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import { apiGet, API_BASE_URL, API_ENDPOINTS } from '../utils/api';
 import { handleError, handleSuccess } from '../utils/errorHandler';
+import { getLagosNowParts, LAGOS_TIMEZONE } from '../utils/lagosTime';
+
+const addDaysToDateStr = (dateStr, deltaDays) => {
+  const [y, m, d] = dateStr.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+};
 
 const Reports = () => {
   const [reportType, setReportType] = useState('sales');
-  const [dateRange, setDateRange] = useState({
-    startDate: new Date(new Date().setDate(new Date().getDate() - 30)).toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0]
+  const [dateRange, setDateRange] = useState(() => {
+    const todayLagos = getLagosNowParts().dateStr;
+    return {
+      startDate: addDaysToDateStr(todayLagos, -30),
+      endDate: todayLagos
+    };
   });
   const [reportData, setReportData] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -18,6 +28,7 @@ const Reports = () => {
 
   const fetchReport = async () => {
     setLoading(true);
+    setReportData(null);
     try {
       const params = {
         start_date: dateRange.startDate,
@@ -55,6 +66,7 @@ const Reports = () => {
       const response = await apiGet(endpoint, params);
       setReportData(response.data || response);
     } catch (error) {
+      setReportData(null);
       handleError(error, 'Failed to load report data');
     } finally {
       setLoading(false);
@@ -94,18 +106,20 @@ const Reports = () => {
     if (dateString.includes('-')) {
       const parts = dateString.split('-');
       if (parts.length === 3) {
-        // Daily format: YYYY-MM-DD
-        return new Date(dateString).toLocaleDateString('en-US', {
+        // Daily format: YYYY-MM-DD (format at noon Lagos to avoid UTC midnight shift)
+        return new Date(`${parts[0]}-${parts[1]}-${parts[2]}T12:00:00+01:00`).toLocaleDateString('en-US', {
           year: 'numeric',
           month: 'short',
-          day: 'numeric'
+          day: 'numeric',
+          timeZone: LAGOS_TIMEZONE
         });
       } else if (parts.length === 2) {
         // Monthly format: YYYY-MM
-        const date = new Date(parts[0], parts[1] - 1, 1);
+        const date = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, 15, 12, 0, 0));
         return date.toLocaleDateString('en-US', {
           year: 'numeric',
-          month: 'long'
+          month: 'long',
+          timeZone: LAGOS_TIMEZONE
         });
       }
     }
@@ -115,7 +129,8 @@ const Reports = () => {
       return new Date(dateString).toLocaleDateString('en-US', {
         year: 'numeric',
         month: 'short',
-        day: 'numeric'
+        day: 'numeric',
+        timeZone: LAGOS_TIMEZONE
       });
     } catch (error) {
       return 'Invalid Date';
@@ -137,6 +152,8 @@ const Reports = () => {
       case 'coupons':
         // Coupons returns an object with summary metrics even when coupons array may be empty
         return typeof data === 'object';
+      case 'missed_attendance':
+        return Array.isArray(data) && data.length > 0;
       default:
         return !!data;
     }
@@ -225,21 +242,21 @@ const Reports = () => {
         pushRow(['Total Coupons', reportData.total_coupons || 0]);
         pushRow(['Active Coupons', reportData.active_coupons || 0]);
         pushRow(['Expired Coupons', reportData.expired_coupons || 0]);
-        pushRow(['Total Usage', reportData.total_usage || 0]);
+        pushRow(['Total Usage (Period)', reportData.total_actual_usage ?? reportData.total_usage ?? 0]);
         lines.push('');
         pushSectionHeader('Coupons Details');
-        pushRow(['Coupon Code', 'Discount Type', 'Discount Value', 'Used Count', 'Usage Limit', 'Usage Rate', 'Status', 'Valid Until']);
+        pushRow(['Coupon Code', 'Discount Type', 'Discount Value', 'Used Count (Period)', 'Usage Limit', 'Usage Rate', 'Status', 'Valid Until']);
         (reportData.coupons || []).forEach(c => {
-          const usageRateDisplay = typeof c.usage_rate === 'string' ? c.usage_rate : `${c.usage_rate}%`;
+          const usageRateDisplay = c.usage_rate === 'Unlimited' ? 'Unlimited' : `${String(c.usage_rate ?? 0).replace(/%$/, '')}%`;
           pushRow([
             c.code,
             c.discount_type,
             c.discount_type === 'percentage' ? `${c.discount_value}%` : formatCurrency(c.discount_value || 0),
-            c.used_count || 0,
+            c.actual_usage_count ?? c.used_count ?? 0,
             c.usage_limit || '',
             usageRateDisplay,
             c.status,
-            c.valid_until ? formatDate(new Date(c.valid_until).toISOString().split('T')[0]) : ''
+            c.valid_until ? formatDate(c.valid_until) : ''
           ]);
         });
         break;
@@ -570,8 +587,7 @@ const Reports = () => {
 
     // Handle backend response structure
     const coupons = reportData.coupons || [];
-    const totalDiscount = coupons.reduce((sum, item) => sum + parseFloat(item.discount_amount || 0) * parseInt(item.used_count || 0), 0);
-    const totalUsage = reportData.total_usage || 0;
+    const totalUsage = reportData.total_actual_usage ?? reportData.total_usage ?? 0;
     const activeCoupons = reportData.active_coupons || 0;
     const totalCoupons = reportData.total_coupons || 0;
     const expiredCoupons = reportData.expired_coupons || 0;
@@ -633,10 +649,10 @@ const Reports = () => {
                         : formatCurrency(item.discount_value || 0)}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {item.used_count}
+                      {item.actual_usage_count ?? item.used_count ?? 0}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-900">
-                      {typeof item.usage_rate === 'string' ? item.usage_rate : `${item.usage_rate}%`}
+                      {item.usage_rate === 'Unlimited' ? 'Unlimited' : `${String(item.usage_rate ?? 0).replace(/%$/, '')}%`}
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap">
                       <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
@@ -659,7 +675,7 @@ const Reports = () => {
   };
 
   const renderMissedAttendanceReport = () => {
-    if (!reportData || !Array.isArray(reportData)) return <div className="p-6 text-center text-gray-500">No missed attendance records found</div>;
+    if (!reportData || !Array.isArray(reportData) || reportData.length === 0) return <div className="p-6 text-center text-gray-500">No missed attendance records found</div>;
 
     return (
       <div className="bg-white rounded-lg shadow overflow-hidden">
@@ -750,7 +766,7 @@ const Reports = () => {
         {groupedData.length > 0 && (
           <div className="bg-white rounded-lg shadow overflow-hidden">
             <div className="px-6 py-4 border-b border-gray-200">
-              <h3 className="text-lg font-medium text-gray-900">Daily Expense Trend</h3>
+              <h3 className="text-lg font-medium text-gray-900">{groupBy.charAt(0).toUpperCase() + groupBy.slice(1)} Expense Trend</h3>
             </div>
             <div className="overflow-x-auto">
               <table className="min-w-full divide-y divide-gray-200">
@@ -922,7 +938,7 @@ const Reports = () => {
       const url = window.URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url;
-      a.download = `customer_contact_list_${new Date().toISOString().split('T')[0]}.csv`;
+      a.download = `customer_contact_list_${getLagosNowParts().dateStr}.csv`;
       document.body.appendChild(a);
       a.click();
       window.URL.revokeObjectURL(url);
@@ -933,10 +949,10 @@ const Reports = () => {
   };
 
   return (
-    <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
+    <div className="p-4 sm:p-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <h1 className="text-3xl font-bold text-gray-900">Reports & Analytics</h1>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <button
             onClick={handleExportCustomers}
             className="bg-[#1f1f1f] hover:bg-black text-white px-4 py-2 rounded-md font-medium transition-colors flex items-center"
@@ -983,7 +999,7 @@ const Reports = () => {
             <span id="report-type-help" className="sr-only">Select the type of report to generate</span>
           </div>
 
-          {(reportType === 'sales' || reportType === 'bookings' || reportType === 'expenses') && (
+          {(reportType === 'sales' || reportType === 'expenses') && (
             <div>
               <label htmlFor="group-by" className="block text-sm font-medium text-gray-700 mb-2">
                 Group By

@@ -6,7 +6,7 @@ import { successResponse, errorResponse } from '../utils/apiResponse.js';
 const router = express.Router();
 
 // Get audit logs with filters
-router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+router.get('/', authenticate, authorize(['admin']), async (req, res) => {
   try {
     const { entity_type, entity_id, user_id, action, start_date, end_date, limit = 50, offset = 0 } = req.query;
     
@@ -55,13 +55,13 @@ router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) 
     
     if (start_date) {
       paramCount++;
-      sql += ` AND al.created_at >= $${paramCount}`;
+      sql += ` AND (al.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramCount}::date`;
       params.push(start_date);
     }
     
     if (end_date) {
       paramCount++;
-      sql += ` AND al.created_at < ($${paramCount}::date + INTERVAL '1 day')`;
+      sql += ` AND (al.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramCount}::date`;
       params.push(end_date);
     }
     
@@ -91,16 +91,19 @@ router.get('/', authenticate, authorize(['admin', 'manager']), async (req, res) 
 });
 
 // Get fraud alerts (suspicious activity)
-router.get('/fraud-alerts', authenticate, authorize(['admin', 'manager']), async (req, res) => {
+router.get('/fraud-alerts', authenticate, authorize(['admin']), async (req, res) => {
   try {
     const alerts = [];
     
-    // Check for duplicate payment references
+    // Check for duplicate payment references (excluding empty strings and cancelled/failed attempts)
     const duplicateRefs = await query(`
       SELECT payment_reference, COUNT(*) as count
       FROM pos_transactions
       WHERE payment_reference IS NOT NULL
-      AND created_at >= CURRENT_DATE - INTERVAL '30 days'
+      AND TRIM(payment_reference) != ''
+      AND status != 'cancelled'
+      AND payment_status != 'failed'
+      AND (created_at AT TIME ZONE 'Africa/Lagos')::date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '30 days'
       GROUP BY payment_reference
       HAVING COUNT(*) > 1
     `);
@@ -122,7 +125,7 @@ router.get('/fraud-alerts', authenticate, authorize(['admin', 'manager']), async
       WHERE e.payment_method = 'cash'
       AND e.amount > 50000
       AND (e.receipt_reference IS NULL OR e.receipt_reference = '')
-      AND e.date >= CURRENT_DATE - INTERVAL '30 days'
+      AND e.date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '30 days'
       ORDER BY e.amount DESC
     `);
     
@@ -135,20 +138,24 @@ router.get('/fraud-alerts', authenticate, authorize(['admin', 'manager']), async
       });
     }
     
-    // Check for unusually high expense entries (above category average)
+    // Check for unusually high expense entries (exclude candidate row from its own category baseline)
     const unusualExpenses = await query(`
-      WITH category_avg AS (
-        SELECT category, AVG(amount) as avg_amount, STDDEV(amount) as stddev_amount
-        FROM expenses
-        WHERE date >= CURRENT_DATE - INTERVAL '90 days'
-        GROUP BY category
-      )
       SELECT e.*, u.name as recorded_by_name, ca.avg_amount
       FROM expenses e
       LEFT JOIN users u ON e.recorded_by = u.id
-      JOIN category_avg ca ON e.category = ca.category
-      WHERE e.amount > ca.avg_amount + (2 * COALESCE(ca.stddev_amount, 0))
-      AND e.date >= CURRENT_DATE - INTERVAL '7 days'
+      JOIN LATERAL (
+        SELECT AVG(e2.amount) as avg_amount, STDDEV(e2.amount) as stddev_amount, COUNT(*) as peer_count
+        FROM expenses e2
+        WHERE e2.category = e.category
+          AND e2.id != e.id
+          AND e2.date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '90 days'
+      ) ca ON true
+      WHERE e.date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '7 days'
+        AND ca.peer_count >= 2
+        AND (
+          (COALESCE(ca.stddev_amount, 0) > 0 AND e.amount > ca.avg_amount + (2 * ca.stddev_amount))
+          OR (COALESCE(ca.stddev_amount, 0) = 0 AND e.amount > ca.avg_amount * 2)
+        )
       ORDER BY e.amount DESC
     `);
     
@@ -163,12 +170,13 @@ router.get('/fraud-alerts', authenticate, authorize(['admin', 'manager']), async
     
     // Check for frequent voids/cancellations by same user
     const frequentCancellations = await query(`
-      SELECT created_by, COUNT(*) as cancel_count
-      FROM pos_transactions
-      WHERE status = 'cancelled'
-      AND created_at >= CURRENT_DATE - INTERVAL '7 days'
-      AND created_by IS NOT NULL
-      GROUP BY created_by
+      SELECT COALESCE(u.name, 'Unknown') as staff_name, pt.created_by, COUNT(*) as cancel_count
+      FROM pos_transactions pt
+      LEFT JOIN users u ON pt.created_by = u.id
+      WHERE pt.status = 'cancelled'
+      AND (pt.created_at AT TIME ZONE 'Africa/Lagos')::date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '7 days'
+      AND pt.created_by IS NOT NULL
+      GROUP BY pt.created_by, u.name
       HAVING COUNT(*) > 3
       ORDER BY cancel_count DESC
     `);
@@ -182,13 +190,15 @@ router.get('/fraud-alerts', authenticate, authorize(['admin', 'manager']), async
       });
     }
     
-    // Check for refunds after already refunded
+    // Check for multiple refunds logged against the same transaction
     const doubleRefunds = await query(`
-      SELECT id, transaction_number, payment_status, created_at, updated_at
-      FROM pos_transactions
-      WHERE payment_status = 'refunded'
-      AND updated_at > created_at + INTERVAL '1 day'
-      AND created_at >= CURRENT_DATE - INTERVAL '30 days'
+      SELECT entity_id as transaction_id, COUNT(*) as refund_count, MAX(created_at) as last_refund_at
+      FROM audit_logs
+      WHERE action = 'refund'
+      AND entity_id IS NOT NULL
+      AND (created_at AT TIME ZONE 'Africa/Lagos')::date >= (NOW() AT TIME ZONE 'Africa/Lagos')::date - INTERVAL '30 days'
+      GROUP BY entity_id
+      HAVING COUNT(*) > 1
     `);
     
     if (doubleRefunds.rows.length > 0) {

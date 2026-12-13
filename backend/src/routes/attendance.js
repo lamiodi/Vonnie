@@ -132,7 +132,7 @@ router.post('/checkin', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'worker_id is required' });
     }
 
-    if (req.user.role === 'staff' && req.user.id !== worker_id) {
+    if (req.user.role !== 'admin' && req.user.role !== 'manager' && req.user.id !== worker_id) {
       return res.status(403).json({ error: 'You can only check in for yourself.' });
     }
 
@@ -254,7 +254,7 @@ router.post('/checkout', authenticate, async (req, res) => {
       return res.status(400).json({ error: 'worker_id is required' });
     }
 
-    if (req.user.role === 'staff' && req.user.id !== worker_id) {
+    if (req.user.role !== 'admin' && req.user.role !== 'manager' && req.user.id !== worker_id) {
       return res.status(403).json({ error: 'You can only check out for yourself.' });
     }
 
@@ -285,19 +285,30 @@ router.post('/checkout', authenticate, async (req, res) => {
       locationVerificationStatus = 'flagged';
     }
 
+    const existingCheckIn = await query(
+      'SELECT id, check_out_time FROM attendance WHERE worker_id = $1 AND date = $2',
+      [worker_id, today]
+    );
+    if (existingCheckIn.rows.length === 0) {
+      return res.status(404).json({ error: 'No check-in record found for today' });
+    }
+    if (existingCheckIn.rows[0].check_out_time) {
+      return res.status(400).json({ error: 'Already checked out today' });
+    }
+
     const result = await query(
       `UPDATE attendance 
        SET check_out_time = $1, 
            check_out_latitude = $2, 
            check_out_longitude = $3,
            location_verification_status = COALESCE(location_verification_status, $4)
-       WHERE worker_id = $5 AND date = $6 
+       WHERE worker_id = $5 AND date = $6 AND check_out_time IS NULL
        RETURNING *`,
       [new Date().toISOString(), latitude || null, longitude || null, locationVerificationStatus, worker_id, today]
     );
 
     if (result.rows.length === 0) {
-      return res.status(404).json({ error: 'No check-in record found for today' });
+      return res.status(400).json({ error: 'Already checked out today' });
     }
 
     // Update user status to 'offline' on checkout only after confirming a check-in existed
@@ -485,8 +496,8 @@ router.post('/verify-fingerprint', authenticate, async (req, res) => {
     if (!worker_id) {
       return res.status(400).json({ error: 'Worker ID is required' });
     }
-    if (req.user.role === 'staff' && String(worker_id) !== String(req.user.id)) {
-      return res.status(403).json({ error: 'Staff can only verify their own attendance' });
+    if (req.user.role !== 'admin' && req.user.role !== 'manager' && String(worker_id) !== String(req.user.id)) {
+      return res.status(403).json({ error: 'You can only verify your own attendance' });
     }
 
     if (isShopClosedDay()) {
@@ -789,8 +800,11 @@ router.post('/time-off', authenticate, async (req, res) => {
     if (!worker_id || !start_date || !end_date || !reason) {
       return res.status(400).json({ error: 'worker_id, start_date, end_date, and reason are required' });
     }
+    if (String(end_date) < String(start_date)) {
+      return res.status(400).json({ error: 'end_date cannot be earlier than start_date' });
+    }
 
-    if (req.user.role === 'staff' && req.user.id !== worker_id) {
+    if (req.user.role !== 'admin' && req.user.role !== 'manager' && req.user.id !== worker_id) {
       return res.status(403).json({ error: 'You can only submit time-off requests for yourself.' });
     }
 
@@ -855,10 +869,18 @@ router.put('/time-off/:id', authenticate, authorize(['admin', 'manager']), async
       return res.status(400).json({ error: 'Status must be "approved" or "rejected"' });
     }
 
+    const existingReq = await query('SELECT status FROM time_off_requests WHERE id = $1', [id]);
+    if (existingReq.rows.length === 0) {
+      return res.status(404).json({ error: 'Time-off request not found' });
+    }
+    if (existingReq.rows[0].status !== 'pending') {
+      return res.status(400).json({ error: 'This request has already been reviewed' });
+    }
+
     const result = await query(
       `UPDATE time_off_requests
        SET status = $1, reviewed_by = $2, review_notes = $3, reviewed_at = CURRENT_TIMESTAMP
-       WHERE id = $4
+       WHERE id = $4 AND status = 'pending'
        RETURNING *`,
       [status, req.user.id, review_notes || null, id]
     );
@@ -886,8 +908,11 @@ router.post('/correction-request', authenticate, async (req, res) => {
     if (!worker_id || !date || !reason) {
       return res.status(400).json({ error: 'worker_id, date, and reason are required' });
     }
+    if (!requested_check_in && !requested_check_out) {
+      return res.status(400).json({ error: 'Please provide at least a requested check-in or check-out time' });
+    }
 
-    if (req.user.role === 'staff' && req.user.id !== worker_id) {
+    if (req.user.role !== 'admin' && req.user.role !== 'manager' && req.user.id !== worker_id) {
       return res.status(403).json({ error: 'You can only submit correction requests for yourself.' });
     }
 
@@ -998,6 +1023,10 @@ router.put('/correction-requests/:id', authenticate, authorize(['admin', 'manage
     }
 
     const correctionReq = requestResult.rows[0];
+    if (correctionReq.status !== 'pending') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'This request has already been reviewed' });
+    }
 
     // Update the request status
     const updateResult = await client.query(
@@ -1053,7 +1082,7 @@ router.get('/today', requireKioskOrUser, async (req, res) => {
       `SELECT a.id, a.worker_id, a.check_in_time, a.check_out_time, a.status, a.location_verification_status, u.name as worker_name
        FROM attendance a
        JOIN users u ON a.worker_id = u.id
-       WHERE (a.check_in_time AT TIME ZONE 'Africa/Lagos')::date = $1::date
+       WHERE a.date = $1::date
        ORDER BY a.check_in_time ASC`,
       [today]
     );

@@ -1,7 +1,50 @@
 import React, { useState, useEffect } from 'react';
 import { apiGet, apiPost, apiPut, apiPatch, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
+import { LAGOS_TIMEZONE, getServerNow } from '../utils/lagosTime';
 import toast from 'react-hot-toast';
+
+const extractErrorMessage = (error, fallback = 'Unexpected error') =>
+  error?.error?.message ||
+  error?.response?.data?.error?.message ||
+  error?.response?.data?.error ||
+  error?.message ||
+  fallback;
+
+const toLagosDateTimeLocal = (iso) => {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: LAGOS_TIMEZONE,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(d);
+  const get = (type) => parts.find((p) => p.type === type)?.value || '00';
+  const hour = get('hour') === '24' ? '00' : get('hour');
+  return `${get('year')}-${get('month')}-${get('day')}T${hour}:${get('minute')}`;
+};
+
+const toLagosIso = (localStr) => {
+  if (!localStr) return localStr;
+  if (/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(localStr)) {
+    return `${localStr}:00+01:00`;
+  }
+  return localStr;
+};
+
+const getCouponStatus = (coupon) => {
+  if (!coupon.is_active) return 'Inactive';
+  const now = getServerNow();
+  if (coupon.valid_until && new Date(coupon.valid_until) <= now) return 'Expired';
+  if (coupon.valid_from && new Date(coupon.valid_from) > now) return 'Scheduled';
+  if (coupon.usage_limit && Number(coupon.used_count || 0) >= Number(coupon.usage_limit)) return 'Exhausted';
+  return 'Active';
+};
 
 const CouponManagement = () => {
   const { hasRole } = useAuth();
@@ -30,6 +73,7 @@ const CouponManagement = () => {
   });
 
   const isAdmin = hasRole('admin') || hasRole('manager');
+  const canViewUsage = hasRole('admin') || hasRole('manager');
 
   useEffect(() => {
     fetchCoupons();
@@ -41,6 +85,7 @@ const CouponManagement = () => {
       setCoupons(Array.isArray(response) ? response : (response.data || []));
     } catch (error) {
       console.error('Error fetching coupons:', error);
+      toast.error(extractErrorMessage(error, 'Failed to load coupons'));
     } finally {
       setLoading(false);
     }
@@ -58,11 +103,11 @@ const CouponManagement = () => {
     if (!formData.valid_from) errors.valid_from = 'Valid from date is required';
     if (!formData.valid_until) errors.valid_until = 'Valid until date is required';
     
-    // Date validation
+    // Date validation (Africa/Lagos wall clock)
     if (formData.valid_from && formData.valid_until) {
-      const fromDate = new Date(formData.valid_from);
-      const untilDate = new Date(formData.valid_until);
-      const now = new Date();
+      const fromDate = new Date(toLagosIso(formData.valid_from));
+      const untilDate = new Date(toLagosIso(formData.valid_until));
+      const now = getServerNow();
       
       if (fromDate >= untilDate) {
         errors.valid_until = 'Valid until date must be after valid from date';
@@ -103,7 +148,8 @@ const CouponManagement = () => {
     
     setFormData(prev => ({
       ...prev,
-      [name]: value
+      [name]: value,
+      ...(name === 'discount_type' && value === 'fixed' ? { max_discount_amount: '' } : {})
     }));
   };
 
@@ -139,11 +185,15 @@ const CouponManagement = () => {
       // Format data for API
       const submitData = {
         ...formData,
-        code: formData.code.toUpperCase(),
+        code: formData.code.trim().toUpperCase(),
         discount_value: parseFloat(formData.discount_value),
         min_order_amount: formData.min_order_amount ? parseFloat(formData.min_order_amount) : 0,
-        max_discount_amount: formData.max_discount_amount ? parseFloat(formData.max_discount_amount) : null,
-        usage_limit: formData.usage_limit ? parseInt(formData.usage_limit) : null
+        max_discount_amount: formData.discount_type === 'percentage' && formData.max_discount_amount
+          ? parseFloat(formData.max_discount_amount)
+          : null,
+        usage_limit: formData.usage_limit ? parseInt(formData.usage_limit, 10) : null,
+        valid_from: toLagosIso(formData.valid_from),
+        valid_until: toLagosIso(formData.valid_until)
       };
       
       if (editingCoupon) {
@@ -157,7 +207,7 @@ const CouponManagement = () => {
       toast.success(editingCoupon ? 'Coupon updated successfully!' : 'Coupon created successfully!');
     } catch (error) {
       console.error('Error saving coupon:', error);
-      toast.error('Error saving coupon: ' + (error.response?.data?.error || error.message));
+      toast.error('Error saving coupon: ' + extractErrorMessage(error));
     } finally {
       setIsSubmitting(false);
     }
@@ -174,8 +224,8 @@ const CouponManagement = () => {
       min_order_amount: coupon.min_order_amount?.toString() || '',
       max_discount_amount: coupon.max_discount_amount?.toString() || '',
       usage_limit: coupon.usage_limit?.toString() || '',
-      valid_from: coupon.valid_from ? new Date(coupon.valid_from).toISOString().slice(0, 16) : '',
-      valid_until: coupon.valid_until ? new Date(coupon.valid_until).toISOString().slice(0, 16) : ''
+      valid_from: toLagosDateTimeLocal(coupon.valid_from),
+      valid_until: toLagosDateTimeLocal(coupon.valid_until)
     });
     setShowForm(true);
   };
@@ -188,7 +238,7 @@ const CouponManagement = () => {
         toast.success('Coupon deactivated successfully!');
       } catch (error) {
         console.error('Error deactivating coupon:', error);
-        toast.error('Error deactivating coupon: ' + (error.response?.data?.error || error.message));
+        toast.error('Error deactivating coupon: ' + extractErrorMessage(error));
       }
     }
   };
@@ -224,6 +274,7 @@ const CouponManagement = () => {
       });
     } catch (error) {
       console.error('Error fetching usage history:', error);
+      toast.error(extractErrorMessage(error, 'Failed to load usage history'));
       setUsageHistory([]);
     } finally {
       setUsageLoading(false);
@@ -244,7 +295,8 @@ const CouponManagement = () => {
   };
 
   const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString();
+    if (!dateString) return '—';
+    return new Date(dateString).toLocaleDateString('en-NG', { timeZone: LAGOS_TIMEZONE });
   };
 
   const isExpired = (coupon) => {
@@ -261,8 +313,8 @@ const CouponManagement = () => {
   }
 
   return (
-    <div className="p-6">
-      <div className="flex justify-between items-center mb-6">
+    <div className="p-4 sm:p-6">
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
         <h1 className="text-3xl font-bold text-gray-800">Coupon Management</h1>
         {isAdmin && (
           <button
@@ -287,7 +339,7 @@ const CouponManagement = () => {
         <div className="bg-white rounded-lg shadow p-4">
           <div className="text-sm font-medium text-gray-500">Active Coupons</div>
           <div className="text-2xl font-bold text-green-600">
-            {coupons.filter(c => c.is_active && new Date(c.valid_until) > new Date()).length}
+            {coupons.filter(c => getCouponStatus(c) === 'Active').length}
           </div>
         </div>
         <div className="bg-white rounded-lg shadow p-4">
@@ -314,7 +366,7 @@ const CouponManagement = () => {
 
       {/* Create/Edit Form Modal */}
       {showForm && (
-        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50" role="dialog" aria-modal="true" aria-labelledby="form-title">
+        <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4 z-50" role="dialog" aria-modal="true" aria-labelledby="form-title">
           <div className="bg-white rounded-lg p-6 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
             <div className="flex justify-between items-center mb-4">
               <h2 id="form-title" className="text-xl font-semibold">
@@ -650,7 +702,7 @@ const CouponManagement = () => {
                           ></div>
                         </div>
                       )}
-                      {coupon.used_count > 0 && (
+                      {canViewUsage && coupon.used_count > 0 && (
                         <button
                           onClick={() => handleViewUsage(coupon)}
                           className="text-xs text-[#1f1f1f] hover:text-black mt-1 underline"
@@ -668,26 +720,26 @@ const CouponManagement = () => {
                       </div>
                     </td>
                     <td className="px-6 py-4 whitespace-nowrap" role="cell">
-                      <span className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${
-                        coupon.is_active 
-                          ? new Date(coupon.valid_until) > new Date()
+                      {(() => {
+                        const statusLabel = getCouponStatus(coupon);
+                        const statusClasses =
+                          statusLabel === 'Active'
                             ? 'bg-green-100 text-green-800'
-                            : 'bg-yellow-100 text-yellow-800'
-                          : 'bg-red-100 text-red-800'
-                      }`} role="status" aria-label={`Coupon status: ${
-                        coupon.is_active 
-                          ? new Date(coupon.valid_until) > new Date()
-                            ? 'Active'
-                            : 'Expired'
-                          : 'Inactive'
-                      }`}>
-                        {coupon.is_active 
-                          ? new Date(coupon.valid_until) > new Date()
-                            ? 'Active'
-                            : 'Expired'
-                          : 'Inactive'
-                        }
-                      </span>
+                            : statusLabel === 'Scheduled'
+                            ? 'bg-blue-100 text-blue-800'
+                            : statusLabel === 'Expired' || statusLabel === 'Exhausted'
+                            ? 'bg-yellow-100 text-yellow-800'
+                            : 'bg-red-100 text-red-800';
+                        return (
+                          <span
+                            className={`inline-flex px-2 py-1 text-xs font-semibold rounded-full ${statusClasses}`}
+                            role="status"
+                            aria-label={`Coupon status: ${statusLabel}`}
+                          >
+                            {statusLabel}
+                          </span>
+                        );
+                      })()}
                     </td>
                     {isAdmin && (
                       <td className="px-6 py-4 whitespace-nowrap text-sm font-medium" role="cell">
@@ -822,7 +874,32 @@ const CouponManagement = () => {
               </table>
             </div>
 
-            <div className="flex justify-end mt-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mt-6">
+              {usageStats.total > usageStats.limit ? (
+                <div className="flex items-center gap-2 text-xs text-gray-600">
+                  <button
+                    type="button"
+                    disabled={usageStats.offset <= 0 || usageLoading}
+                    onClick={() => fetchUsageHistory(selectedCoupon.id, Math.max(0, Math.floor(usageStats.offset / usageStats.limit) - 1))}
+                    className="px-3 py-1.5 border border-gray-300 rounded disabled:opacity-40 hover:bg-gray-100"
+                  >
+                    Prev
+                  </button>
+                  <span>
+                    Page {Math.floor(usageStats.offset / usageStats.limit) + 1} of {Math.max(1, Math.ceil(usageStats.total / usageStats.limit))}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={usageStats.offset + usageStats.limit >= usageStats.total || usageLoading}
+                    onClick={() => fetchUsageHistory(selectedCoupon.id, Math.floor(usageStats.offset / usageStats.limit) + 1)}
+                    className="px-3 py-1.5 border border-gray-300 rounded disabled:opacity-40 hover:bg-gray-100"
+                  >
+                    Next
+                  </button>
+                </div>
+              ) : (
+                <div />
+              )}
               <button
                 onClick={closeUsageModal}
                 className="px-4 py-2 bg-gray-300 text-gray-700 rounded-md hover:bg-gray-400 focus:outline-none focus:ring-2 focus:ring-gray-500"

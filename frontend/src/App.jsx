@@ -72,9 +72,23 @@ function App() {
                 <Route path="attendance" element={<Attendance />} />
                 <Route path="coupons" element={<Coupons />} />
                 <Route path="vouchers" element={<Vouchers />} />
-                <Route path="reports" element={<Reports />} />
+                <Route
+                  path="reports"
+                  element={
+                    <ProtectedRoute requiredRole={['admin', 'manager']}>
+                      <Reports />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route path="transactions" element={<TransactionManagement />} />
-                <Route path="expenses" element={<Expenses />} />
+                <Route
+                  path="expenses"
+                  element={
+                    <ProtectedRoute requiredRole={['admin', 'manager']}>
+                      <Expenses />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="admin-settings"
                   element={

@@ -20,16 +20,18 @@ router.get('/', authenticate, async (req, res) => {
         SET current_status = 'available'
         WHERE u.current_status = 'busy'
         AND NOT EXISTS (
-          SELECT 1 
-          FROM booking_workers bw
-          JOIN bookings b ON bw.booking_id = b.id
-          WHERE bw.worker_id = u.id
-          AND bw.status = 'active'
+          SELECT 1
+          FROM bookings b
+          LEFT JOIN booking_workers bw
+            ON bw.booking_id = b.id
+            AND bw.worker_id = u.id
+            AND bw.status = 'active'
+          WHERE (bw.worker_id = u.id OR (b.worker_id = u.id AND b.status IN ('in-progress', 'scheduled')))
           AND (
-            (b.status = 'in-progress' AND DATE(b.scheduled_time) = CURRENT_DATE)
+            (b.status = 'in-progress' AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date = (NOW() AT TIME ZONE 'Africa/Lagos')::date)
             OR (
-              b.status = 'scheduled' 
-              AND b.scheduled_time <= CURRENT_TIMESTAMP 
+              b.status = 'scheduled'
+              AND b.scheduled_time <= CURRENT_TIMESTAMP
               AND (b.scheduled_time + (COALESCE(b.duration, 60) * interval '1 minute')) > CURRENT_TIMESTAMP
             )
           )
@@ -222,6 +224,25 @@ router.post('/', authenticate, authorize(['admin', 'manager']), async (req, res)
 router.put('/:id', authenticate, authorize(['admin', 'manager']), async (req, res) => {
   try {
     const { name, email, phone, role, is_active } = req.body;
+
+    const targetRes = await query('SELECT id, role FROM users WHERE id = $1', [req.params.id]);
+    if (targetRes.rows.length === 0) {
+      return res.status(404).json(notFoundResponse('Worker not found'));
+    }
+    if (targetRes.rows[0].role === 'admin' && req.user.role !== 'admin') {
+      return res.status(403).json(errorResponse(
+        'Only admin can modify admin accounts',
+        'INSUFFICIENT_PERMISSIONS',
+        403
+      ));
+    }
+    if (is_active !== undefined && req.user.role !== 'admin') {
+      return res.status(403).json(errorResponse(
+        'Only admin can archive or reactivate workers',
+        'INSUFFICIENT_PERMISSIONS',
+        403
+      ));
+    }
     
     // Validate fields if provided
     if (name !== undefined && !name) {
@@ -369,7 +390,11 @@ router.get('/:id/schedule', authenticate, async (req, res) => {
       return res.json(getDefaultWorkerSchedule());
     }
     
-    res.json(scheduleResult.rows);
+    res.json(scheduleResult.rows.map(r => ({
+      ...r,
+      start_time: r.start_time ? String(r.start_time).slice(0, 5) : r.start_time,
+      end_time: r.end_time ? String(r.end_time).slice(0, 5) : r.end_time
+    })));
   } catch (error) {
     console.error('Get worker schedule error:', error);
     res.status(400).json({ error: error.message });
@@ -388,9 +413,19 @@ router.put('/:id/schedule', authenticate, authorize(['admin', 'manager']), async
       });
     }
     
-    // Validate each schedule slot
+    // Normalize HH:MM:SS -> HH:MM and validate each schedule slot
+    const normalizedSchedule = schedule.map(slot => ({
+      ...slot,
+      start_time: typeof slot.start_time === 'string' && /^\d{2}:\d{2}:\d{2}$/.test(slot.start_time)
+        ? slot.start_time.slice(0, 5)
+        : slot.start_time,
+      end_time: typeof slot.end_time === 'string' && /^\d{2}:\d{2}:\d{2}$/.test(slot.end_time)
+        ? slot.end_time.slice(0, 5)
+        : slot.end_time
+    }));
+
     const validationErrors = [];
-    schedule.forEach((slot, index) => {
+    normalizedSchedule.forEach((slot, index) => {
       if (typeof slot.day_of_week !== 'number' || slot.day_of_week < 0 || slot.day_of_week > 6) {
         validationErrors.push(`Slot ${index}: day_of_week must be a number between 0-6 (0=Sunday, 6=Saturday)`);
       }
@@ -403,7 +438,7 @@ router.put('/:id/schedule', authenticate, authorize(['admin', 'manager']), async
         validationErrors.push(`Slot ${index}: end_time must be in HH:MM format (24-hour)`);
       }
       
-      if (slot.start_time && slot.end_time && slot.start_time >= slot.end_time) {
+      if (slot.is_available === true && slot.start_time && slot.end_time && slot.start_time >= slot.end_time) {
         validationErrors.push(`Slot ${index}: start_time must be before end_time`);
       }
       
@@ -437,7 +472,7 @@ router.put('/:id/schedule', authenticate, authorize(['admin', 'manager']), async
       await client.query('DELETE FROM worker_schedules WHERE worker_id = $1', [req.params.id]);
       
       const defaultsByDay = new Map(getDefaultWorkerSchedule().map(d => [d.day_of_week, d]));
-      for (const slot of schedule) {
+      for (const slot of normalizedSchedule) {
         const dayDefault = defaultsByDay.get(slot.day_of_week);
         const fallbackStart = dayDefault ? dayDefault.start_time : '09:00';
         const fallbackEnd = dayDefault ? dayDefault.end_time : '20:30';

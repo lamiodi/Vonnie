@@ -225,7 +225,13 @@ export function validateStringLength(str, options = {}) {
   const trimmedValue = trim ? stringValue.trim() : stringValue;
 
   // Check empty string
-  if (!allowEmpty && trimmedValue.length === 0) {
+  if (trimmedValue.length === 0) {
+    if (allowEmpty) {
+      return {
+        isValid: true,
+        message: 'String length is valid'
+      };
+    }
     return {
       isValid: false,
       message: 'String cannot be empty'

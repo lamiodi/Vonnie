@@ -5,6 +5,7 @@ import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueInventoryAdjustment, getCachedProducts, updateCachedProductStock, getPendingInventoryAdjustments } from '../services/offlineStore';
 import { servicePriceLabel, summarizeOptions } from '../utils/serviceOptions';
+import { LAGOS_TIMEZONE } from '../utils/lagosTime';
 import ImageManagerModal from './ImageManagerModal';
 import { Upload, ArrowUp, ArrowDown, Star, Trash2, Image as ImageIcon, Plus, Link as LinkIcon, Loader2, Globe, Eye, EyeOff, ExternalLink } from 'lucide-react';
 
@@ -57,40 +58,42 @@ const Inventory = () => {
   const [movementFilter, setMovementFilter] = useState('');
   const [movementTypeFilter, setMovementTypeFilter] = useState('');
 
-  // Channel selector state
-  const [formChannels, setFormChannels] = useState([]);
-  const AVAILABLE_CHANNELS = ['walk-in', 'pos', 'online', 'booking'];
+  // Submit guard state
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const isAdmin = hasRole('admin');
   const isManager = hasRole('manager');
   const canManageInventory = isAdmin || isManager;
-  const canEditOrDelete = isAdmin;
+  const canEditProduct = isAdmin || isManager;
+  const canDeleteProduct = isAdmin;
   const canEditService = isAdmin || isManager;
 
 
   useEffect(() => {
-    fetchProducts();
-    fetchServices();
+    Promise.all([fetchProducts(), fetchServices()]).finally(() => setLoading(false));
   }, []);
 
   const fetchProducts = async () => {
     try {
       const response = await apiGet(API_ENDPOINTS.INVENTORY);
-      setProducts(Array.isArray(response) ? response : (response.data || []));
+      const list = Array.isArray(response) ? response : (response.data || []);
+      setProducts(list);
+      return list;
     } catch (error) {
       console.error('Error fetching products:', error);
+      return [];
     }
   };
 
   const fetchServices = async () => {
     try {
       const response = await apiGet(API_ENDPOINTS.SERVICES);
-      setServices(Array.isArray(response) ? response : (response.data || []));
+      const list = Array.isArray(response) ? response : (response.data || []);
+      setServices(list);
+      return list;
     } catch (error) {
       console.error('Error fetching services:', error);
-    } finally {
-      if (activeTab === 'services') setLoading(false);
+      return [];
     }
   };
 
@@ -135,12 +138,6 @@ const Inventory = () => {
       fetchMovements(movementTypeFilter);
     }
   }, [activeTab, movementTypeFilter]);
-
-  useEffect(() => {
-    if (products.length >= 0 && services.length >= 0) {
-      setLoading(false);
-    }
-  }, [products, services]);
 
   // Derived filtered data
   const filteredProducts = products.filter(p => 
@@ -232,16 +229,16 @@ const Inventory = () => {
           }
         });
       }
-      if (!formData.name.trim()) errors.name = 'Product name is required';
-      if (!formData.sku.trim()) errors.sku = 'SKU is required';
-      if (!formData.category.trim()) errors.category = 'Category is required';
+      if (!(formData.name || '').trim()) errors.name = 'Product name is required';
+      if (!(formData.sku || '').trim()) errors.sku = 'SKU is required';
+      if (!(formData.category || '').trim()) errors.category = 'Category is required';
     } else {
       // Service validation
       if (!hasFormOptions && (!formData.duration || parseInt(formData.duration) <= 0)) {
         errors.duration = 'Duration is required';
       }
-      if (!formData.name.trim()) errors.name = 'Service name is required';
-      if (!formData.category.trim()) errors.category = 'Category is required';
+      if (!(formData.name || '').trim()) errors.name = 'Service name is required';
+      if (!(formData.category || '').trim()) errors.category = 'Category is required';
 
       if (hasFormOptions) {
         const names = new Set();
@@ -506,15 +503,14 @@ const Inventory = () => {
     if (activeTab === 'products') {
       const hasSizeStock = item.stock_by_size && Object.keys(item.stock_by_size).length > 0;
       setUseSizeStock(hasSizeStock);
-      setFormChannels(item.channels || []);
       setFormData({
         ...formData,
-        name: item.name,
+        name: item.name || '',
         description: item.description || '',
-        sku: item.sku,
-        price: item.price,
-        category: item.category,
-        stock_level: item.stock_level,
+        sku: item.sku || '',
+        price: item.price ?? '',
+        category: item.category || '',
+        stock_level: item.stock_level ?? 0,
         stock_by_size: hasSizeStock ? item.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 },
         images: itemImages,
         image_url: item.image_url || itemImages[0]?.image_url || ''
@@ -523,11 +519,11 @@ const Inventory = () => {
       setOptionsDirty(false);
       setFormData({
         ...formData,
-        name: item.name,
+        name: item.name || '',
         description: item.description || '',
-        price: item.price,
-        category: item.category,
-        duration: item.duration,
+        price: item.price ?? '',
+        category: item.category || '',
+        duration: item.duration ?? '',
         max_duration: item.max_duration || '',
         images: itemImages,
         image_url: item.image_url || itemImages[0]?.image_url || '',
@@ -584,7 +580,6 @@ const Inventory = () => {
     setEditingItem(null);
     setShowAddForm(false);
     setFormErrors({});
-    setFormChannels([]);
     setFormImageUrlInput('');
     setFormImageTab('upload');
   };
@@ -620,20 +615,24 @@ const Inventory = () => {
     try {
       const product = await apiGet(API_ENDPOINTS.INVENTORY_BARCODE(barcode));
       setScannedProduct(product);
-      if (scanningMode) {
+      if (scanningMode && canEditProduct) {
         // Auto-fill form for quick stock adjustment
         const hasSizeStock = product.stock_by_size && Object.keys(product.stock_by_size).length > 0;
+        const itemImages = product.images && Array.isArray(product.images) && product.images.length > 0
+          ? [...product.images].sort((a, b) => (a.ranking || 0) - (b.ranking || 0))
+          : (product.image_url ? [{ id: 'init', image_url: product.image_url, ranking: 1, is_primary: true }] : []);
         setUseSizeStock(hasSizeStock);
         setFormData({
-          name: product.name,
+          ...formData,
+          name: product.name || '',
           description: product.description || '',
-          sku: product.sku,
-          price: product.price,
-          category: product.category,
-          stock_level: product.stock_level,
+          sku: product.sku || '',
+          price: product.price ?? '',
+          category: product.category || '',
+          stock_level: product.stock_level ?? 0,
           stock_by_size: hasSizeStock ? product.stock_by_size : { S: 0, M: 0, L: 0, XL: 0 },
-          image_url: product.image_url || '',
-          images: Array.isArray(product.images) ? product.images : (product.image_url ? [product.image_url] : [])
+          image_url: product.image_url || itemImages[0]?.image_url || '',
+          images: itemImages
         });
         setEditingItem(product);
         setShowAddForm(true);
@@ -678,7 +677,7 @@ const Inventory = () => {
           >
             {scanningMode ? '📱 Scanning ON' : '📱 Enable Scanner'}
           </button>
-          {canManageInventory && (
+          {canManageInventory && (activeTab === 'products' || activeTab === 'services') && (
             <button
               onClick={() => {
                 resetForm();
@@ -693,7 +692,7 @@ const Inventory = () => {
       </div>
 
       {/* Tabs */}
-      <div className="flex border-b border-gray-200 mb-6 sticky top-0 bg-white z-10">
+      <div className="flex flex-wrap items-center gap-y-2 border-b border-gray-200 mb-6 sticky top-0 bg-white z-10">
         <button
           onClick={() => setActiveTab('products')}
           className={`py-2 px-6 font-medium text-sm transition-colors duration-200 border-b-2 ${activeTab === 'products'
@@ -721,7 +720,7 @@ const Inventory = () => {
         >
           📋 Movements
         </button>
-        <div className="ml-auto w-1/3 min-w-[200px] pb-2">
+        <div className="sm:ml-auto w-full sm:w-1/3 sm:min-w-[200px] pb-2">
           <input
             type="text"
             placeholder={`Search ${activeTab}...`}
@@ -771,7 +770,7 @@ const Inventory = () => {
                   <div><strong>Price:</strong> ₦{parseFloat(scannedProduct.price || 0).toFixed(2)}</div>
                 </div>
                 <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-2">
-                  {canEditOrDelete && (
+                  {canEditProduct && (
                     <button
                       onClick={() => handleEdit(scannedProduct)}
                       className="px-3 py-1 bg-[#1f1f1f] text-white text-sm rounded hover:bg-black"
@@ -816,9 +815,12 @@ const Inventory = () => {
                             <div className="flex items-center space-x-3">
                               <button
                                 type="button"
-                                onClick={() => handleOpenImageModal(product, 'product')}
-                                className="w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-[#1f1f1f] transition cursor-pointer relative group flex items-center justify-center"
-                                title="Click to view & manage images"
+                                onClick={canManageInventory ? () => handleOpenImageModal(product, 'product') : undefined}
+                                disabled={!canManageInventory}
+                                className={`w-10 h-10 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 transition relative group flex items-center justify-center ${
+                                  canManageInventory ? 'hover:ring-2 hover:ring-[#1f1f1f] cursor-pointer' : 'cursor-default'
+                                }`}
+                                title={canManageInventory ? 'Click to view & manage images' : product.name}
                               >
                                 {product.image_url || product.images?.[0]?.image_url ? (
                                   <img
@@ -858,18 +860,20 @@ const Inventory = () => {
                             <span className={`px-2 py-1 text-xs rounded-full ${stockStatus.color}`}>{stockStatus.status}</span>
                           </td>
                           <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                            <button
-                              onClick={() => handleOpenImageModal(product, 'product')}
-                              className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded transition"
-                              title="Manage & rank images"
-                            >
-                              📷 Images {product.images?.length ? `(${product.images.length})` : ''}
-                            </button>
-                            {canEditOrDelete && (
-                              <>
-                                <button onClick={() => handleEdit(product)} className="text-[#1f1f1f] hover:text-black">Edit</button>
-                                <button onClick={() => handleDelete(product)} className="text-red-600 hover:text-red-900">Delete</button>
-                              </>
+                            {canManageInventory && (
+                              <button
+                                onClick={() => handleOpenImageModal(product, 'product')}
+                                className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 px-2.5 py-1 rounded transition"
+                                title="Manage & rank images"
+                              >
+                                📷 Images {product.images?.length ? `(${product.images.length})` : ''}
+                              </button>
+                            )}
+                            {canEditProduct && (
+                              <button onClick={() => handleEdit(product)} className="text-[#1f1f1f] hover:text-black">Edit</button>
+                            )}
+                            {canDeleteProduct && (
+                              <button onClick={() => handleDelete(product)} className="text-red-600 hover:text-red-900">Delete</button>
                             )}
                           </td>
                         </tr>
@@ -937,9 +941,12 @@ const Inventory = () => {
                           <div className="flex items-center space-x-3">
                             <button
                               type="button"
-                              onClick={() => handleOpenImageModal(service, 'service')}
-                              className="w-12 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 hover:ring-2 hover:ring-[#1f1f1f] transition cursor-pointer relative group flex items-center justify-center"
-                              title="Click to upload, edit & rank service images"
+                              onClick={canManageInventory ? () => handleOpenImageModal(service, 'service') : undefined}
+                              disabled={!canManageInventory}
+                              className={`w-12 h-14 rounded-lg overflow-hidden bg-gray-100 flex-shrink-0 border border-gray-200 transition relative group flex items-center justify-center ${
+                                canManageInventory ? 'hover:ring-2 hover:ring-[#1f1f1f] cursor-pointer' : 'cursor-default'
+                              }`}
+                              title={canManageInventory ? 'Click to upload, edit & rank service images' : service.name}
                             >
                               {service.image_url || service.images?.[0]?.image_url ? (
                                 <img
@@ -998,14 +1005,16 @@ const Inventory = () => {
                           </button>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-medium space-x-2">
-                          <button
-                            onClick={() => handleOpenImageModal(service, 'service')}
-                            className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 border border-gray-300 px-2.5 py-1 rounded transition"
-                            title="Manage & rank service images"
-                          >
-                            <ImageIcon className="w-3.5 h-3.5" />
-                            Edit Photos {service.images?.length ? `(${service.images.length})` : ''}
-                          </button>
+                          {canManageInventory && (
+                            <button
+                              onClick={() => handleOpenImageModal(service, 'service')}
+                              className="text-[#1f1f1f] hover:text-black inline-flex items-center gap-1 text-xs font-semibold bg-gray-100 hover:bg-gray-200 border border-gray-300 px-2.5 py-1 rounded transition"
+                              title="Manage & rank service images"
+                            >
+                              <ImageIcon className="w-3.5 h-3.5" />
+                              Edit Photos {service.images?.length ? `(${service.images.length})` : ''}
+                            </button>
+                          )}
                           {canEditService && (
                             <>
                               <button onClick={() => handleEdit(service)} className="text-[#1f1f1f] hover:text-black">Edit</button>
@@ -1028,7 +1037,7 @@ const Inventory = () => {
         <div className="bg-white rounded-lg shadow overflow-hidden">
           <div className="p-4 border-b border-gray-200 flex flex-col sm:flex-row gap-3 items-start sm:items-center justify-between">
             <h3 className="text-lg font-semibold text-gray-700">Inventory Movement History</h3>
-            <div className="flex gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap gap-2 w-full sm:w-auto">
               <input
                 type="text"
                 placeholder="Search by product..."
@@ -1069,22 +1078,36 @@ const Inventory = () => {
                 </tr>
               </thead>
               <tbody className="bg-white divide-y divide-gray-200">
-                {movementsLoading ? (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f] mx-auto"></div>
-                  </td></tr>
-                ) : movements.length === 0 ? (
-                  <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-500">No movement records found</td></tr>
-                ) : movements
-                  .filter(m => {
-                    if (!movementFilter) return true;
-                    const q = movementFilter.toLowerCase();
-                    return (m.product_name || '').toLowerCase().includes(q) || (m.sku || '').toLowerCase().includes(q);
-                  })
-                  .map(m => (
+                {(() => {
+                  const filteredMovements = movements.filter(m => {
+                    const combinedQuery = (movementFilter || searchTerm).trim().toLowerCase();
+                    if (!combinedQuery) return true;
+                    return (
+                      (m.product_name || '').toLowerCase().includes(combinedQuery) ||
+                      (m.sku || '').toLowerCase().includes(combinedQuery) ||
+                      (m.note || '').toLowerCase().includes(combinedQuery) ||
+                      (m.movement_type || '').toLowerCase().includes(combinedQuery) ||
+                      (m.created_by_name || '').toLowerCase().includes(combinedQuery)
+                    );
+                  });
+
+                  if (movementsLoading) {
+                    return (
+                      <tr><td colSpan={7} className="px-4 py-8 text-center">
+                        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#1f1f1f] mx-auto"></div>
+                      </td></tr>
+                    );
+                  }
+                  if (filteredMovements.length === 0) {
+                    return (
+                      <tr><td colSpan={7} className="px-4 py-8 text-center text-gray-500">No movement records found</td></tr>
+                    );
+                  }
+                  return filteredMovements.map(m => (
                     <tr key={m.id} className="hover:bg-gray-50">
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                        {new Date(m.created_at).toLocaleDateString()} {new Date(m.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                        {new Date(m.created_at).toLocaleDateString('en-NG', { timeZone: LAGOS_TIMEZONE })}{' '}
+                        {new Date(m.created_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', timeZone: LAGOS_TIMEZONE })}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
                         <div className="text-sm font-medium text-gray-900">{m.product_name || 'Unknown'}</div>
@@ -1110,7 +1133,8 @@ const Inventory = () => {
                       <td className="px-4 py-3 text-sm text-gray-500 max-w-xs truncate">{m.note || '-'}</td>
                       <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">{m.created_by_name || '-'}</td>
                     </tr>
-                  ))}
+                  ));
+                })()}
               </tbody>
             </table>
           </div>
@@ -1166,36 +1190,6 @@ const Inventory = () => {
                 />
                 {formErrors.category && <p className="text-xs text-red-500 mt-1">{formErrors.category}</p>}
               </div>
-
-              {activeTab === 'products' && (
-                <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">Sales Channels</label>
-                  <div className="flex flex-wrap gap-2">
-                    {AVAILABLE_CHANNELS.map(ch => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => {
-                          setFormChannels(prev =>
-                            prev.includes(ch) ? prev.filter(c => c !== ch) : [...prev, ch]
-                          );
-                        }}
-                        className={`px-3 py-1.5 text-xs font-medium rounded-full border transition ${
-                          formChannels.includes(ch)
-                            ? 'bg-[#1f1f1f] border-[#1f1f1f] text-white'
-                            : 'bg-gray-50 border-gray-300 text-gray-600 hover:bg-gray-100'
-                        }`}
-                      >
-                        {ch === 'walk-in' ? '🏪 Walk-in' :
-                         ch === 'pos' ? '💳 POS' :
-                         ch === 'online' ? '🌐 Online' :
-                         ch === 'booking' ? '📅 Booking' : ch}
-                      </button>
-                    ))}
-                  </div>
-                  <input type="hidden" name="channels" value={JSON.stringify(formChannels)} />
-                </div>
-              )}
 
               <div>
                 <label className="text-sm font-medium text-gray-700 block">Price (₦) {hasFormOptions ? '' : '*'}</label>
@@ -1562,11 +1556,17 @@ const Inventory = () => {
                             </span>
 
                             {/* Thumbnail */}
-                            <img
-                              src={getFullImageUrl(img.image_url)}
-                              alt={img.caption || 'Product'}
-                              className="w-10 h-10 object-cover rounded border border-gray-200 flex-shrink-0"
-                            />
+                            {img.media_type === 'video' ? (
+                              <div className="w-10 h-10 rounded border border-gray-200 bg-gray-900 text-white text-[10px] font-semibold flex items-center justify-center flex-shrink-0">
+                                VID
+                              </div>
+                            ) : (
+                              <img
+                                src={getFullImageUrl(img.image_url)}
+                                alt={img.caption || 'Media'}
+                                className="w-10 h-10 object-cover rounded border border-gray-200 flex-shrink-0"
+                              />
+                            )}
 
                             {/* Caption / URL info */}
                             <div className="min-w-0 flex-1">
@@ -1661,9 +1661,31 @@ const Inventory = () => {
         onClose={handleCloseImageModal}
         item={imageModalItem}
         type={imageModalType}
-        onUpdate={() => {
-          fetchProducts();
-          fetchServices();
+        onUpdate={async () => {
+          const [updatedProducts, updatedServices] = await Promise.all([
+            fetchProducts(),
+            fetchServices()
+          ]);
+          const pool = imageModalType === 'product' ? updatedProducts : updatedServices;
+          if (imageModalItem) {
+            const refreshedModalItem = pool.find((entry) => entry.id === imageModalItem.id);
+            if (refreshedModalItem) setImageModalItem(refreshedModalItem);
+          }
+          if (showAddForm && editingItem) {
+            const activePool = activeTab === 'products' ? updatedProducts : updatedServices;
+            const refreshedItem = activePool.find((entry) => entry.id === editingItem.id);
+            if (refreshedItem) {
+              const sortedImages = Array.isArray(refreshedItem.images)
+                ? [...refreshedItem.images].sort((a, b) => (a.ranking || 0) - (b.ranking || 0))
+                : [];
+              setEditingItem(refreshedItem);
+              setFormData((prev) => ({
+                ...prev,
+                images: sortedImages,
+                image_url: refreshedItem.image_url || sortedImages[0]?.image_url || ''
+              }));
+            }
+          }
         }}
       />
     </div>

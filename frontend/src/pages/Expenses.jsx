@@ -2,6 +2,7 @@ import React, { useState, useEffect, useContext } from 'react';
 import AuthContext from '../contexts/AuthContext';
 import { apiGet, apiPost, apiPut, apiDelete, API_ENDPOINTS } from '../utils/api';
 import { handleError } from '../utils/errorHandler';
+import { getLagosNowParts, LAGOS_TIMEZONE } from '../utils/lagosTime';
 import toast from 'react-hot-toast';
 import { useNetworkStatus } from '../hooks/useNetworkStatus';
 import { queueExpense, queueExpenseEdit, getPendingExpenses } from '../services/offlineStore';
@@ -35,22 +36,27 @@ const Expenses = () => {
   const [pendingOfflineExpenses, setPendingOfflineExpenses] = useState([]);
   const [summary, setSummary] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingExpense, setEditingExpense] = useState(null);
-  const [filters, setFilters] = useState({
-    start_date: new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0],
-    end_date: new Date().toISOString().split('T')[0],
-    category: '',
-    payment_method: ''
+  const [filters, setFilters] = useState(() => {
+    const lagosToday = getLagosNowParts().dateStr;
+    return {
+      start_date: `${lagosToday.slice(0, 7)}-01`,
+      end_date: lagosToday,
+      category: '',
+      payment_method: ''
+    };
   });
-  const [formData, setFormData] = useState({
-    date: new Date().toISOString().split('T')[0],
+  const [formData, setFormData] = useState(() => ({
+    date: getLagosNowParts().dateStr,
     amount: '',
     category: '',
     payment_method: '',
     supplier: '',
+    receipt_reference: '',
     description: '',
-  });
+  }));
 
   useEffect(() => {
     fetchExpenses();
@@ -94,7 +100,9 @@ const Expenses = () => {
     try {
       const response = await apiGet(API_ENDPOINTS.EXPENSES_SUMMARY, {
         start_date: filters.start_date,
-        end_date: filters.end_date
+        end_date: filters.end_date,
+        ...(filters.category && { category: filters.category }),
+        ...(filters.payment_method && { payment_method: filters.payment_method })
       });
       setSummary(response.data || response);
     } catch (error) {
@@ -106,24 +114,32 @@ const Expenses = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
 
-    if (!formData.amount || !formData.category || !formData.payment_method) {
-      toast.error('Please fill in all required fields');
+    const parsedAmount = parseFloat(formData.amount);
+    if (!formData.amount || !Number.isFinite(parsedAmount) || parsedAmount <= 0 || !formData.category || !formData.payment_method) {
+      toast.error('Please fill in all required fields with a positive amount');
       return;
     }
 
+    setSubmitting(true);
     try {
+      const payload = {
+        ...formData,
+        amount: parsedAmount,
+        receipt_reference: formData.receipt_reference?.trim() || null
+      };
       if (editingExpense) {
         if (isOnline) {
-          await apiPut(`${API_ENDPOINTS.EXPENSES}/${editingExpense.id}`, formData);
+          await apiPut(`${API_ENDPOINTS.EXPENSES}/${editingExpense.id}`, payload);
           toast.success('Expense updated successfully');
         } else {
           // Offline: queue the edit for sync
           await queueExpenseEdit(editingExpense.id, {
             date: formData.date,
-            amount: parseFloat(formData.amount),
+            amount: parsedAmount,
             category: formData.category,
             paymentMethod: formData.payment_method,
             supplier: formData.supplier,
+            receiptReference: formData.receipt_reference?.trim() || null,
             description: formData.description,
           });
           toast.success('Edit saved offline — will sync when online');
@@ -131,16 +147,17 @@ const Expenses = () => {
         }
       } else {
         if (isOnline) {
-          await apiPost(API_ENDPOINTS.EXPENSES, formData);
+          await apiPost(API_ENDPOINTS.EXPENSES, payload);
           toast.success('Expense added successfully');
         } else {
           // Offline: queue for sync
           await queueExpense({
             date: formData.date,
-            amount: parseFloat(formData.amount),
+            amount: parsedAmount,
             category: formData.category,
             paymentMethod: formData.payment_method,
             supplier: formData.supplier,
+            receiptReference: formData.receipt_reference?.trim() || null,
             description: formData.description,
           });
           toast.success('Expense saved offline — will sync when online');
@@ -158,6 +175,8 @@ const Expenses = () => {
     } catch (error) {
       const msg = error.error?.message || error.message || 'Failed to save expense';
       toast.error(msg);
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -169,6 +188,7 @@ const Expenses = () => {
       category: expense.category,
       payment_method: expense.payment_method,
       supplier: expense.supplier || '',
+      receipt_reference: expense.receipt_reference || '',
       description: expense.description || '',
     });
     setShowForm(true);
@@ -189,13 +209,14 @@ const Expenses = () => {
 
   const resetForm = () => {
     setFormData({
-      date: new Date().toISOString().split('T')[0],
+      date: getLagosNowParts().dateStr,
       amount: '',
       category: '',
       payment_method: '',
       supplier: '',
+      receipt_reference: '',
       description: '',
-      });
+    });
   };
 
   const formatCurrency = (amount) => {
@@ -209,10 +230,20 @@ const Expenses = () => {
 
   const formatDate = (dateString) => {
     if (!dateString) return '';
+    const datePart = String(dateString).slice(0, 10);
+    if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+      return new Date(`${datePart}T12:00:00+01:00`).toLocaleDateString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        timeZone: LAGOS_TIMEZONE
+      });
+    }
     return new Date(dateString).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
-      day: 'numeric'
+      day: 'numeric',
+      timeZone: LAGOS_TIMEZONE
     });
   };
 
@@ -239,11 +270,20 @@ const Expenses = () => {
     return colors[category] || 'bg-gray-100 text-gray-800';
   };
 
-  const totalExpenses = expenses.reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
-  const currentMonthPrefix = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' }).slice(0, 7);
+  const summaryByMethod = Array.isArray(summary?.byPaymentMethod) ? summary.byPaymentMethod : null;
+  const totalExpenses = summary && summary.total !== undefined
+    ? Number(summary.total || 0)
+    : expenses.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+  const currentMonthPrefix = getLagosNowParts().dateStr.slice(0, 7);
   const thisMonthExpenses = expenses
     .filter(e => String(e.date || '').slice(0, 7) === currentMonthPrefix)
-    .reduce((sum, e) => sum + parseFloat(e.amount || 0), 0);
+    .reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
+  const cashExpensesTotal = summaryByMethod
+    ? summaryByMethod.filter(m => m.payment_method === 'cash').reduce((s, m) => s + (parseFloat(m.total) || 0), 0)
+    : expenses.filter(e => e.payment_method === 'cash').reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
+  const nonCashExpensesTotal = summaryByMethod
+    ? summaryByMethod.filter(m => m.payment_method !== 'cash').reduce((s, m) => s + (parseFloat(m.total) || 0), 0)
+    : expenses.filter(e => e.payment_method !== 'cash').reduce((s, e) => s + (parseFloat(e.amount) || 0), 0);
 
   return (
     <div className="p-4 md:p-6">
@@ -298,13 +338,13 @@ const Expenses = () => {
         <div className="bg-gradient-to-br from-green-50 to-green-100 rounded-xl p-4 border border-green-200">
           <div className="text-xs font-medium text-green-600">Cash Expenses</div>
           <div className="text-lg font-bold text-green-700 mt-1">
-            {formatCurrency(expenses.filter(e => e.payment_method === 'cash').reduce((s, e) => s + parseFloat(e.amount), 0))}
+            {formatCurrency(cashExpensesTotal)}
           </div>
         </div>
         <div className="bg-gradient-to-br from-gray-100 to-gray-200 rounded-xl p-4 border border-gray-300">
           <div className="text-xs font-medium text-gray-700">Non-Cash</div>
           <div className="text-lg font-bold text-[#1f1f1f] mt-1">
-            {formatCurrency(expenses.filter(e => e.payment_method !== 'cash').reduce((s, e) => s + parseFloat(e.amount), 0))}
+            {formatCurrency(nonCashExpensesTotal)}
           </div>
         </div>
       </div>
@@ -378,7 +418,7 @@ const Expenses = () => {
             </div>
             
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Date *</label>
                   <input
@@ -396,7 +436,7 @@ const Expenses = () => {
                     value={formData.amount}
                     onChange={(e) => setFormData(prev => ({ ...prev, amount: e.target.value }))}
                     required
-                    min="0"
+                    min="0.01"
                     step="0.01"
                     placeholder="0.00"
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
@@ -404,7 +444,7 @@ const Expenses = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Category *</label>
                   <select
@@ -447,6 +487,18 @@ const Expenses = () => {
               </div>
 
               <div>
+                <label htmlFor="expense-receipt-ref" className="block text-sm font-medium text-gray-700 mb-1">Receipt Reference</label>
+                <input
+                  id="expense-receipt-ref"
+                  type="text"
+                  value={formData.receipt_reference}
+                  onChange={(e) => setFormData(prev => ({ ...prev, receipt_reference: e.target.value }))}
+                  placeholder="e.g. REC-001 (recommended for cash > ₦50,000)"
+                  className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#1f1f1f]"
+                />
+              </div>
+
+              <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Description</label>
                 <textarea
                   value={formData.description}
@@ -467,9 +519,10 @@ const Expenses = () => {
                 </button>
                 <button
                   type="submit"
-                  className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black transition-colors"
+                  disabled={submitting}
+                  className="flex-1 px-4 py-2 bg-[#1f1f1f] text-white rounded-lg hover:bg-black disabled:opacity-50 transition-colors"
                 >
-                  {editingExpense ? 'Update Expense' : 'Add Expense'}
+                  {submitting ? 'Saving...' : editingExpense ? 'Update Expense' : 'Add Expense'}
                 </button>
               </div>
             </form>

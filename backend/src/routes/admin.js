@@ -22,40 +22,24 @@ router.get('/dashboard', authenticate, authorize(['admin', 'manager']), async (r
   }
 });
 
+// Ensure signup_status table exists safely without race conditions
+async function ensureSignupStatusTable() {
+  await query(`
+    CREATE TABLE IF NOT EXISTS signup_status (
+      id SERIAL PRIMARY KEY,
+      is_enabled BOOLEAN DEFAULT true,
+      updated_by UUID REFERENCES users(id),
+      updated_at TIMESTAMP DEFAULT NOW(),
+      message TEXT DEFAULT 'Signups are currently enabled.'
+    )
+  `);
+}
+
 // Get current signup status - PUBLIC access needed for login/signup pages
 router.get('/signup-status', async (req, res) => {
   try {
-    // Check if signup_status table exists, if not create it
-    try {
-      const result = await query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_name = 'signup_status'
-        )
-      `);
-      
-      if (!result.rows[0].exists) {
-        // Create signup_status table if it doesn't exist
-        await query(`
-          CREATE TABLE signup_status (
-            id SERIAL PRIMARY KEY,
-            is_enabled BOOLEAN DEFAULT true,
-            updated_by UUID REFERENCES users(id),
-            updated_at TIMESTAMP DEFAULT NOW(),
-            message TEXT DEFAULT 'Signups are currently enabled.'
-          )
-        `);
-        
-        // Insert default record
-        await query(`
-          INSERT INTO signup_status (is_enabled, message) 
-          VALUES (true, 'Signups are currently enabled.')
-        `);
-      }
-    } catch (error) {
-      console.error('Error checking/creating signup_status table:', error);
-    }
-    
+    await ensureSignupStatusTable();
+
     // Get current status
     const statusResult = await query('SELECT * FROM signup_status ORDER BY id DESC LIMIT 1');
     
@@ -85,30 +69,7 @@ router.put('/signup-status', authenticate, authorize(['admin']), async (req, res
       return res.status(400).json({ error: 'is_enabled must be a boolean' });
     }
     
-    // Check if signup_status table exists, if not create it
-    try {
-      const result = await query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_name = 'signup_status'
-        )
-      `);
-      
-      if (!result.rows[0].exists) {
-        await query(`
-          CREATE TABLE signup_status (
-            id SERIAL PRIMARY KEY,
-            is_enabled BOOLEAN DEFAULT true,
-            updated_by UUID REFERENCES users(id),
-            updated_at TIMESTAMP DEFAULT NOW(),
-            message TEXT DEFAULT 'Signups are currently enabled.'
-          )
-        `);
-      }
-    } catch (error) {
-      console.error('Error checking signup_status table:', error);
-      return res.status(500).json({ error: 'Database error' });
-    }
+    await ensureSignupStatusTable();
     
     // Update signup status
     const updateResult = await query(`
@@ -133,39 +94,8 @@ router.put('/signup-status', authenticate, authorize(['admin']), async (req, res
 // Get admin settings (simplified: only online bookings and email notifications)
 router.get('/settings', authenticate, authorize(['admin']), async (req, res) => {
   try {
-    // Check if admin_settings table exists, if not create it with simplified structure
-    try {
-      const result = await query(`
-        SELECT EXISTS (
-          SELECT FROM information_schema.tables 
-          WHERE table_name = 'admin_settings'
-        )
-      `);
-      
-      if (!result.rows[0].exists) {
-        // Create simplified admin_settings table with maintenance mode
-        await query(`
-          CREATE TABLE admin_settings (
-            id SERIAL PRIMARY KEY,
-            enable_online_booking BOOLEAN DEFAULT true,
-            enable_email_notifications BOOLEAN DEFAULT true,
-            enable_maintenance_mode BOOLEAN DEFAULT false,
-            updated_by UUID REFERENCES users(id),
-            updated_at TIMESTAMP DEFAULT NOW()
-          )
-        `);
-        
-        // Insert default record with simplified settings
-        await query(`
-          INSERT INTO admin_settings (
-            enable_online_booking, enable_email_notifications, enable_maintenance_mode
-          ) VALUES (true, true, false)
-        `);
-      }
-    } catch (error) {
-      console.error('Error checking/creating admin_settings table:', error);
-    }
-    
+    await ensureAdminSettingsTable();
+
     // Get current settings
     const settingsResult = await query('SELECT * FROM admin_settings ORDER BY id DESC LIMIT 1');
     
@@ -178,7 +108,13 @@ router.get('/settings', authenticate, authorize(['admin']), async (req, res) => 
       });
     }
     
-    res.json(settingsResult.rows[0]);
+    const row = settingsResult.rows[0];
+    res.json({
+      ...row,
+      enable_online_booking: row.enable_online_booking !== false,
+      enable_email_notifications: row.enable_email_notifications !== false,
+      enable_maintenance_mode: Boolean(row.enable_maintenance_mode)
+    });
   } catch (error) {
     console.error('Error fetching admin settings:', error);
     res.status(500).json({ error: 'Failed to fetch admin settings' });
@@ -197,9 +133,13 @@ router.put('/settings', authenticate, authorize(['admin']), async (req, res) => 
     
     const userId = req.user.id;
     
-    // Validate required fields
-    if (enable_online_booking === undefined || enable_email_notifications === undefined || enable_maintenance_mode === undefined) {
-      return res.status(400).json({ error: 'Missing required fields: enable_online_booking, enable_email_notifications, and enable_maintenance_mode' });
+    // Validate required boolean fields
+    if (
+      typeof enable_online_booking !== 'boolean' ||
+      typeof enable_email_notifications !== 'boolean' ||
+      typeof enable_maintenance_mode !== 'boolean'
+    ) {
+      return res.status(400).json({ error: 'enable_online_booking, enable_email_notifications, and enable_maintenance_mode must all be booleans' });
     }
     
     // Update or insert settings (simplified)
@@ -240,11 +180,11 @@ router.get('/export-customers', authenticate, authorize(['admin', 'manager']), a
     // 2. Get unique customers from bookings table (name, email, phone)
     // 3. Merge them based on email/phone to avoid duplicates
     
-    // 1. Fetch registered customers
+    // 1. Fetch registered public users (valid schema role 'user')
     const registeredUsersQuery = `
       SELECT name, email, phone, created_at 
       FROM users 
-      WHERE role = 'customer'
+      WHERE role = 'user'
     `;
     const registeredUsers = (await query(registeredUsersQuery)).rows;
 
@@ -256,7 +196,15 @@ router.get('/export-customers', authenticate, authorize(['admin', 'manager']), a
     `;
     const bookingCustomers = (await query(bookingCustomersQuery)).rows;
 
-    // 3. Merge list (using a Map to deduplicate by email or phone)
+    // 3. Fetch distinct walk-in/POS customers
+    const posCustomersQuery = `
+      SELECT DISTINCT customer_name as name, customer_email as email, customer_phone as phone
+      FROM pos_transactions
+      WHERE customer_email IS NOT NULL OR customer_phone IS NOT NULL
+    `;
+    const posCustomers = (await query(posCustomersQuery)).rows;
+
+    // 4. Merge list (using a Map to deduplicate by email or phone)
     const customerMap = new Map();
 
     // Helper to generate a unique key (prefer email, fallback to phone)
@@ -283,6 +231,19 @@ router.get('/export-customers', authenticate, authorize(['admin', 'manager']), a
           email: cust.email || '',
           phone: cust.phone || '',
           source: 'Walk-in/Booking'
+        });
+      }
+    });
+
+    // Add POS customers (if not already present)
+    posCustomers.forEach(cust => {
+      const key = getKey(cust);
+      if (!customerMap.has(key)) {
+        customerMap.set(key, {
+          name: cust.name || 'POS Guest',
+          email: cust.email || '',
+          phone: cust.phone || '',
+          source: 'POS'
         });
       }
     });

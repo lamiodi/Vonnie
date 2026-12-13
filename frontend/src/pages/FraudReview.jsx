@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { apiGet, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
+import { LAGOS_TIMEZONE } from '../utils/lagosTime';
 import toast from 'react-hot-toast';
 
 const FraudReview = () => {
@@ -32,7 +33,7 @@ const FraudReview = () => {
   const fetchAuditLogs = useCallback(async () => {
     setLoading(true);
     try {
-      const data = await apiGet(`${API_ENDPOINTS.AUDIT_LOGS}?limit=100&action=refund,void,delete,cancel`);
+      const data = await apiGet(`${API_ENDPOINTS.AUDIT_LOGS}?limit=100&action=refund,void,delete`);
       setAuditLogs(Array.isArray(data) ? data : (data.logs || data.data || []));
     } catch (error) {
       toast.error('Failed to load audit logs');
@@ -196,7 +197,7 @@ const FraudReview = () => {
                                 <tr key={rowIdx} className="border-b border-gray-100 hover:bg-gray-50">
                                   {Object.values(row).map((val, valIdx) => (
                                     <td key={valIdx} className="px-3 py-2 text-gray-700 max-w-xs truncate">
-                                      {typeof val === 'object' ? JSON.stringify(val) : String(val ?? '-')}
+                                      {val === null || val === undefined ? '-' : typeof val === 'object' ? JSON.stringify(val) : String(val)}
                                     </td>
                                   ))}
                                 </tr>
@@ -232,7 +233,8 @@ const FraudReview = () => {
                       {auditLogs.map(log => (
                         <tr key={log.id} className="hover:bg-gray-50">
                           <td className="px-4 py-3 whitespace-nowrap text-sm text-gray-500">
-                            {new Date(log.created_at).toLocaleDateString()} {new Date(log.created_at).toLocaleTimeString([], {hour: '2-digit', minute:'2-digit'})}
+                            {new Date(log.created_at).toLocaleDateString('en-NG', { timeZone: LAGOS_TIMEZONE })}{' '}
+                            {new Date(log.created_at).toLocaleTimeString('en-NG', { hour: '2-digit', minute: '2-digit', timeZone: LAGOS_TIMEZONE })}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap text-sm font-medium text-gray-900">{log.user_name || 'System'}</td>
                           <td className="px-4 py-3 whitespace-nowrap">

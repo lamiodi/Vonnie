@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { apiGet, apiPost, apiPatch, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
 import { activeOptions, hasOptions } from '../utils/serviceOptions';
+import { LAGOS_TIMEZONE } from '../utils/lagosTime';
 import PhysicalVoucherCard from './PhysicalVoucherCard';
 import {
   PHYSICAL_DENOMINATIONS,
@@ -33,9 +34,17 @@ import {
 
 const STATUS_BADGE = {
   active: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  expired: 'bg-orange-50 text-orange-700 border-orange-200',
   redeemed: 'bg-gray-100 text-gray-700 border-gray-200',
   frozen: 'bg-amber-50 text-amber-700 border-amber-200',
   voided: 'bg-rose-50 text-rose-700 border-rose-200'
+};
+
+const getDisplayStatus = (voucher) => {
+  if (voucher?.status === 'active' && voucher?.expires_at && new Date(voucher.expires_at) <= new Date()) {
+    return 'expired';
+  }
+  return voucher?.status || 'active';
 };
 
 const formatNaira = (val) =>
@@ -46,7 +55,8 @@ const formatDate = (iso) => {
   return new Date(iso).toLocaleDateString('en-NG', {
     day: 'numeric',
     month: 'short',
-    year: 'numeric'
+    year: 'numeric',
+    timeZone: LAGOS_TIMEZONE
   });
 };
 
@@ -254,7 +264,7 @@ const VoucherManagement = () => {
         recipient_phone: formData.recipient_phone.trim() || null,
         sender_name: formData.sender_name.trim() || null,
         personal_message: formData.personal_message.trim() || null,
-        expires_at: formData.expires_at ? new Date(`${formData.expires_at}T23:59:59`).toISOString() : null,
+        expires_at: formData.expires_at ? new Date(`${formData.expires_at}T23:59:59+01:00`).toISOString() : null,
         send_email: formData.send_email
       };
 
@@ -262,6 +272,8 @@ const VoucherManagement = () => {
       const data = res?.data || res;
       if (data?.email_sent) {
         toast.success(`Voucher ${data.voucher?.code} created and emailed!`);
+      } else if (formData.send_email && data?.email_sent === false) {
+        toast.error(`Voucher ${data?.voucher?.code || ''} created, but email failed to send`);
       } else {
         toast.success(`Voucher ${data?.voucher?.code || ''} created`);
       }
@@ -293,7 +305,7 @@ const VoucherManagement = () => {
       const res = await apiPost(API_ENDPOINTS.VOUCHERS_PHYSICAL_BATCH, {
         initial_balance: amount,
         quantity,
-        expires_at: batchForm.expires_at ? new Date(`${batchForm.expires_at}T23:59:59`).toISOString() : null
+        expires_at: batchForm.expires_at ? new Date(`${batchForm.expires_at}T23:59:59+01:00`).toISOString() : null
       });
       const data = res?.data || res;
       const createdList = Array.isArray(data?.vouchers) ? data.vouchers : [];
@@ -306,7 +318,17 @@ const VoucherManagement = () => {
       setBatchForm(EMPTY_PHYSICAL_BATCH);
       setFormatTab('physical');
       setDenominationFilter('all');
-      fetchVouchers();
+      try {
+        const refreshed = await apiGet(`${API_ENDPOINTS.VOUCHERS}?format=physical`);
+        const payload = refreshed?.data || refreshed || {};
+        if (Array.isArray(payload.vouchers)) setVouchers(payload.vouchers);
+        if (payload.summary) setSummary((prev) => ({ ...prev, ...payload.summary }));
+        if (Array.isArray(payload.physical_breakdown)) {
+          setPhysicalBreakdown(payload.physical_breakdown);
+        }
+      } catch {
+        // Ignore refresh error here; useEffect/fetchVouchers will still sync
+      }
       if (createdList.length > 0) {
         setPrintTheme(cardTheme);
         setPrintModal({
@@ -397,7 +419,7 @@ const VoucherManagement = () => {
 
   const handlePrintTier = async (amount) => {
     try {
-      const params = new URLSearchParams({ format: 'physical', denomination: String(amount) });
+      const params = new URLSearchParams({ format: 'physical', denomination: String(amount), status: 'active' });
       const res = await apiGet(`${API_ENDPOINTS.VOUCHERS}?${params.toString()}`);
       const payload = res?.data || res || {};
       const list = Array.isArray(payload.vouchers) ? payload.vouchers : [];
@@ -429,7 +451,10 @@ const VoucherManagement = () => {
     [vouchers, selectedIds]
   );
 
-  const printableHeaderList = selectedVouchers.length > 0 ? selectedVouchers : vouchers;
+  const printableHeaderList = useMemo(
+    () => (selectedVouchers.length > 0 ? selectedVouchers : vouchers.filter((v) => getDisplayStatus(v) === 'active')),
+    [selectedVouchers, vouchers]
+  );
 
   return (
     <div className="p-4 sm:p-6 max-w-7xl mx-auto space-y-6">
@@ -492,7 +517,7 @@ const VoucherManagement = () => {
 
       {/* Format Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-gray-200 pb-3">
-        <div className="inline-flex rounded-xl bg-gray-100 p-1 gap-1" role="tablist" aria-label="Voucher format">
+        <div className="inline-flex flex-wrap rounded-xl bg-gray-100 p-1 gap-1" role="tablist" aria-label="Voucher format">
           {[
             { id: 'physical', label: 'Physical Vouchers', count: summary.physical_count },
             { id: 'digital', label: 'Digital Vouchers', count: summary.digital_count },
@@ -819,19 +844,26 @@ const VoucherManagement = () => {
                         <Square className="w-4 h-4 text-gray-400" />
                       )}
                     </button>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border capitalize ${
-                        STATUS_BADGE[v.status] || 'bg-gray-100 text-gray-700 border-gray-200'
-                      }`}
-                    >
-                      {v.status}
-                    </span>
+                    {(() => {
+                      const displayStatus = getDisplayStatus(v);
+                      return (
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold border capitalize ${
+                            STATUS_BADGE[displayStatus] || 'bg-gray-100 text-gray-700 border-gray-200'
+                          }`}
+                        >
+                          {displayStatus}
+                        </span>
+                      );
+                    })()}
                     <span className="text-xs font-medium text-gray-600 truncate">
                       {isPartiallyUsed
                         ? `${formatNaira(v.remaining_balance)} left of ${formatNaira(v.initial_balance)}`
                         : v.recipient_name
                         ? `For ${v.recipient_name}`
-                        : 'Physical Store Voucher'}
+                        : v.is_physical
+                        ? 'Physical Store Voucher'
+                        : 'Digital Gift Voucher'}
                     </span>
                   </div>
 
@@ -861,7 +893,7 @@ const VoucherManagement = () => {
                     >
                       <History className="w-3.5 h-3.5" />
                     </button>
-                    {isAdminOrManager && v.status === 'active' && (
+                    {isAdminOrManager && getDisplayStatus(v) === 'active' && (
                       <button
                         type="button"
                         onClick={() => handleStatusChange(v, 'frozen')}
@@ -993,13 +1025,18 @@ const VoucherManagement = () => {
                         <p className="text-xs text-gray-400">of {formatNaira(v.initial_balance)}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${
-                            STATUS_BADGE[v.status] || 'bg-gray-100 text-gray-700 border-gray-200'
-                          }`}
-                        >
-                          {v.status}
-                        </span>
+                        {(() => {
+                          const displayStatus = getDisplayStatus(v);
+                          return (
+                            <span
+                              className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold border capitalize ${
+                                STATUS_BADGE[displayStatus] || 'bg-gray-100 text-gray-700 border-gray-200'
+                              }`}
+                            >
+                              {displayStatus}
+                            </span>
+                          );
+                        })()}
                       </td>
                       <td className="px-4 py-3 text-xs text-gray-600">
                         <div className="flex items-center gap-1">
@@ -1039,7 +1076,7 @@ const VoucherManagement = () => {
                           >
                             <History className="w-4 h-4" />
                           </button>
-                          {isAdminOrManager && !v.is_physical && v.recipient_email && v.status === 'active' && (
+                          {isAdminOrManager && !v.is_physical && v.recipient_email && getDisplayStatus(v) === 'active' && (
                             <button
                               type="button"
                               onClick={() => handleResendEmail(v)}
@@ -1049,7 +1086,7 @@ const VoucherManagement = () => {
                               <Mail className="w-4 h-4" />
                             </button>
                           )}
-                          {isAdminOrManager && v.status === 'active' && (
+                          {isAdminOrManager && getDisplayStatus(v) === 'active' && (
                             <button
                               type="button"
                               onClick={() => handleStatusChange(v, 'frozen')}

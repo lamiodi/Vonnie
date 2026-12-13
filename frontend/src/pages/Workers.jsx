@@ -3,15 +3,29 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
 import { apiGet, apiPost, apiPut, apiDelete, API_ENDPOINTS } from '@/utils/api';
 import { handleError, handleSuccess } from '@/utils/errorHandler';
+import { LAGOS_TIMEZONE } from '@/utils/lagosTime';
 
 const pageSizeOptions = [10, 25, 50];
-const roles = ['staff', 'manager', 'admin'];
+const roles = ['staff', 'manager'];
 const FINGERPRINT_BRIDGE_URL = import.meta.env.VITE_FINGERPRINT_BRIDGE_URL || 'http://127.0.0.1:8081';
-const permissionsCatalog = [
-  { key: 'assign_bookings', label: 'Assign bookings' },
-  { key: 'edit_schedule', label: 'Edit schedule' },
-  { key: 'process_payments', label: 'Process payments' },
-];
+
+function getWorkerStatusDisplay(w) {
+  if (!w.is_active) return { text: 'Archived', className: 'bg-gray-200 text-gray-600' };
+  switch (w.current_status) {
+    case 'busy':
+      return { text: 'Busy', className: 'bg-red-100 text-red-800' };
+    case 'available':
+      return { text: 'Available', className: 'bg-green-100 text-green-800' };
+    case 'absent':
+      return { text: 'Absent', className: 'bg-amber-100 text-amber-800' };
+    case 'offline':
+      return { text: 'Offline', className: 'bg-gray-100 text-gray-700' };
+    case 'on_break':
+      return { text: 'On Break', className: 'bg-yellow-100 text-yellow-800' };
+    default:
+      return { text: 'Unavailable', className: 'bg-gray-100 text-gray-600' };
+  }
+}
 
 const defaultSchedule = Array.from({ length: 7 }, (_, i) => ({
   day_of_week: i,
@@ -70,13 +84,7 @@ function AvailabilityEditor({ schedule, onChange, disabled }) {
   );
 }
 
-function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submitting }) {
-  const togglePermission = (key) => {
-    const next = value.permissions.includes(key)
-      ? value.permissions.filter((p) => p !== key)
-      : [...value.permissions, key];
-    onChange({ ...value, permissions: next });
-  };
+function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, isEdit, canToggleActive, title, submitting }) {
   return (
     <form onSubmit={onSubmit}>
       <h3 className="text-lg font-semibold text-gray-900 mb-4">{title}</h3>
@@ -124,23 +132,20 @@ function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submi
             ))}
           </select>
         </div>
-        <div className="sm:col-span-2">
-          <div className="text-sm font-medium text-gray-700 mb-2">Permissions</div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            {permissionsCatalog.map((p) => (
-              <label key={p.key} className="inline-flex items-center">
-                <input
-                  type="checkbox"
-                  checked={value.permissions.includes(p.key)}
-                  onChange={() => togglePermission(p.key)}
-                  disabled={!canEdit}
-                  className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded"
-                />
-                <span className="ml-2 text-sm text-gray-700">{p.label}</span>
-              </label>
-            ))}
+        {isEdit && canToggleActive && (
+          <div className="sm:col-span-2">
+            <label className="inline-flex items-center">
+              <input
+                type="checkbox"
+                checked={value.is_active !== false}
+                onChange={(e) => onChange({ ...value, is_active: e.target.checked })}
+                disabled={!canEdit}
+                className="h-4 w-4 text-[#1f1f1f] focus:ring-[#1f1f1f] accent-[#1f1f1f] border-gray-300 rounded"
+              />
+              <span className="ml-2 text-sm text-gray-700">Active employee (uncheck to archive)</span>
+            </label>
           </div>
-        </div>
+        )}
       </div>
       <div className="mt-6">
         <div className="text-sm font-medium text-gray-700 mb-2">Weekly Availability</div>
@@ -158,9 +163,9 @@ function WorkerForm({ value, onChange, onSubmit, onCancel, canEdit, title, submi
   );
 }
 
-function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, metrics, assignments, changeLog, schedule }) {
+function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, onEnrolled, metrics, assignments, changeLog, schedule }) {
   const roleClass = worker.role === 'manager' ? 'bg-gray-200 text-gray-800' : worker.role === 'admin' ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-800';
-  const availabilityClass = worker.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800';
+  const statusDisplay = getWorkerStatusDisplay(worker);
   const [enrolling, setEnrolling] = useState(false);
 
   const handleEnrollFingerprint = async () => {
@@ -189,6 +194,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
         fingerprint_template: data.template
       });
       handleSuccess('Fingerprint enrolled successfully!');
+      if (onEnrolled) await onEnrolled(worker.id);
     } catch (err) {
       handleError(err, 'Enrollment failed. Ensure the ZKTeco bridge is running and you scanned 3 times.');
     } finally {
@@ -206,7 +212,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
         <div className="p-4 space-y-6">
           <div className="flex items-center gap-2 flex-wrap">
             <Badge text={worker.role} className={roleClass} />
-            <Badge text={worker.current_status === 'busy' ? 'Busy' : 'Available'} className={availabilityClass} />
+            <Badge text={statusDisplay.text} className={statusDisplay.className} />
             {(worker.biometric_enrolled || worker.fingerprint_template) && <Badge text="Biometric Enrolled" className="bg-gray-200 text-[#1f1f1f]" />}
           </div>
           <div className="grid grid-cols-1 gap-2 text-sm">
@@ -274,7 +280,7 @@ function ProfilePanel({ worker, onClose, canEdit, canEnrollFingerprint, onEdit, 
               {changeLog.map((c, i) => (
                 <div key={i} className="border rounded-md p-3 text-sm">
                   <div className="font-medium">{c.action}</div>
-                  <div className="text-gray-600">{new Date(c.ts).toLocaleString()}</div>
+                  <div className="text-gray-600">{new Date(c.ts).toLocaleString('en-NG', { timeZone: LAGOS_TIMEZONE })}</div>
                 </div>
               ))}
             </div>
@@ -305,10 +311,11 @@ export default function Workers() {
   const [editingWorkerId, setEditingWorkerId] = useState(null);
   const [profile, setProfile] = useState(null);
   const [changeLog, setChangeLog] = useState([]);
-  const [form, setForm] = useState({ name: '', email: '', phone: '', role: 'staff', permissions: [], schedule: defaultSchedule });
+  const [form, setForm] = useState({ name: '', email: '', phone: '', role: 'staff', is_active: true, schedule: defaultSchedule });
   const [submitting, setSubmitting] = useState(false);
 
   const canManage = user?.role === 'admin' || user?.role === 'manager';
+  const isAdmin = user?.role === 'admin';
   const isWorker = user?.role === 'staff';
 
   const filtered = useMemo(() => {
@@ -319,10 +326,14 @@ export default function Workers() {
       list = list.filter((w) => (w.name || '').toLowerCase().includes(q) || (w.email || '').toLowerCase().includes(q) || (w.phone || '').toLowerCase().includes(q));
     }
     if (roleFilter !== 'all') list = list.filter((w) => w.role === roleFilter);
-    if (statusFilter !== 'all') list = list.filter((w) => (statusFilter === 'active' ? w.is_active : !w.is_active));
-    if (availabilityFilter !== 'all') list = list.filter((w) => (availabilityFilter === 'busy' ? w.current_status === 'busy' : w.current_status !== 'busy'));
+    if (isAdmin && statusFilter !== 'all') {
+      list = list.filter((w) => (statusFilter === 'active' ? w.is_active : !w.is_active));
+    }
+    if (availabilityFilter !== 'all') {
+      list = list.filter((w) => w.is_active && w.current_status === availabilityFilter);
+    }
     return list;
-  }, [workers, query, roleFilter, statusFilter, availabilityFilter, user, isWorker]);
+  }, [workers, query, roleFilter, statusFilter, availabilityFilter, user, isWorker, isAdmin]);
 
   const paginated = useMemo(() => {
     const start = (page - 1) * pageSize;
@@ -336,10 +347,13 @@ export default function Workers() {
       setLoading(true);
       const url = user?.role === 'admin' ? `${API_ENDPOINTS.WORKERS}?include_inactive=true` : API_ENDPOINTS.WORKERS;
       const data = await apiGet(url);
-      setWorkers(Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : []);
+      const list = Array.isArray(data?.data) ? data.data : Array.isArray(data) ? data : [];
+      setWorkers(list);
+      return list;
     } catch (e) {
       handleError(e, 'Failed to load workers');
       setWorkers([]);
+      return [];
     } finally {
       setLoading(false);
     }
@@ -353,15 +367,19 @@ export default function Workers() {
         apiGet(`/workers/${w.id}/schedule`).catch(() => null),
       ]);
       const perfRows = Array.isArray(perf) ? perf : (perf?.worker_performance || []);
-      const totalServices = perfRows.reduce((s, r) => s + parseInt(r.total_services_performed || 0), 0);
-      const completed = perfRows.reduce((s, r) => s + parseInt(r.completed_services || 0), 0);
+      const totalServices = perfRows.reduce((s, r) => s + parseInt(r.total_services_performed || 0, 10), 0);
+      const completed = perfRows.reduce((s, r) => s + parseInt(r.completed_services || 0, 10), 0);
+      const scheduled = perfRows.reduce((s, r) => s + parseInt(r.scheduled_bookings || 0, 10), 0);
+      const totalBookings = completed + scheduled;
       const revenue = perfRows.reduce((s, r) => s + parseFloat(r.total_service_revenue || 0), 0);
-      const completionRate = Math.round((completed / Math.max(1, totalServices)) * 100);
+      const completionRate = totalBookings > 0 ? Math.round((completed / totalBookings) * 100) : 0;
+      const rawAssigns = Array.isArray(assigns?.data) ? assigns.data : Array.isArray(assigns) ? assigns : [];
+      const activeAssignments = rawAssigns.filter((b) => ['scheduled', 'in-progress'].includes(b.status));
       const scheduleRows = Array.isArray(schedRes) ? schedRes : schedRes?.schedule;
       setProfile({
         worker: w,
         metrics: { completionRate, totalServices, revenue, rating: null },
-        assignments: Array.isArray(assigns?.data) ? assigns.data : Array.isArray(assigns) ? assigns : [],
+        assignments: activeAssignments,
         schedule: scheduleRows && scheduleRows.length > 0 ? scheduleRows : defaultSchedule,
       });
     } catch (e) {
@@ -381,17 +399,21 @@ export default function Workers() {
       const created = await apiPost(API_ENDPOINTS.WORKERS, { name: form.name, email: form.email, phone: form.phone, role: form.role });
       const createdId = created?.data?.id || created?.id || created?.worker?.id;
       const generatedPassword = created?.generatedPassword || created?.data?.generatedPassword;
+      let scheduleSaved = true;
       if (createdId) {
         try {
           await apiPut(`/workers/${createdId}/schedule`, { schedule: form.schedule });
         } catch (scheduleErr) {
-          console.warn('Failed to save initial worker schedule:', scheduleErr);
+          scheduleSaved = false;
+          handleError(scheduleErr, 'Worker created, but initial schedule could not be saved');
         }
       }
-      handleSuccess(generatedPassword ? `Worker created. Temporary password: ${generatedPassword}` : 'Worker created');
-      setChangeLog((l) => [...l, { action: `Created ${form.name}`, ts: Date.now() }]);
+      if (scheduleSaved) {
+        handleSuccess(generatedPassword ? `Worker created. Temporary password: ${generatedPassword}` : 'Worker created');
+      }
+      setChangeLog((l) => [...l, { workerId: createdId, action: `Created ${form.name}`, ts: Date.now() }]);
       setShowCreate(false);
-      setForm({ name: '', email: '', phone: '', role: 'staff', permissions: [], schedule: defaultSchedule });
+      setForm({ name: '', email: '', phone: '', role: 'staff', is_active: true, schedule: defaultSchedule });
       await fetchWorkers();
     } catch (e) {
       handleError(e, 'Failed to create worker');
@@ -420,11 +442,11 @@ export default function Workers() {
       email: w.email || '', 
       phone: w.phone || '', 
       role: w.role || 'staff', 
-      permissions: w.permissions || [], 
+      is_active: w.is_active !== false,
       schedule: currentSchedule 
     });
     setShowEdit(true);
-    setChangeLog((l) => [...l, { action: `Opened edit for ${w.name}`, ts: Date.now() }]);
+    setChangeLog((l) => [...l, { workerId: w.id, action: `Opened edit for ${w.name}`, ts: Date.now() }]);
   };
 
   const handleEdit = async (e) => {
@@ -436,17 +458,34 @@ export default function Workers() {
         handleError(null, 'Could not determine worker ID');
         return;
       }
-      await apiPut(`${API_ENDPOINTS.WORKERS}/${id}`, { name: form.name, email: form.email, phone: form.phone, role: form.role });
+      const payload = {
+        name: form.name,
+        email: form.email,
+        phone: form.phone,
+        role: form.role,
+        ...(isAdmin ? { is_active: form.is_active !== false } : {}),
+      };
+      await apiPut(`${API_ENDPOINTS.WORKERS}/${id}`, payload);
+      let scheduleSaved = true;
       try {
         await apiPut(`/workers/${id}/schedule`, { schedule: form.schedule });
       } catch (scheduleErr) {
-        console.warn('Failed to save worker schedule:', scheduleErr);
+        scheduleSaved = false;
+        handleError(scheduleErr, 'Worker updated, but schedule could not be saved');
       }
-      handleSuccess('Worker updated');
-      setChangeLog((l) => [...l, { action: `Updated ${form.name}`, ts: Date.now() }]);
+      if (scheduleSaved) {
+        handleSuccess('Worker updated');
+      }
+      setChangeLog((l) => [...l, { workerId: id, action: `Updated ${form.name}`, ts: Date.now() }]);
       setShowEdit(false);
       setEditingWorkerId(null);
-      await fetchWorkers();
+      const refreshedList = await fetchWorkers();
+      if (profile?.worker?.id === id) {
+        const updatedWorker = refreshedList.find((x) => x.id === id);
+        if (updatedWorker) {
+          await fetchProfileData(updatedWorker);
+        }
+      }
     } catch (e) {
       handleError(e, 'Failed to update worker');
     } finally {
@@ -471,7 +510,14 @@ export default function Workers() {
       <div className="flex items-center justify-between mb-4">
         <div className="text-2xl font-bold text-gray-900">Workers</div>
         {canManage && (
-          <button onClick={() => setShowCreate(true)} className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black">
+          <button
+            onClick={() => {
+              setEditingWorkerId(null);
+              setForm({ name: '', email: '', phone: '', role: 'staff', is_active: true, schedule: defaultSchedule });
+              setShowCreate(true);
+            }}
+            className="px-4 py-2 bg-[#1f1f1f] text-white rounded-md hover:bg-black"
+          >
             Add Worker
           </button>
         )}
@@ -504,7 +550,7 @@ export default function Workers() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-4 gap-3 mb-4">
+      <div className={`grid grid-cols-1 ${isAdmin ? 'md:grid-cols-5' : 'md:grid-cols-4'} gap-3 mb-4`}>
         <input
           placeholder="Search name, email, phone"
           value={query}
@@ -514,21 +560,25 @@ export default function Workers() {
           }}
           className="px-3 py-2 border border-gray-300 rounded-md md:col-span-2"
         />
-        <select value={roleFilter} onChange={(e) => setRoleFilter(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-md">
+        <select value={roleFilter} onChange={(e) => { setRoleFilter(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 rounded-md">
           <option value="all">All roles</option>
           {roles.map((r) => (
             <option key={r} value={r}>{r}</option>
           ))}
         </select>
-        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-md">
-          <option value="all">All status</option>
-          <option value="active">Active</option>
-          <option value="inactive">Archived</option>
-        </select>
-        <select value={availabilityFilter} onChange={(e) => setAvailabilityFilter(e.target.value)} className="px-3 py-2 border border-gray-300 rounded-md">
+        {isAdmin && (
+          <select value={statusFilter} onChange={(e) => { setStatusFilter(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 rounded-md">
+            <option value="all">All status</option>
+            <option value="active">Active</option>
+            <option value="inactive">Archived</option>
+          </select>
+        )}
+        <select value={availabilityFilter} onChange={(e) => { setAvailabilityFilter(e.target.value); setPage(1); }} className="px-3 py-2 border border-gray-300 rounded-md">
           <option value="all">All availability</option>
           <option value="available">Available</option>
           <option value="busy">Busy</option>
+          <option value="absent">Absent</option>
+          <option value="offline">Offline</option>
         </select>
       </div>
 
@@ -548,13 +598,15 @@ export default function Workers() {
             <tbody className="bg-white divide-y divide-gray-200">
               {paginated.map((w) => {
                 const roleClass = w.role === 'manager' ? 'bg-gray-200 text-gray-800' : w.role === 'admin' ? 'bg-[#1f1f1f] text-white' : 'bg-gray-100 text-gray-800';
-                const availabilityText = !w.is_active ? 'Archived' : (w.current_status === 'busy' ? 'Busy' : 'Available');
-                const availabilityClass = !w.is_active ? 'bg-gray-200 text-gray-600' : (w.current_status === 'busy' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800');
+                const statusDisplay = getWorkerStatusDisplay(w);
                 return (
                   <tr key={w.id}>
                     <td className="px-6 py-3 text-sm font-medium text-gray-900">
                       {w.name}
                       <div className="md:hidden text-xs text-gray-500 mt-1">{w.email}</div>
+                      <div className="sm:hidden mt-1">
+                        <Badge text={statusDisplay.text} className={statusDisplay.className} />
+                      </div>
                     </td>
                     <td className="px-6 py-3 text-sm text-gray-600 hidden md:table-cell">{w.email}</td>
                     <td className="px-6 py-3 text-sm text-gray-600 hidden lg:table-cell">{w.phone || '-'}</td>
@@ -562,7 +614,7 @@ export default function Workers() {
                       <Badge text={w.role} className={roleClass} />
                     </td>
                     <td className="px-6 py-3 hidden sm:table-cell">
-                      <Badge text={availabilityText} className={availabilityClass} />
+                      <Badge text={statusDisplay.text} className={statusDisplay.className} />
                     </td>
                     <td className="px-6 py-3 text-sm">
                       <button onClick={() => openProfile(w)} className="text-[#1f1f1f] hover:text-black font-medium mr-3">View</button>
@@ -584,7 +636,7 @@ export default function Workers() {
         <div className="flex items-center justify-between px-4 py-3">
           <div className="text-sm text-gray-600">Page {page} of {pages}</div>
           <div className="flex items-center gap-2">
-            <select value={pageSize} onChange={(e) => setPageSize(parseInt(e.target.value))} className="px-2 py-1 border rounded">
+            <select value={pageSize} onChange={(e) => { setPageSize(parseInt(e.target.value, 10)); setPage(1); }} className="px-2 py-1 border rounded">
               {pageSizeOptions.map((s) => (
                 <option key={s} value={s}>{s}/page</option>
               ))}
@@ -600,7 +652,7 @@ export default function Workers() {
       {showCreate && (
         <div className="fixed inset-0 bg-gray-800 bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg p-5 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <WorkerForm value={form} onChange={setForm} onSubmit={handleCreate} onCancel={() => setShowCreate(false)} canEdit={canManage} title="Add Worker" submitting={submitting} />
+            <WorkerForm value={form} onChange={setForm} onSubmit={handleCreate} onCancel={() => setShowCreate(false)} canEdit={canManage} isEdit={false} canToggleActive={false} title="Add Worker" submitting={submitting} />
           </div>
         </div>
       )}
@@ -608,7 +660,7 @@ export default function Workers() {
       {showEdit && (
         <div className="fixed inset-0 bg-gray-800 bg-opacity-50 flex items-center justify-center z-50 p-4">
           <div className="bg-white rounded-lg shadow-lg p-5 w-full max-w-2xl max-h-[90vh] overflow-y-auto">
-            <WorkerForm value={form} onChange={setForm} onSubmit={handleEdit} onCancel={() => setShowEdit(false)} canEdit={canManage} title="Edit Worker" submitting={submitting} />
+            <WorkerForm value={form} onChange={setForm} onSubmit={handleEdit} onCancel={() => setShowEdit(false)} canEdit={canManage} isEdit={true} canToggleActive={isAdmin} title="Edit Worker" submitting={submitting} />
           </div>
         </div>
       )}
@@ -618,11 +670,19 @@ export default function Workers() {
           worker={profile.worker}
           onClose={() => setProfile(null)}
           canEdit={canManage}
-          canEnrollFingerprint={user?.role === 'admin'}
+          canEnrollFingerprint={isAdmin}
           onEdit={(w) => handleEditOpen(w)}
+          onEnrolled={async (workerId) => {
+            await fetchWorkers();
+            setProfile((prev) =>
+              prev && prev.worker.id === workerId
+                ? { ...prev, worker: { ...prev.worker, biometric_enrolled: true } }
+                : prev
+            );
+          }}
           metrics={profile.metrics}
           assignments={profile.assignments}
-          changeLog={changeLog}
+          changeLog={changeLog.filter((c) => c.workerId === profile.worker.id)}
           schedule={profile.schedule}
         />
       )}

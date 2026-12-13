@@ -72,7 +72,8 @@ async function loadServiceWithDetails(db, serviceId) {
   const row = service.rows[0];
   row.images = images.rows;
   if (images.rows.length > 0) {
-    row.image_url = images.rows[0].image_url;
+    const coverImage = images.rows.find((img) => img.media_type !== 'video') || images.rows[0];
+    row.image_url = coverImage.image_url;
   }
   return row;
 }

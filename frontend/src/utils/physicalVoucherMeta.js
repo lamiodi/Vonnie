@@ -93,7 +93,8 @@ export function formatVoucherExpiry(expiresAt) {
     .toLocaleDateString('en-NG', {
       day: 'numeric',
       month: 'short',
-      year: 'numeric'
+      year: 'numeric',
+      timeZone: 'Africa/Lagos'
     })
     .toUpperCase()}`;
 }

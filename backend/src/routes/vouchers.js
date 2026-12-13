@@ -18,6 +18,7 @@ import { ensureServiceOptionsSchema, resolveServiceWithOption, bookingLineLabel 
 const router = express.Router();
 
 const VOUCHER_TYPES = ['value', 'service', 'comp'];
+const UUID_REGEX = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
 
 /**
  * List vouchers with optional search, format (physical/digital), denomination & status filter plus aggregate summary.
@@ -51,8 +52,14 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
     }
 
     if (status && status !== 'all') {
-      params.push(status);
-      conditions.push(`v.status = $${params.length}`);
+      if (status === 'active') {
+        conditions.push("v.status = 'active' AND (v.expires_at IS NULL OR v.expires_at > NOW())");
+      } else if (status === 'expired') {
+        conditions.push("v.status = 'active' AND v.expires_at IS NOT NULL AND v.expires_at <= NOW()");
+      } else {
+        params.push(status);
+        conditions.push(`v.status = $${params.length}`);
+      }
     }
 
     if (search) {
@@ -139,8 +146,6 @@ router.get('/', authenticate, authorize(['staff', 'manager', 'admin']), async (r
  * Create a batch of unnamed physical bearer vouchers (admin/manager only).
  */
 router.post('/physical/batch', authenticate, authorize(['manager', 'admin']), async (req, res) => {
-  await ensureVoucherSchema();
-
   const { initial_balance, quantity = 1, expires_at = null } = req.body;
   const amount = Number(initial_balance);
   const qty = parseInt(quantity, 10);
@@ -165,8 +170,10 @@ router.post('/physical/batch', authenticate, authorize(['manager', 'admin']), as
     parsedExpiry = d.toISOString();
   }
 
-  const client = await getClient();
+  let client;
   try {
+    await ensureVoucherSchema();
+    client = await getClient();
     await client.query('BEGIN');
     const created = await createPhysicalVoucherBatch(client, {
       amount,
@@ -187,13 +194,13 @@ router.post('/physical/batch', authenticate, authorize(['manager', 'admin']), as
       )
     );
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Error creating physical voucher batch:', error);
     res
       .status(500)
       .json(errorResponse('Failed to create physical vouchers', 'PHYSICAL_VOUCHER_BATCH_ERROR', 500));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 
@@ -201,6 +208,9 @@ router.post('/physical/batch', authenticate, authorize(['manager', 'admin']), as
  * Get a single voucher and its ledger history.
  */
 router.get('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
+  if (!UUID_REGEX.test(req.params.id)) {
+    return res.status(400).json(errorResponse('Invalid voucher ID format', 'INVALID_VOUCHER_ID', 400));
+  }
   try {
     await ensureVoucherSchema();
 
@@ -253,9 +263,6 @@ router.get('/:id', authenticate, authorize(['staff', 'manager', 'admin']), async
  * Issue a new digital voucher card (optionally emailing the recipient).
  */
 router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res) => {
-  await ensureVoucherSchema();
-  await ensureServiceOptionsSchema();
-
   const {
     voucher_type = 'value',
     initial_balance,
@@ -296,12 +303,15 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
     parsedExpiry = d.toISOString();
   }
 
-  const client = await getClient();
+  let client;
   let createdVoucher = null;
   let serviceName = null;
   let serviceOptionId = null;
 
   try {
+    await ensureVoucherSchema();
+    await ensureServiceOptionsSchema();
+    client = await getClient();
     await client.query('BEGIN');
 
     let resolvedBalance =
@@ -431,11 +441,11 @@ router.post('/', authenticate, authorize(['manager', 'admin']), async (req, res)
 
     await client.query('COMMIT');
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Error creating voucher:', error);
     return res.status(500).json(errorResponse('Failed to create voucher', 'VOUCHER_CREATE_ERROR', 500));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 
   let emailSent = false;
@@ -530,6 +540,9 @@ router.post('/validate', authenticate, authorize(['staff', 'manager', 'admin']),
  * Resend the digital voucher email to the stored recipient_email.
  */
 router.post('/:id/resend-email', authenticate, authorize(['manager', 'admin']), async (req, res) => {
+  if (!UUID_REGEX.test(req.params.id)) {
+    return res.status(400).json(errorResponse('Invalid voucher ID format', 'INVALID_VOUCHER_ID', 400));
+  }
   try {
     await ensureVoucherSchema();
 
@@ -587,7 +600,9 @@ router.post('/:id/resend-email', authenticate, authorize(['manager', 'admin']), 
  * Update voucher status (active, frozen, voided).
  */
 router.patch('/:id/status', authenticate, authorize(['manager', 'admin']), async (req, res) => {
-  await ensureVoucherSchema();
+  if (!UUID_REGEX.test(req.params.id)) {
+    return res.status(400).json(errorResponse('Invalid voucher ID format', 'INVALID_VOUCHER_ID', 400));
+  }
 
   const { status, note = null } = req.body;
   if (!['active', 'frozen', 'voided'].includes(status)) {
@@ -596,8 +611,10 @@ router.patch('/:id/status', authenticate, authorize(['manager', 'admin']), async
       .json(errorResponse('status must be active, frozen, or voided', 'INVALID_VOUCHER_STATUS', 400));
   }
 
-  const client = await getClient();
+  let client;
   try {
+    await ensureVoucherSchema();
+    client = await getClient();
     await client.query('BEGIN');
 
     const currentRes = await client.query('SELECT * FROM vouchers WHERE id = $1 FOR UPDATE', [req.params.id]);
@@ -607,11 +624,11 @@ router.patch('/:id/status', authenticate, authorize(['manager', 'admin']), async
     }
 
     const current = currentRes.rows[0];
-    if (status === 'active' && (current.status === 'redeemed' || current.status === 'voided')) {
+    if (current.status === 'redeemed' || current.status === 'voided') {
       await client.query('ROLLBACK');
       return res
         .status(400)
-        .json(errorResponse(`Cannot reactivate a ${current.status} voucher`, 'VOUCHER_STATUS_LOCKED', 400));
+        .json(errorResponse(`Cannot change status of a ${current.status} voucher`, 'VOUCHER_STATUS_LOCKED', 400));
     }
 
     if (current.status === status) {
@@ -640,11 +657,11 @@ router.patch('/:id/status', authenticate, authorize(['manager', 'admin']), async
     await client.query('COMMIT');
     res.json(successResponse({ voucher: updatedRes.rows[0] }, `Voucher marked as ${status}`));
   } catch (error) {
-    await client.query('ROLLBACK').catch(() => {});
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Error updating voucher status:', error);
     res.status(500).json(errorResponse('Failed to update voucher status', 'VOUCHER_STATUS_ERROR', 500));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 

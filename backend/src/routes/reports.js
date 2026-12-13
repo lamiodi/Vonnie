@@ -3,8 +3,21 @@ import { query } from '../config/db.js';
 import { authenticate, authorize } from '../middleware/auth.js';
 import { successResponse, errorResponse } from '../utils/apiResponse.js';
 import { BOOKING_OPTION_JOIN, BOOKING_SERVICE_LABEL } from '../utils/serviceOptions.js';
+import { getLagosDateStr } from '../utils/lagosTime.js';
 
 const router = express.Router();
+
+const toLagosPeriodKey = (val, period = 'daily') => {
+  let dateStr;
+  if (typeof val === 'string' && /^\d{4}-\d{2}-\d{2}/.test(val)) {
+    dateStr = val.slice(0, 10);
+  } else {
+    dateStr = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Lagos' }).format(new Date(val));
+  }
+  if (period === 'monthly') return dateStr.slice(0, 7);
+  if (period === 'yearly') return dateStr.slice(0, 4);
+  return dateStr;
+};
 
 // Sales report
 router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, res) => {
@@ -35,13 +48,13 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
     
     if (start_date) {
       paramCount++;
-      sql += ` AND t.created_at >= $${paramCount}`;
+      sql += ` AND (t.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramCount}::date`;
       params.push(start_date);
     }
     
     if (end_date) {
       paramCount++;
-      sql += ` AND t.created_at < ($${paramCount}::date + INTERVAL '1 day')`;
+      sql += ` AND (t.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramCount}::date`;
       params.push(end_date);
     }
     
@@ -53,16 +66,7 @@ router.get('/sales', authenticate, authorize(['admin', 'manager']), async (req, 
     // Group by period (deduplicate transactions joined against multiple items)
     const seenTransactions = new Set();
     const groupedData = data.reduce((acc, transaction) => {
-      const date = new Date(transaction.created_at);
-      let key;
-      
-      if (period === 'daily') {
-        key = date.toISOString().split('T')[0];
-      } else if (period === 'monthly') {
-        key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-      } else if (period === 'yearly') {
-        key = date.getFullYear().toString();
-      }
+      const key = toLagosPeriodKey(transaction.created_at, period);
       
       if (!acc[key]) {
         acc[key] = {
@@ -154,13 +158,13 @@ router.get('/bookings', authenticate, authorize(['admin', 'manager']), async (re
     
     if (start_date) {
       paramCount++;
-      sql += ` AND b.scheduled_time >= $${paramCount}`;
+      sql += ` AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date >= $${paramCount}::date`;
       params.push(start_date);
     }
     
     if (end_date) {
       paramCount++;
-      sql += ` AND b.scheduled_time <= $${paramCount}`;
+      sql += ` AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date <= $${paramCount}::date`;
       params.push(end_date);
     }
     
@@ -229,13 +233,13 @@ router.get('/coupons', authenticate, authorize(['admin', 'manager']), async (req
     let paramIndex = 1;
     
     if (start_date) {
-      usageQuery += ` AND cu.used_at >= $${paramIndex}`;
+      usageQuery += ` AND (cu.used_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramIndex}::date`;
       usageParams.push(start_date);
       paramIndex++;
     }
     
     if (end_date) {
-      usageQuery += ` AND cu.used_at <= $${paramIndex}`;
+      usageQuery += ` AND (cu.used_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramIndex}::date`;
       usageParams.push(end_date);
     }
     
@@ -328,9 +332,21 @@ router.get('/missed-attendance', authenticate, authorize(['admin', 'manager']), 
                 u.email,
                 d.date::date as date
             FROM users u
-            CROSS JOIN generate_series($1::date, $2::date, '1 day'::interval) d(date)
+            CROSS JOIN generate_series(
+              $1::date,
+              LEAST($2::date, (NOW() AT TIME ZONE 'Africa/Lagos')::date),
+              '1 day'::interval
+            ) d(date)
             WHERE u.role IN ('staff', 'manager') 
             AND u.is_active = true
+            AND EXTRACT(DOW FROM d.date) != 2
+            AND d.date::date >= (u.created_at AT TIME ZONE 'Africa/Lagos')::date
+            AND NOT EXISTS (
+                SELECT 1 FROM time_off_requests tor
+                WHERE tor.worker_id = u.id
+                AND tor.status = 'approved'
+                AND d.date::date BETWEEN tor.start_date AND tor.end_date
+            )
             AND NOT EXISTS (
                 SELECT 1 FROM attendance a 
                 WHERE a.worker_id = u.id 
@@ -342,7 +358,7 @@ router.get('/missed-attendance', authenticate, authorize(['admin', 'manager']), 
     } else {
         // Default to today/current status if no range
         sql = `
-            SELECT id, name, email, current_status, CURRENT_DATE as date
+            SELECT id, name, email, current_status, (NOW() AT TIME ZONE 'Africa/Lagos')::date as date
             FROM users 
             WHERE role IN ('staff', 'manager') 
             AND is_active = true 
@@ -369,12 +385,12 @@ router.get('/worker-performance', authenticate, authorize(['admin', 'manager']),
 
     if (start_date) {
       paramCount++;
-      bookingDateFilter += ` AND b.scheduled_time >= $${paramCount}`;
+      bookingDateFilter += ` AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date >= $${paramCount}::date`;
       params.push(start_date);
     }
     if (end_date) {
       paramCount++;
-      bookingDateFilter += ` AND b.scheduled_time < ($${paramCount}::date + INTERVAL '1 day')`;
+      bookingDateFilter += ` AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date <= $${paramCount}::date`;
       params.push(end_date);
     }
 
@@ -404,13 +420,13 @@ router.get('/worker-performance', authenticate, authorize(['admin', 'manager']),
         COALESCE(SUM(bs.total_price) FILTER (WHERE wb.status = 'completed'), 0) as total_service_revenue,
         COALESCE(AVG(bs.total_price) FILTER (WHERE wb.status = 'completed'), 0) as average_service_value,
         (
-          SELECT ${BOOKING_SERVICE_LABEL}
+          SELECT s.name || COALESCE(' – ' || bs2.service_option_name, '')
           FROM worker_bookings wb2
           JOIN booking_services bs2 ON bs2.booking_id = wb2.booking_id
           JOIN services s ON s.id = bs2.service_id
           LEFT JOIN service_options so ON so.id = bs2.service_option_id
           WHERE wb2.worker_id = u.id AND wb2.status = 'completed'
-          GROUP BY ${BOOKING_SERVICE_LABEL}
+          GROUP BY s.name || COALESCE(' – ' || bs2.service_option_name, '')
           ORDER BY COUNT(*) DESC
           LIMIT 1
         ) as most_performed_service
@@ -437,17 +453,27 @@ router.get('/customers', authenticate, authorize(['admin', 'manager']), async (r
     const { start_date, end_date } = req.query;
     
     // Aggregate customer data from bookings and pos_transactions
-    let sql = `
-      WITH customer_stats AS (
-        SELECT 
+    const params = [];
+    let paramCount = 0;
+    let dateFilter = '';
+
+    if (start_date) {
+      paramCount++;
+      dateFilter += ` AND (created_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramCount}::date`;
+      params.push(start_date);
+    }
+
+    if (end_date) {
+      paramCount++;
+      dateFilter += ` AND (created_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramCount}::date`;
+      params.push(end_date);
+    }
+
+    const sql = `
+      WITH all_tx AS (
+        SELECT
           COALESCE(customer_email, customer_phone, customer_name) as customer_id,
-          MAX(customer_name) as customer_name,
-          MAX(customer_email) as customer_email,
-          MAX(customer_phone) as customer_phone,
-          COUNT(DISTINCT id) as total_transactions,
-          SUM(total_amount) as total_spent,
-          MIN(created_at) as first_seen,
-          MAX(created_at) as last_seen
+          id, customer_name, customer_email, customer_phone, total_amount, created_at
         FROM (
           SELECT b.id, b.customer_name, b.customer_email, b.customer_phone, b.total_amount, b.created_at
           FROM bookings b
@@ -460,40 +486,42 @@ router.get('/customers', authenticate, authorize(['admin', 'manager']), async (r
           SELECT id, customer_name, customer_email, customer_phone, total_amount, created_at
           FROM pos_transactions
           WHERE status = 'completed' AND payment_status = 'completed'
-        ) all_tx
-        WHERE 1=1
-    `;
-    
-    const params = [];
-    let paramCount = 0;
-    
-    if (start_date) {
-      paramCount++;
-      sql += ` AND created_at >= $${paramCount}`;
-      params.push(start_date);
-    }
-    
-    if (end_date) {
-      paramCount++;
-      sql += ` AND created_at < ($${paramCount}::date + INTERVAL '1 day')`;
-      params.push(end_date);
-    }
-    
-    sql += `
-        GROUP BY COALESCE(customer_email, customer_phone, customer_name)
+        ) raw_tx
+      ),
+      customer_first_seen AS (
+        SELECT customer_id, MIN((created_at AT TIME ZONE 'Africa/Lagos')::date) as first_seen_lagos
+        FROM all_tx
+        GROUP BY customer_id
+      ),
+      customer_stats AS (
+        SELECT
+          a.customer_id,
+          MAX(a.customer_name) as customer_name,
+          MAX(a.customer_email) as customer_email,
+          MAX(a.customer_phone) as customer_phone,
+          COUNT(DISTINCT a.id) as total_transactions,
+          SUM(a.total_amount) as total_spent,
+          cfs.first_seen_lagos as first_seen,
+          MAX(a.created_at) as last_seen
+        FROM all_tx a
+        JOIN customer_first_seen cfs ON cfs.customer_id = a.customer_id
+        WHERE 1=1 ${dateFilter}
+        GROUP BY a.customer_id, cfs.first_seen_lagos
       )
       SELECT * FROM customer_stats ORDER BY total_spent DESC
     `;
-    
+
     const result = await query(sql, params);
     const customers = result.rows;
-    
+
     const report = {
       total_unique_customers: customers.length,
       new_customers: customers.filter(c => {
-        const firstSeen = new Date(c.first_seen);
-        const start = start_date ? new Date(start_date) : new Date(0);
-        return firstSeen >= start;
+        if (!start_date) return true;
+        const firstSeenDate = typeof c.first_seen === 'string'
+          ? c.first_seen.slice(0, 10)
+          : new Date(c.first_seen).toISOString().slice(0, 10);
+        return firstSeenDate >= start_date;
       }).length,
       returning_customers: customers.filter(c => parseInt(c.total_transactions) > 1).length,
       average_spend_per_customer: customers.length > 0 
@@ -551,16 +579,7 @@ router.get('/expenses', authenticate, authorize(['admin', 'manager']), async (re
     
     // Group by period
     const groupedData = data.reduce((acc, expense) => {
-      const date = new Date(expense.date);
-      let key;
-      
-      if (period === 'daily') {
-        key = date.toISOString().split('T')[0];
-      } else if (period === 'monthly') {
-        key = `${date.getFullYear()}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
-      } else if (period === 'yearly') {
-        key = date.getFullYear().toString();
-      }
+      const key = toLagosPeriodKey(expense.date, period);
       
       if (!acc[key]) {
         acc[key] = {
@@ -610,9 +629,10 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
   try {
     const { start_date, end_date } = req.query;
     
-    // Default to current month when no explicit date bounds are provided
-    const startDate = start_date || new Date(new Date().getFullYear(), new Date().getMonth(), 1).toISOString().split('T')[0];
-    const endDate = end_date || new Date().toISOString().split('T')[0];
+    // Default to current Lagos month when no explicit date bounds are provided
+    const todayLagos = getLagosDateStr();
+    const startDate = start_date || `${todayLagos.slice(0, 7)}-01`;
+    const endDate = end_date || todayLagos;
     
     // Get total sales from POS transactions (including voucher-funded portion)
     const salesSql = `
@@ -622,8 +642,8 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       FROM pos_transactions
       WHERE status = 'completed'
         AND payment_status = 'completed'
-        AND created_at >= $1
-        AND created_at < ($2::date + INTERVAL '1 day')
+        AND (created_at AT TIME ZONE 'Africa/Lagos')::date >= $1::date
+        AND (created_at AT TIME ZONE 'Africa/Lagos')::date <= $2::date
     `;
     const salesResult = await query(salesSql, [startDate, endDate]);
     const totalSales = parseFloat(salesResult.rows[0].total_sales);
@@ -634,8 +654,8 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       SELECT COALESCE(SUM(b.total_amount), 0) as total_booking_sales, COUNT(*) as booking_count
       FROM bookings b
       WHERE b.status = 'completed'
-        AND b.scheduled_time >= $1
-        AND b.scheduled_time < ($2::date + INTERVAL '1 day')
+        AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date >= $1::date
+        AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date <= $2::date
         AND NOT EXISTS (
           SELECT 1 FROM pos_transactions pt
           WHERE pt.booking_id = b.id AND pt.status = 'completed' AND pt.payment_status = 'completed'
@@ -671,16 +691,32 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       [startDate, endDate]
     );
     
-    // Get daily profit trend (inclusive of endDate)
+    // Get daily profit trend (POS + completed non-POS bookings, Lagos calendar dates)
     const dailySql = `
-      WITH daily_sales AS (
-        SELECT DATE(created_at) as date, COALESCE(SUM(total_amount + COALESCE(voucher_amount, 0)), 0) as sales
+      WITH combined_sales AS (
+        SELECT (created_at AT TIME ZONE 'Africa/Lagos')::date as date,
+               (total_amount + COALESCE(voucher_amount, 0)) as amount
         FROM pos_transactions
         WHERE status = 'completed'
           AND payment_status = 'completed'
-          AND created_at >= $1
-          AND created_at < ($2::date + INTERVAL '1 day')
-        GROUP BY DATE(created_at)
+          AND (created_at AT TIME ZONE 'Africa/Lagos')::date >= $1::date
+          AND (created_at AT TIME ZONE 'Africa/Lagos')::date <= $2::date
+        UNION ALL
+        SELECT (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date as date,
+               b.total_amount as amount
+        FROM bookings b
+        WHERE b.status = 'completed'
+          AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date >= $1::date
+          AND (b.scheduled_time AT TIME ZONE 'Africa/Lagos')::date <= $2::date
+          AND NOT EXISTS (
+            SELECT 1 FROM pos_transactions pt
+            WHERE pt.booking_id = b.id AND pt.status = 'completed' AND pt.payment_status = 'completed'
+          )
+      ),
+      daily_sales AS (
+        SELECT date, COALESCE(SUM(amount), 0) as sales
+        FROM combined_sales
+        GROUP BY date
       ),
       daily_expenses AS (
         SELECT date, COALESCE(SUM(amount), 0) as expenses
@@ -696,7 +732,6 @@ router.get('/profit', authenticate, authorize(['admin', 'manager']), async (req,
       FROM daily_sales ds
       FULL OUTER JOIN daily_expenses de ON ds.date = de.date
       ORDER BY date DESC
-      LIMIT 30
     `;
     const dailyResult = await query(dailySql, [startDate, endDate]);
     

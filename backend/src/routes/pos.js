@@ -52,16 +52,50 @@ async function ensurePosMiscChargesSchema() {
   return miscChargesSchemaPromise;
 }
 
+async function releaseBookingWorkersOnComplete(client, bookingId, primaryWorkerId) {
+  const assignedWorkersRes = await client.query(
+    `UPDATE booking_workers
+     SET status = 'completed'
+     WHERE booking_id = $1 AND status = 'active'
+     RETURNING worker_id`,
+    [bookingId]
+  );
+  const workerIdsToCheck = new Set(assignedWorkersRes.rows.map((r) => r.worker_id).filter(Boolean));
+  if (primaryWorkerId) workerIdsToCheck.add(primaryWorkerId);
+
+  for (const workerId of workerIdsToCheck) {
+    const activeOther = await client.query(
+      `SELECT 1
+       FROM booking_workers bw
+       JOIN bookings b ON b.id = bw.booking_id
+       WHERE bw.worker_id = $1
+         AND bw.status = 'active'
+         AND b.id != $2
+         AND b.status = 'in-progress'
+       LIMIT 1`,
+      [workerId, bookingId]
+    );
+    if (activeOther.rows.length === 0) {
+      await client.query(
+        `UPDATE users SET current_status = 'available', updated_at = CURRENT_TIMESTAMP
+         WHERE id = $1 AND current_status = 'busy'`,
+        [workerId]
+      );
+    }
+  }
+}
+
 // Create POS transaction
 // Unified POS checkout endpoint to match frontend API_ENDPOINTS.POS_CHECKOUT
 // Accepts mixed items (products/services), optional booking_number, coupon_code, and payment details
 router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   console.log('POS Checkout Request Body:', JSON.stringify(req.body, null, 2));
-  await ensureVoucherSchema();
-  await ensureServiceOptionsSchema();
-  await ensurePosMiscChargesSchema();
-  const client = await getClient();
+  let client;
   try {
+    await ensureVoucherSchema();
+    await ensureServiceOptionsSchema();
+    await ensurePosMiscChargesSchema();
+    client = await getClient();
     await client.query('BEGIN');
     const {
       booking_number,
@@ -176,7 +210,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     }
 
     // Validate and sanitize customer info if provided
-    if (customer_info.email && !/^[\w\.-]+@[\w\.-]+\.\w+$/.test(customer_info.email)) {
+    if (customer_info.email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer_info.email)) {
       await client.query('ROLLBACK');
       return res.status(400).json(errorResponse('Invalid customer email format', 'INVALID_CUSTOMER_EMAIL', 400));
     }
@@ -186,8 +220,8 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
     if (customer_info.email) customer_info.email = String(customer_info.email).trim().slice(0, 255).toLowerCase();
     if (customer_info.phone) customer_info.phone = String(customer_info.phone).trim().slice(0, 20);
 
-    // Idempotency guard: if a completed/pending transaction already exists for this payment_reference,
-    // avoid duplicate charging / double stock & voucher deduction (e.g. Paystack webhook race)
+    // Idempotency guard: for Paystack retries, return the existing transaction;
+    // for manual POS/transfer receipts, reject duplicate references so a new customer isn't skipped.
     if (payment_reference && String(payment_reference).trim()) {
       const existingRefRes = await client.query(
         'SELECT * FROM pos_transactions WHERE payment_reference = $1 FOR UPDATE',
@@ -197,16 +231,26 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
         const existingTxn = existingRefRes.rows[0];
         // If webhook created a bare fallback row (created_by IS NULL), let checkout enrich it instead of duplicating
         if (existingTxn.created_by !== null) {
-          await client.query('COMMIT');
-          return res.status(200).json(
-            successResponse(
-              {
-                ...existingTxn,
-                voucher_amount: Number(existingTxn.voucher_amount || 0),
-                net_payable: Number(existingTxn.total_amount || 0),
-                duplicate_reference: true
-              },
-              'Transaction already processed for this payment reference'
+          if (payment_method === 'paystack') {
+            await client.query('COMMIT');
+            return res.status(200).json(
+              successResponse(
+                {
+                  ...existingTxn,
+                  voucher_amount: Number(existingTxn.voucher_amount || 0),
+                  net_payable: Number(existingTxn.total_amount || 0),
+                  duplicate_reference: true
+                },
+                'Transaction already processed for this payment reference'
+              )
+            );
+          }
+          await client.query('ROLLBACK');
+          return res.status(409).json(
+            errorResponse(
+              'This payment reference has already been used for another transaction. Please verify the receipt number.',
+              'DUPLICATE_PAYMENT_REFERENCE',
+              409
             )
           );
         }
@@ -244,30 +288,50 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
           400
         ));
       }
+      if (booking.payment_status === 'completed') {
+        await client.query('ROLLBACK');
+        return res.status(409).json(errorResponse(
+          'This booking has already been paid. Process additional items as a separate walk-in sale.',
+          'BOOKING_ALREADY_PAID',
+          409
+        ));
+      }
       service_amount = Number(booking.service_price || 0);
     }
     let booking_misc_amount = 0;
     if (booking) {
-      booking_misc_amount = Number(booking.misc_charges_amount || 0);
+      if (Array.isArray(req.body.misc_charges)) {
+        const keptIds = sanitizedMiscCharges.map(c => c.id).filter(Boolean);
+        if (keptIds.length > 0) {
+          await client.query(
+            'DELETE FROM booking_misc_charges WHERE booking_id = $1 AND NOT (id = ANY($2::uuid[]))',
+            [booking.id, keptIds]
+          );
+        } else {
+          await client.query('DELETE FROM booking_misc_charges WHERE booking_id = $1', [booking.id]);
+        }
 
-      // Handle NEW misc charges being added at POS (manager/admin only)
-      if (sanitizedMiscCharges.length > 0) {
         for (const charge of sanitizedMiscCharges) {
-          // If the charge is newly added (e.g. from POS), we save it to the database
           if (!charge.id) {
             await client.query(
               'INSERT INTO booking_misc_charges (booking_id, name, amount, created_by) VALUES ($1, $2, $3, $4)',
               [booking.id, charge.name, charge.amount, processed_by]
             );
-            booking_misc_amount += Number(charge.amount);
           }
         }
 
-        // Update the booking's total misc charges amount
+        const miscSumRes = await client.query(
+          'SELECT COALESCE(SUM(amount), 0) AS total FROM booking_misc_charges WHERE booking_id = $1',
+          [booking.id]
+        );
+        booking_misc_amount = Number(miscSumRes.rows[0]?.total || 0);
+
         await client.query(
           'UPDATE bookings SET misc_charges_amount = $1 WHERE id = $2',
           [booking_misc_amount, booking.id]
         );
+      } else {
+        booking_misc_amount = Number(booking.misc_charges_amount || 0);
       }
     } else if (sanitizedMiscCharges.length > 0) {
       // If there is no booking (walk-in), still track the misc charges for the transaction
@@ -631,36 +695,7 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
         );
 
         // Release assigned workers from this booking once completed so they don't remain stuck as 'busy'
-        const assignedWorkersRes = await client.query(
-          `UPDATE booking_workers
-           SET status = 'completed'
-           WHERE booking_id = $1 AND status = 'active'
-           RETURNING worker_id`,
-          [booking.id]
-        );
-        const workerIdsToCheck = new Set(assignedWorkersRes.rows.map((r) => r.worker_id).filter(Boolean));
-        if (booking.worker_id) workerIdsToCheck.add(booking.worker_id);
-
-        for (const workerId of workerIdsToCheck) {
-          const activeOther = await client.query(
-            `SELECT 1
-             FROM booking_workers bw
-             JOIN bookings b ON b.id = bw.booking_id
-             WHERE bw.worker_id = $1
-               AND bw.status = 'active'
-               AND b.id != $2
-               AND b.status = 'in-progress'
-             LIMIT 1`,
-            [workerId, booking.id]
-          );
-          if (activeOther.rows.length === 0) {
-            await client.query(
-              `UPDATE users SET current_status = 'available', updated_at = CURRENT_TIMESTAMP
-               WHERE id = $1 AND current_status = 'busy'`,
-              [workerId]
-            );
-          }
-        }
+        await releaseBookingWorkersOnComplete(client, booking.id, booking.worker_id);
       } else {
         // Pending payments (e.g. Paystack) will later be finalized by webhooks, but we record the accurate total now
         await client.query(
@@ -759,11 +794,11 @@ router.post('/checkout', authenticate, authorize(['staff', 'manager', 'admin']),
       new_booking_status: booking ? (effectivePaymentStatus === 'completed' ? 'completed' : booking.status) : null
     }, 'POS checkout completed successfully', 201));
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('POS checkout error:', error);
     res.status(400).json(errorResponse(error.message, 'POS_CHECKOUT_ERROR', 400));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 // Initialize Paystack payment
@@ -839,7 +874,7 @@ router.post('/payment/verify', authenticate, async (req, res) => {
 router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
   try {
     await ensurePosMiscChargesSchema();
-    const { page = 1, limit = 20, start_date, end_date, staff_id } = req.query;
+    const { page = 1, limit = 20, start_date, end_date, staff_id, payment_status, search } = req.query;
     const offset = (page - 1) * limit;
 
     let queryString = `
@@ -872,13 +907,13 @@ router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin'
     let paramIndex = 1;
 
     if (start_date) {
-      queryString += ` AND pt.created_at >= $${paramIndex}`;
+      queryString += ` AND (pt.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${paramIndex}::date`;
       params.push(start_date);
       paramIndex++;
     }
 
     if (end_date) {
-      queryString += ` AND pt.created_at <= $${paramIndex}`;
+      queryString += ` AND (pt.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${paramIndex}::date`;
       params.push(end_date);
       paramIndex++;
     }
@@ -886,6 +921,24 @@ router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin'
     if (staff_id) {
       queryString += ` AND pt.created_by = $${paramIndex}`;
       params.push(staff_id);
+      paramIndex++;
+    }
+
+    if (payment_status) {
+      queryString += ` AND pt.payment_status = $${paramIndex}`;
+      params.push(payment_status);
+      paramIndex++;
+    }
+
+    if (search && String(search).trim()) {
+      queryString += ` AND (
+        COALESCE(pt.transaction_number, '') ILIKE $${paramIndex}
+        OR COALESCE(pt.customer_name, '') ILIKE $${paramIndex}
+        OR COALESCE(pt.customer_email, '') ILIKE $${paramIndex}
+        OR COALESCE(pt.payment_reference, '') ILIKE $${paramIndex}
+        OR CAST(pt.id AS TEXT) ILIKE $${paramIndex}
+      )`;
+      params.push(`%${String(search).trim()}%`);
       paramIndex++;
     }
 
@@ -900,13 +953,13 @@ router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin'
     let countParamIndex = 1;
 
     if (start_date) {
-      countQueryString += ` AND pt.created_at >= $${countParamIndex}`;
+      countQueryString += ` AND (pt.created_at AT TIME ZONE 'Africa/Lagos')::date >= $${countParamIndex}::date`;
       countParams.push(start_date);
       countParamIndex++;
     }
 
     if (end_date) {
-      countQueryString += ` AND pt.created_at <= $${countParamIndex}`;
+      countQueryString += ` AND (pt.created_at AT TIME ZONE 'Africa/Lagos')::date <= $${countParamIndex}::date`;
       countParams.push(end_date);
       countParamIndex++;
     }
@@ -914,6 +967,24 @@ router.get('/transactions', authenticate, authorize(['staff', 'manager', 'admin'
     if (staff_id) {
       countQueryString += ` AND pt.created_by = $${countParamIndex}`;
       countParams.push(staff_id);
+      countParamIndex++;
+    }
+
+    if (payment_status) {
+      countQueryString += ` AND pt.payment_status = $${countParamIndex}`;
+      countParams.push(payment_status);
+      countParamIndex++;
+    }
+
+    if (search && String(search).trim()) {
+      countQueryString += ` AND (
+        COALESCE(pt.transaction_number, '') ILIKE $${countParamIndex}
+        OR COALESCE(pt.customer_name, '') ILIKE $${countParamIndex}
+        OR COALESCE(pt.customer_email, '') ILIKE $${countParamIndex}
+        OR COALESCE(pt.payment_reference, '') ILIKE $${countParamIndex}
+        OR CAST(pt.id AS TEXT) ILIKE $${countParamIndex}
+      )`;
+      countParams.push(`%${String(search).trim()}%`);
     }
 
     const countResult = await query(countQueryString, countParams);
@@ -939,14 +1010,19 @@ router.get('/transactions/pending-verification', authenticate, authorize(['manag
     const { page = 1, limit = 20 } = req.query;
     const offset = (page - 1) * limit;
     const result = await query(`
-      SELECT pt.*, u.name as staff_name, u.email as staff_email,
+      SELECT pt.*, u.name as staff_name, u.name as created_by_name, u.email as staff_email,
              v.name as verified_by_name,
-             b.booking_number, b.customer_name, b.customer_email
+             c.code as coupon_code,
+             b.booking_number,
+             COALESCE(pt.customer_name, b.customer_name) as customer_name,
+             COALESCE(pt.customer_email, b.customer_email) as customer_email
       FROM pos_transactions pt
       LEFT JOIN users u ON pt.created_by = u.id
       LEFT JOIN users v ON pt.verified_by = v.id
+      LEFT JOIN coupons c ON pt.coupon_id = c.id
       LEFT JOIN bookings b ON pt.booking_id = b.id
-      WHERE pt.payment_status = 'pending' OR (pt.status = 'pending' AND pt.payment_status IS NULL)
+      WHERE pt.status != 'cancelled'
+        AND (pt.payment_status = 'pending' OR (pt.status = 'pending' AND pt.payment_status IS NULL))
       ORDER BY pt.created_at DESC
       LIMIT $1 OFFSET $2
     `, [limit, offset]);
@@ -954,7 +1030,8 @@ router.get('/transactions/pending-verification', authenticate, authorize(['manag
     const countResult = await query(`
       SELECT COUNT(*)
       FROM pos_transactions pt
-      WHERE pt.payment_status = 'pending' OR (pt.status = 'pending' AND pt.payment_status IS NULL)
+      WHERE pt.status != 'cancelled'
+        AND (pt.payment_status = 'pending' OR (pt.status = 'pending' AND pt.payment_status IS NULL))
     `);
     const total = parseInt(countResult.rows[0].count);
     res.json({
@@ -1012,6 +1089,7 @@ router.get('/transactions/:id', authenticate, authorize(['staff', 'manager', 'ad
         pti.service_option_id,
         pti.service_option_name,
         pti.quantity,
+        pti.size,
         pti.unit_price,
         pti.total_price,
         pti.created_at,
@@ -1049,31 +1127,62 @@ router.get('/transactions/:id', authenticate, authorize(['staff', 'manager', 'ad
 });
 // Manual payment verification by manager/admin
 router.post('/transactions/:id/verify-payment', authenticate, authorize(['manager', 'admin']), async (req, res) => {
+  const { id } = req.params;
+  const { payment_reference, payment_method, notes } = req.body;
+  const verified_by = req.user.id;
+  const trimmedRef = typeof payment_reference === 'string' ? payment_reference.trim() : '';
+
+  if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {
+    return res.status(400).json({ error: 'Invalid transaction id format' });
+  }
+  if (!trimmedRef) {
+    return res.status(400).json({ error: 'Payment reference is required' });
+  }
+
+  let client;
   try {
-    const { id } = req.params;
-    const { payment_reference, payment_method = 'card', notes } = req.body;
-    const verified_by = req.user.id;
-    // Validate UUID format to prevent accidental matches
-    if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {
-      return res.status(400).json({ error: 'Invalid transaction id format' });
-    }
-    // Get the transaction first
-    const transactionResult = await query(`
+    client = await getClient();
+    await client.query('BEGIN');
+
+    // Lock the transaction row
+    const transactionResult = await client.query(`
       SELECT pt.*, u.name as staff_name
       FROM pos_transactions pt
       LEFT JOIN users u ON pt.created_by = u.id
       WHERE pt.id = $1
+      FOR UPDATE OF pt
     `, [id]);
     if (transactionResult.rows.length === 0) {
+      await client.query('ROLLBACK');
       return res.status(404).json({ error: 'Transaction not found' });
     }
     const transaction = transactionResult.rows[0];
-    // Check if already verified
+    if (transaction.status === 'cancelled') {
+      await client.query('ROLLBACK');
+      return res.status(400).json({ error: 'Cannot verify a cancelled transaction' });
+    }
     if (transaction.status === 'completed' && transaction.payment_status === 'completed') {
+      await client.query('ROLLBACK');
       return res.status(400).json({ error: 'Transaction payment already verified' });
     }
+
+    const dupRef = await client.query(
+      `SELECT id FROM pos_transactions
+       WHERE LOWER(TRIM(payment_reference)) = LOWER($1)
+         AND id != $2
+         AND status != 'cancelled'
+       LIMIT 1`,
+      [trimmedRef, id]
+    );
+    if (dupRef.rows.length > 0) {
+      await client.query('ROLLBACK');
+      return res.status(409).json({ error: 'Payment reference is already used by another transaction', code: 'DUPLICATE_PAYMENT_REFERENCE' });
+    }
+
+    const resolvedMethod = payment_method || transaction.payment_method || 'card';
+
     // Update transaction with manual verification
-    const updateResult = await query(`
+    const updateResult = await client.query(`
       UPDATE pos_transactions
       SET
         payment_status = 'completed',
@@ -1086,26 +1195,32 @@ router.post('/transactions/:id/verify-payment', authenticate, authorize(['manage
         updated_at = CURRENT_TIMESTAMP
       WHERE id = $5
       RETURNING *
-    `, [payment_method, payment_reference, verified_by, notes, id]);
+    `, [resolvedMethod, trimmedRef, verified_by, notes || null, id]);
     const updatedTransaction = updateResult.rows[0];
-    // If this transaction has a booking, update the booking payment status too
+
+    // If attached to a booking, mark booking completed and release busy workers
     if (transaction.booking_id) {
-      await query(
+      const bookingRes = await client.query(
         `UPDATE bookings
          SET
+           status = 'completed',
            payment_status = 'completed',
            payment_method = $1,
            payment_reference = $2,
            payment_date = CURRENT_TIMESTAMP,
            updated_at = CURRENT_TIMESTAMP
-         WHERE id = $3`,
-        [payment_method, payment_reference, transaction.booking_id]
+         WHERE id = $3
+         RETURNING worker_id`,
+        [resolvedMethod, trimmedRef, transaction.booking_id]
       );
+      const primaryWorkerId = bookingRes.rows[0]?.worker_id || null;
+      await releaseBookingWorkersOnComplete(client, transaction.booking_id, primaryWorkerId);
     }
-    // Get the verifier's name for response
-    const verifierResult = await query('SELECT name FROM users WHERE id = $1', [verified_by]);
+
+    const verifierResult = await client.query('SELECT name FROM users WHERE id = $1', [verified_by]);
     const verifier_name = verifierResult.rows[0]?.name || 'Unknown';
-    // Log the verification action
+    await client.query('COMMIT');
+
     console.log(`Transaction ${id} payment verified manually by ${verifier_name}`);
     res.json({
       message: 'Payment verified successfully',
@@ -1115,10 +1230,11 @@ router.post('/transactions/:id/verify-payment', authenticate, authorize(['manage
       }
     });
   } catch (error) {
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Manual payment verification error:', error);
     res.status(500).json({
       success: false,
-      error: 'Manual payment verification failed',
+      error: error.message || 'Manual payment verification failed',
       message: error.message,
       details: {
         transaction_id: id,
@@ -1126,6 +1242,8 @@ router.post('/transactions/:id/verify-payment', authenticate, authorize(['manage
         stack_trace: process.env.NODE_ENV === 'development' ? error.stack : undefined
       }
     });
+  } finally {
+    if (client) client.release();
   }
 });
 // (Route moved above the dynamic :id route to prevent shadowing)
@@ -1293,10 +1411,15 @@ router.post('/transactions/:id/refund-disabled', authenticate, authorize(['manag
 
 // Cancel / Void a pending POS transaction and restore stock + any deducted voucher credit
 router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manager', 'admin']), async (req, res) => {
-  const client = await getClient();
+  const { id } = req.params;
+  if (!id || typeof id !== 'string' || !/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(id)) {
+    return res.status(400).json(errorResponse('Invalid transaction id format', 'INVALID_TRANSACTION_ID', 400));
+  }
+
+  let client;
   try {
+    client = await getClient();
     await client.query('BEGIN');
-    const { id } = req.params;
     const { reason = 'Cancelled by cashier' } = req.body;
 
     const txnResult = await client.query('SELECT * FROM pos_transactions WHERE id = $1 FOR UPDATE', [id]);
@@ -1370,6 +1493,23 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
       }
     }
 
+    // Restore coupon usage if applied
+    if (txn.coupon_id) {
+      await client.query(
+        'UPDATE coupons SET used_count = GREATEST(0, used_count - 1), updated_at = CURRENT_TIMESTAMP WHERE id = $1',
+        [txn.coupon_id]
+      );
+      await client.query(
+        `DELETE FROM coupon_usage
+         WHERE id = (
+           SELECT id FROM coupon_usage
+           WHERE coupon_id = $1 AND transaction_id = $2
+           LIMIT 1
+         )`,
+        [txn.coupon_id, txn.id]
+      );
+    }
+
     // Mark cancelled
     await client.query(
       `UPDATE pos_transactions 
@@ -1381,18 +1521,31 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
       [` [Cancelled: ${reason}]`, id]
     );
 
-    // Log void audit trail
-    await client.query(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_values, new_values, ip_address)
-       VALUES ($1, 'void', 'pos_transaction', $2, $3, $4, $5)`,
-      [
-        req.user.id,
-        txn.id,
-        JSON.stringify({ status: txn.status, payment_status: txn.payment_status, voucher_amount: deductedVoucherAmount }),
-        JSON.stringify({ status: 'cancelled', reason, voucher_restored: voucherRestored }),
-        req.ip || null
-      ]
-    ).catch(() => {});
+    // Log void audit trail inside a SAVEPOINT so audit logging can never abort the transaction
+    await client.query('SAVEPOINT audit_log_sp');
+    try {
+      await client.query(
+        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, ip_address)
+         VALUES ($1, 'void', 'pos_transaction', $2, $3, $4)`,
+        [
+          req.user.id,
+          txn.id,
+          JSON.stringify({
+            previous_status: txn.status,
+            previous_payment_status: txn.payment_status,
+            voucher_amount: deductedVoucherAmount,
+            status: 'cancelled',
+            reason,
+            voucher_restored: voucherRestored
+          }),
+          req.ip || null
+        ]
+      );
+      await client.query('RELEASE SAVEPOINT audit_log_sp');
+    } catch (auditErr) {
+      await client.query('ROLLBACK TO SAVEPOINT audit_log_sp').catch(() => {});
+      console.warn('POS cancel audit log skipped:', auditErr.message);
+    }
 
     // If attached to a booking that is still pending payment, reset booking
     if (txn.booking_id) {
@@ -1412,11 +1565,11 @@ router.post('/transactions/:id/cancel', authenticate, authorize(['staff', 'manag
       )
     );
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (client) await client.query('ROLLBACK').catch(() => {});
     console.error('Cancel transaction error:', err);
     res.status(500).json(errorResponse(err.message, 'CANCEL_ERROR', 500));
   } finally {
-    client.release();
+    if (client) client.release();
   }
 });
 

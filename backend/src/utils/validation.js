@@ -85,7 +85,12 @@ export const VALIDATION_PATTERNS = {
  * @returns {Object} Validation result with isValid flag and missing fields
  */
 export function validateRequiredFields(body, requiredFields) {
-  const missingFields = requiredFields.filter(field => !body[field]);
+  const missingFields = requiredFields.filter(
+    field =>
+      body[field] === undefined ||
+      body[field] === null ||
+      (typeof body[field] === 'string' && body[field].trim() === '')
+  );
   
   return {
     isValid: missingFields.length === 0,

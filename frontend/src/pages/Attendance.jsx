@@ -3,25 +3,66 @@ import { useNavigate } from 'react-router-dom';
 import { apiGet, apiPost, apiPut, API_ENDPOINTS } from '../utils/api';
 import { useAuth } from '../contexts/AuthContext';
 import { handleError, handleSuccess } from '../utils/errorHandler';
+import { getLagosNowParts, LAGOS_TIMEZONE } from '../utils/lagosTime';
 import toast from 'react-hot-toast';
+
+const formatLagosTime = (timeString) => {
+  if (!timeString) return '-';
+  const d = new Date(timeString);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleTimeString('en-US', {
+    hour: '2-digit',
+    minute: '2-digit',
+    timeZone: LAGOS_TIMEZONE
+  });
+};
+
+const formatLagosDate = (dateString) => {
+  if (!dateString) return '-';
+  const datePart = String(dateString).slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart)) {
+    return new Date(`${datePart}T12:00:00+01:00`).toLocaleDateString('en-US', {
+      year: 'numeric',
+      month: 'short',
+      day: 'numeric',
+      timeZone: LAGOS_TIMEZONE
+    });
+  }
+  const d = new Date(dateString);
+  if (isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-US', {
+    year: 'numeric',
+    month: 'short',
+    day: 'numeric',
+    timeZone: LAGOS_TIMEZONE
+  });
+};
+
+const extractBackendMsg = (err) =>
+  err?.error?.message || err?.response?.data?.error || (typeof err?.error === 'string' ? err.error : null);
 
 // ============================================
 // Admin Attendance View Component
 // ============================================
 const AdminAttendanceView = () => {
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [todayAttendanceRecords, setTodayAttendanceRecords] = useState([]);
   const [workers, setWorkers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({
-    startDate: new Date().toISOString().split('T')[0],
-    endDate: new Date().toISOString().split('T')[0],
-    workerId: '',
-    status: ''
+  const [filters, setFilters] = useState(() => {
+    const todayLagos = getLagosNowParts().dateStr;
+    return {
+      startDate: todayLagos,
+      endDate: todayLagos,
+      workerId: '',
+      status: ''
+    };
   });
 
   useEffect(() => {
     fetchWorkers();
     fetchAttendanceRecords();
+    fetchTodayAttendance();
   }, []);
 
   const fetchWorkers = async () => {
@@ -34,6 +75,16 @@ const AdminAttendanceView = () => {
     }
   };
 
+  const fetchTodayAttendance = async () => {
+    try {
+      const todayLagos = getLagosNowParts().dateStr;
+      const response = await apiGet(API_ENDPOINTS.ATTENDANCE, { start_date: todayLagos, end_date: todayLagos });
+      setTodayAttendanceRecords(Array.isArray(response) ? response : (response.data || []));
+    } catch (error) {
+      console.error('Failed to fetch today attendance:', error);
+    }
+  };
+
   const fetchAttendanceRecords = async () => {
     try {
       setLoading(true);
@@ -41,39 +92,22 @@ const AdminAttendanceView = () => {
       if (filters.startDate) params.start_date = filters.startDate;
       if (filters.endDate) params.end_date = filters.endDate;
       if (filters.workerId) params.worker_id = filters.workerId;
-      if (filters.status && filters.status !== 'absent') params.status = filters.status;
+      if (filters.status) params.status = filters.status;
 
       const response = await apiGet(API_ENDPOINTS.ATTENDANCE, params);
       setAttendanceRecords(Array.isArray(response) ? response : (response.data || []));
     } catch (error) {
-      handleError(error, 'Failed to fetch attendance records');
+      handleError(error, extractBackendMsg(error) ? null : 'Failed to fetch attendance records');
     } finally {
       setLoading(false);
     }
   };
 
-  const formatTime = (timeString) => {
-    if (!timeString) return '-';
-    return new Date(timeString).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
+  const formatTime = formatLagosTime;
+  const formatDate = formatLagosDate;
 
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  // Build today's summary: which workers checked in, who hasn't
-  const todayStr = new Date().toISOString().split('T')[0];
-  const todayRecords = attendanceRecords.filter(r => {
-    const recordDate = new Date(r.date).toISOString().split('T')[0];
-    return recordDate === todayStr;
-  });
+  // Build today's summary from independent todayAttendanceRecords (unaffected by history filters)
+  const todayRecords = todayAttendanceRecords;
 
   const checkedInWorkerIds = new Set(todayRecords.map(r => r.worker_id));
   const activeWorkers = workers.filter(w => w.is_active !== false);
@@ -250,7 +284,6 @@ const AdminAttendanceView = () => {
               <option value="present">Present</option>
               <option value="late">Late</option>
               <option value="flagged">Flagged</option>
-              <option value="absent">Absent (Calculated)</option>
             </select>
           </div>
           <div className="flex items-end lg:col-span-4">
@@ -381,7 +414,7 @@ const AdminAttendanceView = () => {
 
       {/* Time-Off & Correction Request Management */}
       <div className="mt-6">
-        <RequestManagement />
+        <RequestManagement onAttendanceUpdated={() => { fetchAttendanceRecords(); fetchTodayAttendance(); }} />
       </div>
     </div>
   );
@@ -390,7 +423,7 @@ const AdminAttendanceView = () => {
 // ============================================
 // Time-Off & Correction Request Management
 // ============================================
-const RequestManagement = () => {
+const RequestManagement = ({ onAttendanceUpdated }) => {
   const { user, hasRole } = useAuth();
   const canManage = hasRole('admin') || hasRole('manager');
   const [activeRequestTab, setActiveRequestTab] = useState('time-off');
@@ -438,6 +471,10 @@ const RequestManagement = () => {
 
   const handleTimeOffSubmit = async (e) => {
     e.preventDefault();
+    if (timeOffForm.end_date < timeOffForm.start_date) {
+      toast.error('End date cannot be earlier than start date');
+      return;
+    }
     try {
       const payload = {
         ...timeOffForm,
@@ -455,6 +492,10 @@ const RequestManagement = () => {
 
   const handleCorrectionSubmit = async (e) => {
     e.preventDefault();
+    if (!correctionForm.requested_check_in && !correctionForm.requested_check_out) {
+      toast.error('Please enter a requested check-in or check-out time');
+      return;
+    }
     try {
       const payload = {
         ...correctionForm,
@@ -485,6 +526,9 @@ const RequestManagement = () => {
       await apiPut(API_ENDPOINTS.ATTENDANCE_CORRECTION_UPDATE(id), { status });
       toast.success(`Request ${status}`);
       fetchRequests();
+      if (status === 'approved') {
+        onAttendanceUpdated?.();
+      }
     } catch (err) {
       toast.error('Failed: ' + (err?.error?.message || err?.response?.data?.error || err?.message || 'Unknown error'));
     }
@@ -663,8 +707,16 @@ const RequestManagement = () => {
                         }`}>{req.status}</span>
                       </div>
                       <p className="text-sm text-gray-600">Date: {req.date}</p>
-                      {req.existing_check_in && <p className="text-xs text-gray-500">Current: In {req.existing_check_in ? new Date(req.existing_check_in).toLocaleTimeString() : '-'} / Out {req.existing_check_out ? new Date(req.existing_check_out).toLocaleTimeString() : '-'}</p>}
-                      {req.requested_check_in && <p className="text-xs text-[#1f1f1f] font-medium">Requested: In {req.requested_check_in} / Out {req.requested_check_out}</p>}
+                      {(req.existing_check_in || req.existing_check_out) && (
+                        <p className="text-xs text-gray-500">
+                          Current: In {formatLagosTime(req.existing_check_in)} / Out {formatLagosTime(req.existing_check_out)}
+                        </p>
+                      )}
+                      {(req.requested_check_in || req.requested_check_out) && (
+                        <p className="text-xs text-[#1f1f1f] font-medium">
+                          Requested: In {req.requested_check_in || '-'} / Out {req.requested_check_out || '-'}
+                        </p>
+                      )}
                       <p className="text-xs text-gray-500 mt-1">{req.reason}</p>
                     </div>
                     {canManage && req.status === 'pending' && (
@@ -690,6 +742,7 @@ const RequestManagement = () => {
 const WorkerAttendanceView = () => {
   const { user } = useAuth();
   const [attendanceRecords, setAttendanceRecords] = useState([]);
+  const [todayAttendance, setTodayAttendance] = useState(null);
   const [loading, setLoading] = useState(true);
   const [checkingIn, setCheckingIn] = useState(false);
   const [checkingOut, setCheckingOut] = useState(false);
@@ -702,6 +755,7 @@ const WorkerAttendanceView = () => {
 
   useEffect(() => {
     fetchAttendanceRecords();
+    fetchTodayAttendance();
     const checkMobile = () => {
       const isMobile = /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
         (navigator.maxTouchPoints > 0 && navigator.maxTouchPoints <= 2);
@@ -709,6 +763,21 @@ const WorkerAttendanceView = () => {
     };
     checkMobile();
   }, []);
+
+  const fetchTodayAttendance = async () => {
+    try {
+      const todayLagos = getLagosNowParts().dateStr;
+      const response = await apiGet(API_ENDPOINTS.ATTENDANCE, {
+        start_date: todayLagos,
+        end_date: todayLagos,
+        worker_id: user?.id
+      });
+      const list = Array.isArray(response) ? response : (response.data || []);
+      setTodayAttendance(list.find(r => r.worker_id === user?.id) || null);
+    } catch (error) {
+      console.error('Failed to fetch today attendance:', error);
+    }
+  };
 
   const fetchAttendanceRecords = async () => {
     try {
@@ -721,7 +790,7 @@ const WorkerAttendanceView = () => {
       const response = await apiGet(API_ENDPOINTS.ATTENDANCE, params);
       setAttendanceRecords(Array.isArray(response) ? response : (response.data || []));
     } catch (error) {
-      handleError(error, 'Failed to fetch attendance records');
+      handleError(error, extractBackendMsg(error) ? null : 'Failed to fetch attendance records');
     } finally {
       setLoading(false);
     }
@@ -735,8 +804,9 @@ const WorkerAttendanceView = () => {
       });
       handleSuccess('Check-in successful');
       fetchAttendanceRecords();
+      fetchTodayAttendance();
     } catch (error) {
-      handleError(error, 'Check-in failed');
+      handleError(error, extractBackendMsg(error) ? null : 'Check-in failed');
     } finally {
       setCheckingIn(false);
     }
@@ -750,8 +820,9 @@ const WorkerAttendanceView = () => {
       });
       handleSuccess('Check-out successful');
       fetchAttendanceRecords();
+      fetchTodayAttendance();
     } catch (error) {
-      handleError(error, 'Check-out failed');
+      handleError(error, extractBackendMsg(error) ? null : 'Check-out failed');
     } finally {
       setCheckingOut(false);
     }
@@ -779,39 +850,16 @@ const WorkerAttendanceView = () => {
 
       handleSuccess('Check-in via fingerprint successful');
       fetchAttendanceRecords();
+      fetchTodayAttendance();
     } catch (error) {
-      handleError(error, 'Fingerprint Check-in failed. Is the ZKTeco bridge running?');
+      handleError(error, extractBackendMsg(error) ? null : 'Fingerprint Check-in failed. Is the ZKTeco bridge running?');
     } finally {
       setCheckingIn(false);
     }
   };
 
-  const formatTime = (timeString) => {
-    if (!timeString) return '-';
-    return new Date(timeString).toLocaleTimeString('en-US', {
-      hour: '2-digit',
-      minute: '2-digit'
-    });
-  };
-
-  const formatDate = (dateString) => {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      year: 'numeric',
-      month: 'short',
-      day: 'numeric'
-    });
-  };
-
-  const getTodayAttendance = () => {
-    // Attendance days are Lagos calendar days; the UTC date shifts near midnight
-    const today = new Date().toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-    return attendanceRecords.find(record => {
-      const recordDate = typeof record.date === 'string' ? record.date.slice(0, 10) : new Date(record.date).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-      return recordDate === today && record.worker_id === user.id;
-    });
-  };
-
-  const todayAttendance = getTodayAttendance();
+  const formatTime = formatLagosTime;
+  const formatDate = formatLagosDate;
 
   return (
     <div className="p-3 sm:p-4 md:p-6">
@@ -1049,7 +1097,7 @@ const WorkerAttendanceView = () => {
 
       {/* Time-Off & Correction Requests */}
       <div className="mt-6">
-        <RequestManagement />
+        <RequestManagement onAttendanceUpdated={() => { fetchAttendanceRecords(); fetchTodayAttendance(); }} />
       </div>
     </div>
   );
@@ -1060,9 +1108,9 @@ const WorkerAttendanceView = () => {
 // ============================================
 const Attendance = () => {
   const { hasRole } = useAuth();
-  const isAdmin = hasRole('admin');
+  const canManage = hasRole('admin') || hasRole('manager');
 
-  if (isAdmin) {
+  if (canManage) {
     return <AdminAttendanceView />;
   }
 

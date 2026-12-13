@@ -1693,16 +1693,23 @@ router.delete('/:id', authenticate, authorize(['admin', 'manager']), async (req,
       }
     }
 
-    await client.query(
-      `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, old_values, ip_address)
-       VALUES ($1, 'delete', 'booking', $2, $3, $4)`,
-      [
-        req.user.id,
-        id,
-        JSON.stringify({ booking_number: booking.booking_number, customer_name: booking.customer_name, status: booking.status }),
-        req.ip || null
-      ]
-    ).catch(() => {});
+    await client.query('SAVEPOINT audit_log_sp');
+    try {
+      await client.query(
+        `INSERT INTO audit_logs (user_id, action, entity_type, entity_id, details, ip_address)
+         VALUES ($1, 'delete', 'booking', $2, $3, $4)`,
+        [
+          req.user.id,
+          id,
+          JSON.stringify({ booking_number: booking.booking_number, customer_name: booking.customer_name, status: booking.status }),
+          req.ip || null
+        ]
+      );
+      await client.query('RELEASE SAVEPOINT audit_log_sp');
+    } catch (auditErr) {
+      await client.query('ROLLBACK TO SAVEPOINT audit_log_sp').catch(() => {});
+      console.warn('Delete booking audit log skipped:', auditErr.message);
+    }
 
     await client.query('COMMIT');
     res.json(successResponse({ id, booking_number: booking.booking_number }, 'Booking deleted successfully'));
